@@ -163,6 +163,29 @@ function createWallPanelTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+function createVerticalFadeAlphaTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  // Canvas y=0 maps to cylinder top (transparent), y=256 maps to bottom ring (bright)
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, '#000000');
+  grad.addColorStop(0.32, '#2a2a2a');
+  grad.addColorStop(0.7, '#999999');
+  grad.addColorStop(0.92, '#ffffff');
+  grad.addColorStop(1.0, '#ffffff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 16, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class BackstabberEngine {
   private container: HTMLElement;
   private callbacks: EngineCallbacks;
@@ -220,6 +243,13 @@ export class BackstabberEngine {
 
   // Rear danger tracking
   private lastReportedDanger = -1;
+
+  // Timed anti-camping Red Zone marker at (0, 0)
+  private redZoneGroup: THREE.Group | null = null;
+  private redZoneRingMat: THREE.MeshBasicMaterial | null = null;
+  private redZoneBeamMat: THREE.MeshBasicMaterial | null = null;
+  private redZoneBeamMesh: THREE.Mesh | null = null;
+  private redZoneLocalSafe = false;
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
@@ -282,6 +312,7 @@ export class BackstabberEngine {
 
     this.buildLighting();
     this.buildArena();
+    this.buildRedZoneMarker();
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -454,6 +485,52 @@ export class BackstabberEngine {
     }
   }
 
+  private buildRedZoneMarker(): void {
+    const group = new THREE.Group();
+    group.position.set(0, 0, 0);
+    group.visible = false;
+
+    // 1. Flat glowing hollow ring on the floor at y = 0.03 (zero z-fighting)
+    const ringGeo = new THREE.RingGeometry(2.1, 2.4, 48);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.03;
+    ringMesh.renderOrder = 5;
+    group.add(ringMesh);
+
+    // 2. Hollow open-ended translucent vertical cylinder rising from the floor ring
+    const beamAlphaTex = createVerticalFadeAlphaTexture();
+    const beamGeo = new THREE.CylinderGeometry(2.3, 2.3, 3.2, 32, 1, true);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      alphaMap: beamAlphaTex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    beamMesh.position.y = 0.03 + 3.2 / 2;
+    beamMesh.renderOrder = 5;
+    group.add(beamMesh);
+
+    this.scene.add(group);
+    this.redZoneGroup = group;
+    this.redZoneRingMat = ringMat;
+    this.redZoneBeamMat = beamMat;
+    this.redZoneBeamMesh = beamMesh;
+    this.arenaDisposables.push(ringGeo, ringMat, beamAlphaTex, beamGeo, beamMat);
+  }
+
   private bindEvents(): void {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
@@ -603,6 +680,11 @@ export class BackstabberEngine {
       this.scene.remove(s.group);
     }
     this.smokeVisuals.clear();
+
+    if (this.redZoneGroup) {
+      this.redZoneGroup.visible = false;
+    }
+    this.redZoneLocalSafe = false;
   }
 
   triggerLocalDash(): void {
@@ -865,6 +947,17 @@ export class BackstabberEngine {
         if (event.gadget === 'decoy') this.audio.playDecoyDeploy();
         else if (event.gadget === 'smoke') this.audio.playSmokeDeploy();
       }
+    } else if (event.type === 'RED_ZONE_ACTIVATED') {
+      this.redZoneLocalSafe = false;
+      this.audio.playRedZoneAlert();
+    } else if (event.type === 'RED_ZONE_TAGGED') {
+      if (event.playerId === this.localPlayerId) {
+        this.redZoneLocalSafe = true;
+        this.audio.playRedZoneTagged();
+      }
+    } else if (event.type === 'RED_ZONE_PENALTY') {
+      this.spawnShatterBurst(event.x, event.y, event.z, event.victimColor);
+      this.audio.playElimination(false);
     }
   }
 
@@ -1067,6 +1160,46 @@ export class BackstabberEngine {
     }
   }
 
+  private updateRedZoneVisual(timeSec: number): void {
+    if (
+      !this.redZoneGroup ||
+      !this.redZoneRingMat ||
+      !this.redZoneBeamMat ||
+      !this.redZoneBeamMesh
+    ) {
+      return;
+    }
+
+    const redZone = this.latestSnapshot?.redZone;
+    if (!this.activePlaying || !redZone || !redZone.active) {
+      this.redZoneGroup.visible = false;
+      this.redZoneLocalSafe = false;
+      return;
+    }
+
+    this.redZoneGroup.visible = true;
+
+    if (this.localAlive && Math.hypot(this.localX, this.localZ) <= GAME_CONSTANTS.RED_ZONE_RADIUS) {
+      this.redZoneLocalSafe = true;
+    }
+
+    const isSafe =
+      this.redZoneLocalSafe ||
+      (this.localPlayerId !== null && redZone.taggedIds.includes(this.localPlayerId));
+
+    const targetColor = isSafe ? 0x22c55e : 0xef4444;
+    this.redZoneRingMat.color.setHex(targetColor);
+    this.redZoneBeamMat.color.setHex(targetColor);
+
+    const pulse = Math.sin(timeSec * 5.2);
+    this.redZoneRingMat.opacity = 0.82 + pulse * 0.14;
+    this.redZoneBeamMat.opacity = (isSafe ? 0.44 : 0.54) + pulse * 0.12;
+
+    const scaleY = 1.0 + Math.sin(timeSec * 3.8) * 0.045;
+    this.redZoneBeamMesh.scale.set(1, scaleY, 1);
+    this.redZoneBeamMesh.position.y = 0.03 + (3.2 * scaleY) / 2;
+  }
+
   private updateParticles(dt: number, nowPerf: number): void {
     for (let i = this.shatterParticles.length - 1; i >= 0; i--) {
       const p = this.shatterParticles[i];
@@ -1183,6 +1316,7 @@ export class BackstabberEngine {
       this.updateRemoteInterpolation(this.remotePlayers, dt, timeSec);
       this.updateRemoteInterpolation(this.remoteDecoys, dt, timeSec);
       this.updateSmokes(nowEpoch, timeSec);
+      this.updateRedZoneVisual(timeSec);
       this.updateParticles(dt, nowPerf);
       this.audio.updateListener(this.camera);
       this.updateRearDanger(nowEpoch);

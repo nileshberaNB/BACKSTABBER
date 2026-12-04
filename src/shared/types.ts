@@ -24,6 +24,10 @@ export const GAME_CONSTANTS = {
   REAR_DANGER_DOT_THRESHOLD: -0.35,
   ARENA_HALF: 22,
   WALL_HEIGHT: 4.4,
+  RED_ZONE_SCHEDULE_MS: [45_000, 90_000, 135_000] as readonly number[],
+  RED_ZONE_DURATION_MS: 7_000,
+  RED_ZONE_RADIUS: 2.3,
+  RED_ZONE_RESPAWN_DELAY_MS: 15_000,
 } as const;
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
@@ -76,8 +80,14 @@ export interface KillFeedItem {
   attackerName: string;
   victimId: string;
   victimName: string;
-  kind: 'elimination' | 'decoy';
+  kind: 'elimination' | 'decoy' | 'redzone';
   timestamp: number;
+}
+
+export interface RedZoneSnapshot {
+  active: boolean;
+  timeLeft: number;
+  taggedIds: string[];
 }
 
 export interface RoomSnapshot {
@@ -92,6 +102,7 @@ export interface RoomSnapshot {
   decoys: DecoySnapshot[];
   smokes: SmokeSnapshot[];
   killFeed: KillFeedItem[];
+  redZone: RedZoneSnapshot;
 }
 
 export type GameEvent =
@@ -125,6 +136,23 @@ export type GameEvent =
       type: 'GADGET_USED';
       playerId: string;
       gadget: 'dash' | 'decoy' | 'smoke';
+      x: number;
+      y: number;
+      z: number;
+    }
+  | {
+      type: 'RED_ZONE_ACTIVATED';
+      cycle: number;
+    }
+  | {
+      type: 'RED_ZONE_TAGGED';
+      playerId: string;
+    }
+  | {
+      type: 'RED_ZONE_PENALTY';
+      victimId: string;
+      victimName: string;
+      victimColor: string;
       x: number;
       y: number;
       z: number;

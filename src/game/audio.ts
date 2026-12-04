@@ -549,6 +549,60 @@ export class SpatialAudioEngine {
     });
   }
 
+  playRedZoneAlert(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const pulses = [
+      { offset: 0, startFreq: 440, endFreq: 660 },
+      { offset: 0.16, startFreq: 520, endFreq: 780 },
+    ];
+    for (const p of pulses) {
+      const start = t + p.offset;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(p.startFreq, start);
+      osc.frequency.exponentialRampToValueAtTime(p.endFreq, start + 0.12);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1600, start);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.15);
+    }
+  }
+
+  playRedZoneTagged(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const notes = [784, 1175, 1568];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + idx * 0.06;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.16, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    });
+  }
+
   dispose(): void {
     this.setRearDanger(0);
     for (const id of Array.from(this.panners.keys())) {

@@ -138,6 +138,12 @@ export default function App() {
         if (event.playerId === myId) {
           flashHackBuffer('error');
         }
+      } else if (event.type === 'RED_ZONE_PENALTY') {
+        if (event.victimId === myId) {
+          setEliminatedBy('Red Zone');
+          setHackBuffer('');
+          hackBufferRef.current = '';
+        }
       }
     },
     [flashHackBuffer],

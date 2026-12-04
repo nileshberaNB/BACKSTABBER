@@ -183,7 +183,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               className="text-xl font-bold text-rose-400 tracking-wide"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Back Code Compromised
+              {eliminatedBy === 'Red Zone' ? 'Missed the Red Zone' : 'Back Code Compromised'}
             </div>
             {eliminatedBy && (
               <div className="mt-1 text-sm text-slate-200">
@@ -249,6 +249,53 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
       </div>
 
+      {/* Top-Center: Timed Anti-Camping Red Zone Objective Banner */}
+      {snapshot.redZone?.active && (() => {
+        const isTagged = snapshot.redZone.taggedIds.includes(localPlayer.id);
+        const timeLeft = Math.max(0, snapshot.redZone.timeLeft);
+        const pct = Math.max(
+          0,
+          Math.min(100, (timeLeft / (GAME_CONSTANTS.RED_ZONE_DURATION_MS / 1000)) * 100),
+        );
+        return (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-15 pointer-events-none">
+            <div
+              className={`min-w-[290px] px-4 py-2 rounded-lg border shadow-xl transition-colors ${
+                isTagged
+                  ? 'bg-[#071A14]/90 border-emerald-400/80'
+                  : 'bg-[#1D0910]/92 border-rose-500/85'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <span
+                  className={`text-xs font-bold tracking-wider whitespace-nowrap ${
+                    isTagged ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {isTagged ? 'ZONE TAGGED — SAFE ✓' : 'RED ZONE ACTIVE — TAP CENTER!'}
+                </span>
+                <span
+                  className={`text-xs font-mono font-bold tabular-nums ${
+                    isTagged ? 'text-emerald-300' : 'text-white'
+                  }`}
+                >
+                  {timeLeft.toFixed(1)}s
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-900/90 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-75 ${
+                    isTagged ? 'bg-emerald-400' : 'bg-rose-500'
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Top-Right: Mute Control + Quiet Kill Feed */}
       <div className="fixed top-4 right-4 flex flex-col items-end gap-2.5 max-w-xs">
         <div className="flex items-center gap-2 pointer-events-auto">
@@ -276,6 +323,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                     <span className="font-semibold text-cyan-300">{item.attackerName}</span>
                     <span className="text-slate-400 mx-1.5">eliminated</span>
                     <span className="font-semibold text-pink-300">{item.victimName}</span>
+                  </>
+                ) : item.kind === 'redzone' ? (
+                  <>
+                    <span className="font-semibold text-rose-400">{item.victimName}</span>
+                    <span className="text-slate-300 ml-1.5">missed the Red Zone</span>
                   </>
                 ) : (
                   <>

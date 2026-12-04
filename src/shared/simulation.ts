@@ -51,12 +51,17 @@ export class RoomSimulation {
   hostId = '';
   fillWithBots = true;
   matchEndsAt = 0;
+  private matchStartedAt = 0;
   timeRemainingMs: number = GAME_CONSTANTS.MATCH_DURATION_MS;
   winnerId: string | null = null;
   players: Map<string, InternalPlayer> = new Map();
   decoys: DecoySnapshot[] = [];
   smokes: SmokeSnapshot[] = [];
   killFeed: KillFeedItem[] = [];
+  private redZoneActive = false;
+  private redZoneEndsAt = 0;
+  private redZoneCycleIndex = 0;
+  private redZoneTaggedIds: Set<string> = new Set();
   private idCounter = 1;
   private onEvent: EventSink;
 
@@ -171,6 +176,7 @@ export class RoomSimulation {
 
   removePlayer(id: string, now = Date.now()): void {
     this.players.delete(id);
+    this.redZoneTaggedIds.delete(id);
     this.decoys = this.decoys.filter((d) => d.ownerId !== id);
 
     if (this.hostId === id) {
@@ -285,8 +291,13 @@ export class RoomSimulation {
     this.decoys = [];
     this.smokes = [];
     this.killFeed = [];
+    this.matchStartedAt = now;
     this.matchEndsAt = now + GAME_CONSTANTS.MATCH_DURATION_MS;
     this.timeRemainingMs = GAME_CONSTANTS.MATCH_DURATION_MS;
+    this.redZoneActive = false;
+    this.redZoneEndsAt = 0;
+    this.redZoneCycleIndex = 0;
+    this.redZoneTaggedIds.clear();
 
     const usedCodes = new Set<string>();
     const spawnOrder = [...SPAWN_POINTS].sort(() => Math.random() - 0.5);
@@ -329,6 +340,10 @@ export class RoomSimulation {
     this.smokes = [];
     this.killFeed = [];
     this.timeRemainingMs = GAME_CONSTANTS.MATCH_DURATION_MS;
+    this.redZoneActive = false;
+    this.redZoneEndsAt = 0;
+    this.redZoneCycleIndex = 0;
+    this.redZoneTaggedIds.clear();
     this.syncLobbyBots(now);
   }
 
@@ -370,6 +385,15 @@ export class RoomSimulation {
     player.y = Number.isFinite(y) ? Math.max(0, Math.min(0.5, y)) : 0;
     player.z = resolved.z;
     player.rotY = normalizeAngle(rotY);
+
+    if (
+      this.redZoneActive &&
+      !this.redZoneTaggedIds.has(player.id) &&
+      Math.hypot(player.x, player.z) <= GAME_CONSTANTS.RED_ZONE_RADIUS
+    ) {
+      this.redZoneTaggedIds.add(player.id);
+      this.onEvent({ type: 'RED_ZONE_TAGGED', playerId: player.id });
+    }
   }
 
   useDash(playerId: string, now = Date.now()): boolean {
@@ -558,6 +582,9 @@ export class RoomSimulation {
     this.phase = 'ended';
     this.decoys = [];
     this.smokes = [];
+    this.redZoneActive = false;
+    this.redZoneEndsAt = 0;
+    this.redZoneTaggedIds.clear();
 
     if (forcedWinnerId) {
       this.winnerId = forcedWinnerId;
@@ -639,8 +666,69 @@ export class RoomSimulation {
     // Trim stale kill feed entries after 12 seconds
     this.killFeed = this.killFeed.filter((k) => now - k.timestamp < 12_000);
 
-    // Run tactical AI bots
+    // Check Red Zone activation schedule (45s, 90s, 135s elapsed)
+    const elapsedMs = now - this.matchStartedAt;
+    if (
+      !this.redZoneActive &&
+      this.redZoneCycleIndex < GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS.length &&
+      elapsedMs >= GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS[this.redZoneCycleIndex]
+    ) {
+      this.redZoneActive = true;
+      this.redZoneEndsAt = now + GAME_CONSTANTS.RED_ZONE_DURATION_MS;
+      this.redZoneTaggedIds.clear();
+      this.redZoneCycleIndex += 1;
+      this.onEvent({ type: 'RED_ZONE_ACTIVATED', cycle: this.redZoneCycleIndex });
+    }
+
+    // Run tactical AI bots (untagged bots sprint to (0, 0) while Red Zone is active)
     this.tickBots(dt, now);
+
+    // Check Red Zone tap-to-survive & 7-second expiration penalty
+    if (this.redZoneActive) {
+      for (const p of this.players.values()) {
+        if (
+          p.alive &&
+          !this.redZoneTaggedIds.has(p.id) &&
+          Math.hypot(p.x, p.z) <= GAME_CONSTANTS.RED_ZONE_RADIUS
+        ) {
+          this.redZoneTaggedIds.add(p.id);
+          this.onEvent({ type: 'RED_ZONE_TAGGED', playerId: p.id });
+        }
+      }
+
+      if (now >= this.redZoneEndsAt) {
+        this.redZoneActive = false;
+        for (const p of this.players.values()) {
+          if (p.alive && !this.redZoneTaggedIds.has(p.id)) {
+            p.alive = false;
+            p.deaths += 1;
+            p.respawnAt = now + GAME_CONSTANTS.RED_ZONE_RESPAWN_DELAY_MS;
+            p.stunnedUntil = 0;
+
+            this.pushKillFeed({
+              id: this.nextId('kf'),
+              attackerId: 'redzone',
+              attackerName: 'Red Zone',
+              victimId: p.id,
+              victimName: p.name,
+              kind: 'redzone',
+              timestamp: now,
+            });
+
+            this.onEvent({
+              type: 'RED_ZONE_PENALTY',
+              victimId: p.id,
+              victimName: p.name,
+              victimColor: p.color,
+              x: p.x,
+              y: 1.1,
+              z: p.z,
+            });
+          }
+        }
+        this.redZoneTaggedIds.clear();
+      }
+    }
   }
 
   private tickBots(dt: number, now: number): void {
@@ -713,6 +801,60 @@ export class RoomSimulation {
         const next = resolveArenaCollision(
           bot.x + brain.dashDirX * GAME_CONSTANTS.DASH_SPEED * 0.85 * dt,
           bot.z + brain.dashDirZ * GAME_CONSTANTS.DASH_SPEED * 0.85 * dt,
+        );
+        bot.x = next.x;
+        bot.z = next.z;
+        continue;
+      }
+
+      // 2b. Red Zone Priority: untagged bots sprint to (0, 0) to tap the zone, then resume normal flanking
+      if (this.redZoneActive && !this.redZoneTaggedIds.has(bot.id)) {
+        brain.readProgressMs = 0;
+        brain.targetId = null;
+
+        let goalX = 0;
+        let goalZ = 0;
+        if (!hasWallLineOfSight(bot.x, bot.z, 0, 0)) {
+          // Route via best visible waypoint closest to center (e.g., cardinal lanes at +-11.5)
+          let bestWpDist = Infinity;
+          for (let i = 0; i < PATROL_WAYPOINTS.length; i++) {
+            const wp = PATROL_WAYPOINTS[i];
+            if (!hasWallLineOfSight(bot.x, bot.z, wp.x, wp.z)) continue;
+            const dToCenter = Math.hypot(wp.x, wp.z);
+            const dFromBot = Math.hypot(wp.x - bot.x, wp.z - bot.z);
+            if (dFromBot < 0.9) continue;
+            const score = dToCenter + dFromBot * 0.35 + (hasWallLineOfSight(wp.x, wp.z, 0, 0) ? 0 : 8);
+            if (score < bestWpDist) {
+              bestWpDist = score;
+              goalX = wp.x;
+              goalZ = wp.z;
+            }
+          }
+        }
+
+        const dx = goalX - bot.x;
+        const dz = goalZ - bot.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        const targetAngle = Math.atan2(-dx, -dz);
+        const delta = shortestAngleDelta(bot.rotY, targetAngle);
+        bot.rotY = normalizeAngle(bot.rotY + Math.sign(delta) * Math.min(Math.abs(delta), 6.5 * dt));
+
+        // Use Dash if far from center and clear line ahead
+        if (
+          Math.hypot(bot.x, bot.z) > 8.0 &&
+          bot.dashReadyAt <= now &&
+          Math.abs(delta) < 0.35
+        ) {
+          this.useDash(bot.id, now);
+          brain.dashUntil = now + GAME_CONSTANTS.DASH_DURATION_MS;
+          brain.dashDirX = dx / dist;
+          brain.dashDirZ = dz / dist;
+        }
+
+        const sprintSpeed = GAME_CONSTANTS.PLAYER_SPEED * 0.96;
+        const next = resolveArenaCollision(
+          bot.x + (dx / dist) * sprintSpeed * dt,
+          bot.z + (dz / dist) * sprintSpeed * dt,
         );
         bot.x = next.x;
         bot.z = next.z;
@@ -946,6 +1088,11 @@ export class RoomSimulation {
       decoys: this.decoys.map((d) => ({ ...d })),
       smokes: this.smokes.map((s) => ({ ...s })),
       killFeed: this.killFeed.map((k) => ({ ...k })),
+      redZone: {
+        active: this.redZoneActive,
+        timeLeft: this.redZoneActive ? Math.max(0, (this.redZoneEndsAt - now) / 1000) : 0,
+        taggedIds: Array.from(this.redZoneTaggedIds),
+      },
     };
   }
 }
