@@ -7,6 +7,8 @@ interface LobbyOverlayProps {
   onPlayerNameChange: (name: string) => void;
   joinCode: string;
   onJoinCodeChange: (code: string) => void;
+  mouseSensitivity: number;
+  onMouseSensitivityChange: (value: number) => void;
   error: string | null;
   connecting: boolean;
   muted: boolean;
@@ -27,6 +29,8 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onPlayerNameChange,
   joinCode,
   onJoinCodeChange,
+  mouseSensitivity,
+  onMouseSensitivityChange,
   error,
   connecting,
   muted,
@@ -185,6 +189,28 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </button>
             </div>
 
+            {/* Mouse Sensitivity Setting */}
+            <div className="flex items-center justify-between gap-4 py-3.5 border-t border-slate-800">
+              <label htmlFor="staging-mouse-sensitivity" className="text-sm font-medium text-slate-100 whitespace-nowrap">
+                Mouse Sensitivity
+              </label>
+              <div className="flex items-center gap-3 flex-1 max-w-xs">
+                <input
+                  id="staging-mouse-sensitivity"
+                  type="range"
+                  min={0.1}
+                  max={3.0}
+                  step={0.1}
+                  value={mouseSensitivity}
+                  onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+                <span className="w-11 text-right text-xs font-mono font-semibold text-cyan-400 tabular-nums shrink-0">
+                  {mouseSensitivity.toFixed(1)}x
+                </span>
+              </div>
+            </div>
+
             {error && (
               <div className="mt-2 px-3.5 py-2.5 rounded-lg bg-rose-950/80 border border-rose-500/40 text-xs text-rose-200">
                 {error}
@@ -232,23 +258,51 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </p>
             </div>
 
-            {/* Callsign Input */}
-            <div className="mb-6">
-              <label
-                htmlFor="agent-name"
-                className="block text-xs font-medium text-slate-300 mb-1.5"
-              >
-                Player Name
-              </label>
-              <input
-                id="agent-name"
-                type="text"
-                maxLength={16}
-                value={playerName}
-                onChange={(e) => onPlayerNameChange(e.target.value)}
-                placeholder="Enter your callsign"
-                className="w-full px-3.5 py-2.5 text-sm text-white bg-[#060B16] border border-slate-700 rounded-lg focus:outline-none focus:border-cyan-400 transition-colors"
-              />
+            {/* Callsign & Mouse Sensitivity Row */}
+            <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="agent-name"
+                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                >
+                  Player Name
+                </label>
+                <input
+                  id="agent-name"
+                  type="text"
+                  maxLength={16}
+                  value={playerName}
+                  onChange={(e) => onPlayerNameChange(e.target.value)}
+                  placeholder="Enter your callsign"
+                  className="w-full px-3.5 py-2.5 text-sm text-white bg-[#060B16] border border-slate-700 rounded-lg focus:outline-none focus:border-cyan-400 transition-colors"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="lobby-mouse-sensitivity"
+                    className="text-xs font-medium text-slate-300"
+                  >
+                    Mouse Sensitivity
+                  </label>
+                  <span className="text-xs font-mono font-semibold text-cyan-400 tabular-nums">
+                    {mouseSensitivity.toFixed(1)}x
+                  </span>
+                </div>
+                <div className="h-[42px] flex items-center px-3.5 bg-[#060B16] border border-slate-700 rounded-lg">
+                  <input
+                    id="lobby-mouse-sensitivity"
+                    type="range"
+                    min={0.1}
+                    max={3.0}
+                    step={0.1}
+                    value={mouseSensitivity}
+                    onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                    className="w-full accent-cyan-400 cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Primary Solo CTA + Multiplayer Row */}

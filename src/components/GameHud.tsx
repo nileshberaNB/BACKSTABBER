@@ -19,6 +19,8 @@ interface GameHudProps {
   rearDanger: number;
   dashFxKey: number;
   muted: boolean;
+  mouseSensitivity: number;
+  onMouseSensitivityChange: (value: number) => void;
   eliminatedBy: string | null;
   decoyReveal: DecoyRevealBanner | null;
   now: number;
@@ -44,6 +46,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   rearDanger,
   dashFxKey,
   muted,
+  mouseSensitivity,
+  onMouseSensitivityChange,
   eliminatedBy,
   decoyReveal,
   now,
@@ -404,7 +408,31 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div><span className="font-mono text-cyan-400">Backspace</span> Clear Digit</div>
             </div>
 
-            <div className="mt-6 flex flex-col gap-2.5">
+            <div className="mt-4 bg-[#060B16] border border-slate-800 rounded-lg px-3.5 py-2.5 text-left">
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="pause-mouse-sensitivity"
+                  className="text-xs font-medium text-slate-300"
+                >
+                  Mouse Sensitivity
+                </label>
+                <span className="text-xs font-mono font-semibold text-cyan-400 tabular-nums">
+                  {mouseSensitivity.toFixed(1)}x
+                </span>
+              </div>
+              <input
+                id="pause-mouse-sensitivity"
+                type="range"
+                min={0.1}
+                max={3.0}
+                step={0.1}
+                value={mouseSensitivity}
+                onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                className="w-full accent-cyan-400 cursor-pointer"
+              />
+            </div>
+
+            <div className="mt-5 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={onRequestLock}

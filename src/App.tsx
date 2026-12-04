@@ -26,6 +26,20 @@ export default function App() {
     }
   });
   const [joinCode, setJoinCode] = useState('');
+  const [mouseSensitivity, setMouseSensitivity] = useState<number>(() => {
+    try {
+      const saved = window.localStorage.getItem('backstabber_mouse_sensitivity');
+      if (saved !== null) {
+        const parsed = Number.parseFloat(saved);
+        if (Number.isFinite(parsed)) {
+          return Math.min(3.0, Math.max(0.1, Math.round(parsed * 10) / 10));
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 1.0;
+  });
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
 
@@ -47,17 +61,30 @@ export default function App() {
   const localIdRef = useRef<string | null>(localPlayerId);
   const snapshotRef = useRef<RoomSnapshot | null>(snapshot);
   const hackBufferRef = useRef<string>(hackBuffer);
+  const mouseSensitivityRef = useRef<number>(mouseSensitivity);
   const feedbackTimerRef = useRef<number | null>(null);
 
   modeRef.current = mode;
   localIdRef.current = localPlayerId;
   snapshotRef.current = snapshot;
   hackBufferRef.current = hackBuffer;
+  mouseSensitivityRef.current = mouseSensitivity;
 
   const handleNameChange = useCallback((name: string) => {
     setPlayerName(name);
     try {
       window.sessionStorage.setItem('backstabber_name', name);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleMouseSensitivityChange = useCallback((value: number) => {
+    const clamped = Math.min(3.0, Math.max(0.1, Math.round(value * 10) / 10));
+    mouseSensitivityRef.current = clamped;
+    setMouseSensitivity(clamped);
+    try {
+      window.localStorage.setItem('backstabber_mouse_sensitivity', clamped.toFixed(1));
     } catch {
       // Ignore storage errors
     }
@@ -276,6 +303,7 @@ export default function App() {
         engine.audio.setMuted(nextMuted);
         setMuted(nextMuted);
       },
+      getMouseSensitivity: () => mouseSensitivityRef.current,
       onWebglContextChange: (lost) => {
         setWebglLost(lost);
       },
@@ -507,6 +535,8 @@ export default function App() {
           onPlayerNameChange={handleNameChange}
           joinCode={joinCode}
           onJoinCodeChange={setJoinCode}
+          mouseSensitivity={mouseSensitivity}
+          onMouseSensitivityChange={handleMouseSensitivityChange}
           error={error}
           connecting={connecting}
           muted={muted}
@@ -538,6 +568,8 @@ export default function App() {
           rearDanger={rearDanger}
           dashFxKey={dashFxKey}
           muted={muted}
+          mouseSensitivity={mouseSensitivity}
+          onMouseSensitivityChange={handleMouseSensitivityChange}
           eliminatedBy={eliminatedBy}
           decoyReveal={decoyReveal}
           now={uiNow}

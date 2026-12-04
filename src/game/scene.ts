@@ -64,6 +64,7 @@ export interface EngineCallbacks {
   onDigitTyped: (digit: string) => void;
   onBackspace: () => void;
   onMuteToggle: () => void;
+  getMouseSensitivity?: () => number;
   onWebglContextChange?: (lost: boolean) => void;
 }
 
@@ -499,10 +500,14 @@ export class BackstabberEngine {
     if (!this.pointerLocked || !this.activePlaying) return;
     const now = Date.now();
     const stunFactor = this.localStunnedUntil > now ? 0.25 : 1.0;
+    const mouseSensitivity = this.callbacks.getMouseSensitivity?.() ?? 1.0;
     const sensitivity = 0.0022 * stunFactor;
 
-    this.localYaw = normalizeAngle(this.localYaw - e.movementX * sensitivity);
-    this.localPitch = Math.max(-1.25, Math.min(1.25, this.localPitch - e.movementY * sensitivity));
+    this.localYaw = normalizeAngle(this.localYaw - e.movementX * mouseSensitivity * sensitivity);
+    this.localPitch = Math.max(
+      -1.25,
+      Math.min(1.25, this.localPitch - e.movementY * mouseSensitivity * sensitivity),
+    );
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
