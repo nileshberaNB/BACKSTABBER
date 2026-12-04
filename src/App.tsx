@@ -1,0 +1,562 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GameHud } from './components/GameHud.tsx';
+import type { DecoyRevealBanner } from './components/GameHud.tsx';
+import { LeaderboardOverlay } from './components/LeaderboardOverlay.tsx';
+import { LobbyOverlay } from './components/LobbyOverlay.tsx';
+import { BackstabberEngine } from './game/scene.ts';
+import { RoomSimulation } from './shared/simulation.ts';
+import { GAME_CONSTANTS } from './shared/types.ts';
+import type { ClientMessage, GameEvent, RoomSnapshot, ServerMessage } from './shared/types.ts';
+
+type AppMode = 'menu' | 'solo' | 'multiplayer';
+
+export default function App() {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<BackstabberEngine | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const soloSimRef = useRef<RoomSimulation | null>(null);
+  const soloIntervalRef = useRef<number | null>(null);
+
+  const [mode, setMode] = useState<AppMode>('menu');
+  const [playerName, setPlayerName] = useState<string>(() => {
+    try {
+      return window.sessionStorage.getItem('backstabber_name') || 'Ghost';
+    } catch {
+      return 'Ghost';
+    }
+  });
+  const [joinCode, setJoinCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+
+  const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [rearDanger, setRearDanger] = useState(0);
+  const [hackBuffer, setHackBuffer] = useState('');
+  const [hackFeedback, setHackFeedback] = useState<'idle' | 'error' | 'success'>('idle');
+  const [dashFxKey, setDashFxKey] = useState(0);
+  const [eliminatedBy, setEliminatedBy] = useState<string | null>(null);
+  const [decoyReveal, setDecoyReveal] = useState<DecoyRevealBanner | null>(null);
+  const [webglLost, setWebglLost] = useState(false);
+  const [uiNow, setUiNow] = useState(() => Date.now());
+
+  // Mutable refs for zero-stale-closure callbacks inside the persistent Three.js engine
+  const modeRef = useRef<AppMode>(mode);
+  const localIdRef = useRef<string | null>(localPlayerId);
+  const snapshotRef = useRef<RoomSnapshot | null>(snapshot);
+  const hackBufferRef = useRef<string>(hackBuffer);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  modeRef.current = mode;
+  localIdRef.current = localPlayerId;
+  snapshotRef.current = snapshot;
+  hackBufferRef.current = hackBuffer;
+
+  const handleNameChange = useCallback((name: string) => {
+    setPlayerName(name);
+    try {
+      window.sessionStorage.setItem('backstabber_name', name);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const sendWs = useCallback((msg: ClientMessage) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(msg));
+    }
+  }, []);
+
+  const flashHackBuffer = useCallback((kind: 'error' | 'success') => {
+    if (feedbackTimerRef.current) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    setHackFeedback(kind);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setHackFeedback('idle');
+      setHackBuffer('');
+      hackBufferRef.current = '';
+    }, kind === 'error' ? 260 : 220);
+  }, []);
+
+  const processGameEvent = useCallback(
+    (event: GameEvent) => {
+      engineRef.current?.handleGameEvent(event);
+      const myId = localIdRef.current;
+
+      if (event.type === 'ELIMINATION') {
+        if (event.attackerId === myId) {
+          flashHackBuffer('success');
+        }
+        if (event.victimId === myId) {
+          setEliminatedBy(event.attackerName);
+          setHackBuffer('');
+          hackBufferRef.current = '';
+        }
+      } else if (event.type === 'DECOY_HIT') {
+        if (event.typerId === myId) {
+          flashHackBuffer('error');
+        }
+        if (event.ownerId === myId) {
+          setDecoyReveal({
+            typerName: event.typerName,
+            typerCode: event.typerCode,
+            expiresAt: Date.now() + 5500,
+          });
+        }
+      } else if (event.type === 'CODE_MISS') {
+        if (event.playerId === myId) {
+          flashHackBuffer('error');
+        }
+      }
+    },
+    [flashHackBuffer],
+  );
+
+  const toggleMute = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const next = !engine.audio.isMuted();
+    engine.audio.setMuted(next);
+    setMuted(next);
+  }, []);
+
+  const stopSoloLoop = useCallback(() => {
+    if (soloIntervalRef.current !== null) {
+      window.clearInterval(soloIntervalRef.current);
+      soloIntervalRef.current = null;
+    }
+    soloSimRef.current = null;
+  }, []);
+
+  const closeSocket = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws) {
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'LEAVE_ROOM' } satisfies ClientMessage));
+        }
+        ws.close();
+      } catch {
+        // Ignore close errors
+      }
+      wsRef.current = null;
+    }
+  }, []);
+
+  // Mount Three.js engine ONCE in isolated ref container
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    if (!container) return;
+
+    const engine = new BackstabberEngine(container, {
+      onSendMove: (x, y, z, rotY) => {
+        const currentMode = modeRef.current;
+        const myId = localIdRef.current;
+        if (!myId) return;
+        if (currentMode === 'solo' && soloSimRef.current) {
+          soloSimRef.current.updatePlayerTransform(myId, x, y, z, rotY, Date.now());
+        } else if (currentMode === 'multiplayer') {
+          sendWs({ type: 'MOVE', x, y, z, rotY });
+        }
+      },
+      onPointerLockChange: (locked) => {
+        setPointerLocked(locked);
+      },
+      onRearDangerChange: (intensity) => {
+        setRearDanger(intensity);
+      },
+      onDashTrigger: () => {
+        const snap = snapshotRef.current;
+        const myId = localIdRef.current;
+        if (!snap || !myId || snap.phase !== 'playing') return;
+        const me = snap.players.find((p) => p.id === myId);
+        const now = Date.now();
+        if (!me || !me.alive || me.stunnedUntil > now || me.dashReadyAt > now) return;
+
+        if (modeRef.current === 'solo' && soloSimRef.current) {
+          if (soloSimRef.current.useDash(myId, now)) {
+            engine.triggerLocalDash();
+            setDashFxKey((k) => k + 1);
+            const nextSnap = soloSimRef.current.getSnapshot(now);
+            setSnapshot(nextSnap);
+            engine.applySnapshot(nextSnap);
+          }
+        } else if (modeRef.current === 'multiplayer') {
+          sendWs({ type: 'USE_DASH' });
+          engine.triggerLocalDash();
+          setDashFxKey((k) => k + 1);
+        }
+      },
+      onDecoyTrigger: () => {
+        const snap = snapshotRef.current;
+        const myId = localIdRef.current;
+        if (!snap || !myId || snap.phase !== 'playing') return;
+        const me = snap.players.find((p) => p.id === myId);
+        const now = Date.now();
+        if (!me || !me.alive || me.stunnedUntil > now || me.decoyReadyAt > now) return;
+
+        if (modeRef.current === 'solo' && soloSimRef.current) {
+          if (soloSimRef.current.useDecoy(myId, now)) {
+            const nextSnap = soloSimRef.current.getSnapshot(now);
+            setSnapshot(nextSnap);
+            engine.applySnapshot(nextSnap);
+          }
+        } else if (modeRef.current === 'multiplayer') {
+          sendWs({ type: 'USE_DECOY' });
+        }
+      },
+      onSmokeTrigger: () => {
+        const snap = snapshotRef.current;
+        const myId = localIdRef.current;
+        if (!snap || !myId || snap.phase !== 'playing') return;
+        const me = snap.players.find((p) => p.id === myId);
+        const now = Date.now();
+        if (!me || !me.alive || me.stunnedUntil > now || me.smokeReadyAt > now) return;
+
+        if (modeRef.current === 'solo' && soloSimRef.current) {
+          if (soloSimRef.current.useSmoke(myId, now)) {
+            const nextSnap = soloSimRef.current.getSnapshot(now);
+            setSnapshot(nextSnap);
+            engine.applySnapshot(nextSnap);
+          }
+        } else if (modeRef.current === 'multiplayer') {
+          sendWs({ type: 'USE_SMOKE' });
+        }
+      },
+      onDigitTyped: (digit) => {
+        const snap = snapshotRef.current;
+        const myId = localIdRef.current;
+        if (!snap || !myId || snap.phase !== 'playing') return;
+        const me = snap.players.find((p) => p.id === myId);
+        const now = Date.now();
+        if (!me || !me.alive || me.stunnedUntil > now) return;
+
+        // If a previous error/success flash is finishing, start fresh immediately
+        let base = hackBufferRef.current;
+        if (base.length >= 5) {
+          base = '';
+          if (feedbackTimerRef.current) {
+            window.clearTimeout(feedbackTimerRef.current);
+            feedbackTimerRef.current = null;
+          }
+          setHackFeedback('idle');
+        }
+
+        const next = (base + digit).slice(0, 5);
+        hackBufferRef.current = next;
+        setHackBuffer(next);
+        engine.audio.playKeyClick(next.length - 1);
+
+        if (next.length === 5) {
+          if (modeRef.current === 'solo' && soloSimRef.current) {
+            soloSimRef.current.submitCode(myId, next, now);
+            const nextSnap = soloSimRef.current.getSnapshot(now);
+            setSnapshot(nextSnap);
+            engine.applySnapshot(nextSnap);
+          } else if (modeRef.current === 'multiplayer') {
+            sendWs({ type: 'TYPE_CODE', code: next });
+          }
+        }
+      },
+      onBackspace: () => {
+        const base = hackBufferRef.current;
+        if (base.length === 0) return;
+        const next = base.slice(0, -1);
+        hackBufferRef.current = next;
+        setHackBuffer(next);
+        setHackFeedback('idle');
+        engine.audio.playBackspace();
+      },
+      onMuteToggle: () => {
+        const nextMuted = !engine.audio.isMuted();
+        engine.audio.setMuted(nextMuted);
+        setMuted(nextMuted);
+      },
+      onWebglContextChange: (lost) => {
+        setWebglLost(lost);
+      },
+    });
+
+    engineRef.current = engine;
+
+    return () => {
+      if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
+      stopSoloLoop();
+      closeSocket();
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, [closeSocket, sendWs, stopSoloLoop]);
+
+  // Smooth HUD countdown ticker (10Hz for crisp cooldown timers without thrashing)
+  useEffect(() => {
+    if (snapshot?.phase !== 'playing') return;
+    const id = window.setInterval(() => setUiNow(Date.now()), 100);
+    return () => window.clearInterval(id);
+  }, [snapshot?.phase]);
+
+  // Keep Three.js engine active state synced with match phase
+  const prevPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const phase = snapshot?.phase ?? null;
+    const isPlaying = phase === 'playing';
+    engine.setSession(isPlaying, localPlayerId);
+
+    if (isPlaying && snapshot) {
+      const justStarted = prevPhaseRef.current !== 'playing';
+      engine.applySnapshot(snapshot, justStarted);
+      if (justStarted) {
+        setHackBuffer('');
+        hackBufferRef.current = '';
+        setHackFeedback('idle');
+        setEliminatedBy(null);
+        setDecoyReveal(null);
+      }
+    }
+    prevPhaseRef.current = phase;
+  }, [snapshot, localPlayerId]);
+
+  const startSoloMatch = useCallback(() => {
+    closeSocket();
+    stopSoloLoop();
+    setError(null);
+    engineRef.current?.audio.unlock();
+
+    const myId = 'solo-human';
+    const sim = new RoomSimulation('SOLO', (event) => {
+      processGameEvent(event);
+    }, true);
+
+    sim.addHumanPlayer(myId, playerName || 'Ghost', Date.now());
+    sim.startMatch(Date.now(), GAME_CONSTANTS.SOLO_BOT_COUNT);
+    soloSimRef.current = sim;
+
+    setMode('solo');
+    setLocalPlayerId(myId);
+    localIdRef.current = myId;
+    const firstSnap = sim.getSnapshot(Date.now());
+    setSnapshot(firstSnap);
+    snapshotRef.current = firstSnap;
+
+    // 20Hz local simulation tick matching multiplayer cadence
+    let lastTick = Date.now();
+    soloIntervalRef.current = window.setInterval(() => {
+      const activeSim = soloSimRef.current;
+      if (!activeSim) return;
+      const now = Date.now();
+      const dt = (now - lastTick) / 1000;
+      lastTick = now;
+
+      if (activeSim.phase === 'playing') {
+        activeSim.step(dt, now);
+      }
+      const nextSnap = activeSim.getSnapshot(now);
+      setSnapshot(nextSnap);
+      engineRef.current?.applySnapshot(nextSnap);
+    }, GAME_CONSTANTS.TICK_INTERVAL_MS);
+
+    // Request Pointer Lock right on user click
+    engineRef.current?.requestPointerLock();
+  }, [closeSocket, playerName, processGameEvent, stopSoloLoop]);
+
+  const openMultiplayerSocket = useCallback(
+    (onOpenMsg: ClientMessage) => {
+      stopSoloLoop();
+      closeSocket();
+      setError(null);
+      setConnecting(true);
+      engineRef.current?.audio.unlock();
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}`;
+
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setConnecting(false);
+        ws.send(JSON.stringify(onOpenMsg));
+      };
+
+      ws.onmessage = (e) => {
+        let msg: ServerMessage;
+        try {
+          msg = JSON.parse(String(e.data)) as ServerMessage;
+        } catch {
+          return;
+        }
+        if (msg.type === 'JOINED_ROOM') {
+          setMode('multiplayer');
+          setLocalPlayerId(msg.playerId);
+          localIdRef.current = msg.playerId;
+          setSnapshot(msg.snapshot);
+          snapshotRef.current = msg.snapshot;
+          setError(null);
+        } else if (msg.type === 'ROOM_SNAPSHOT') {
+          setSnapshot(msg.snapshot);
+          snapshotRef.current = msg.snapshot;
+          engineRef.current?.applySnapshot(msg.snapshot);
+        } else if (msg.type === 'GAME_EVENT') {
+          processGameEvent(msg.event);
+        } else if (msg.type === 'ERROR') {
+          setError(msg.message);
+        }
+      };
+
+      ws.onerror = () => {
+        setConnecting(false);
+        setError('Unable to reach multiplayer server. Try Solo Arena or retry.');
+      };
+
+      ws.onclose = () => {
+        setConnecting(false);
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+          if (modeRef.current === 'multiplayer') {
+            setMode('menu');
+            setSnapshot(null);
+            setLocalPlayerId(null);
+            setError('Disconnected from room.');
+          }
+        }
+      };
+    },
+    [closeSocket, processGameEvent, stopSoloLoop],
+  );
+
+  const handleCreateRoom = useCallback(() => {
+    openMultiplayerSocket({ type: 'CREATE_ROOM', name: playerName || 'Agent' });
+  }, [openMultiplayerSocket, playerName]);
+
+  const handleJoinRoom = useCallback(() => {
+    const clean = joinCode.trim().toUpperCase().slice(0, 4);
+    if (clean.length !== 4) {
+      setError('Enter a 4-letter room code.');
+      return;
+    }
+    openMultiplayerSocket({ type: 'JOIN_ROOM', code: clean, name: playerName || 'Agent' });
+  }, [joinCode, openMultiplayerSocket, playerName]);
+
+  const handleLeaveToMenu = useCallback(() => {
+    stopSoloLoop();
+    closeSocket();
+    setMode('menu');
+    setSnapshot(null);
+    setLocalPlayerId(null);
+    setHackBuffer('');
+    hackBufferRef.current = '';
+    setEliminatedBy(null);
+    setDecoyReveal(null);
+    setError(null);
+  }, [closeSocket, stopSoloLoop]);
+
+  const handlePlayAgain = useCallback(() => {
+    if (mode === 'solo') {
+      startSoloMatch();
+    } else if (mode === 'multiplayer') {
+      sendWs({ type: 'PLAY_AGAIN' });
+    }
+  }, [mode, sendWs, startSoloMatch]);
+
+  const localPlayer =
+    snapshot && localPlayerId
+      ? snapshot.players.find((p) => p.id === localPlayerId) ?? null
+      : null;
+
+  const showLobby = mode === 'menu' || (mode === 'multiplayer' && snapshot?.phase === 'lobby');
+  const showHud = snapshot?.phase === 'playing' && localPlayer !== null;
+  const showLeaderboard = snapshot?.phase === 'ended';
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-[#070B14]">
+      {/* Dedicated Isolated WebGL Canvas Container */}
+      <div
+        ref={canvasMountRef}
+        className="absolute inset-0 w-full h-full"
+        onClick={() => {
+          if (showHud && !pointerLocked) {
+            engineRef.current?.requestPointerLock();
+          }
+        }}
+      />
+
+      {/* WebGL Context Lost Fallback */}
+      {webglLost && (
+        <div className="fixed inset-0 z-50 bg-[#070B14]/95 flex items-center justify-center p-6">
+          <div className="max-w-sm text-center bg-[#0C1428] border border-slate-700 rounded-xl p-6">
+            <h2 className="text-lg font-bold text-white" style={{ fontFamily: 'var(--font-display)' }}>
+              Graphics Context Paused
+            </h2>
+            <p className="mt-2 text-xs text-slate-400">
+              Your browser temporarily paused WebGL rendering. Reload the page if it does not restore automatically.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Lobby & Staging Overlay */}
+      {showLobby && (
+        <LobbyOverlay
+          playerName={playerName}
+          onPlayerNameChange={handleNameChange}
+          joinCode={joinCode}
+          onJoinCodeChange={setJoinCode}
+          error={error}
+          connecting={connecting}
+          muted={muted}
+          onToggleMute={toggleMute}
+          onCreateRoom={handleCreateRoom}
+          onJoinRoom={handleJoinRoom}
+          onStartSolo={startSoloMatch}
+          stagingSnapshot={mode === 'multiplayer' && snapshot?.phase === 'lobby' ? snapshot : null}
+          localPlayerId={localPlayerId}
+          onToggleFillBots={(enabled) => sendWs({ type: 'SET_FILL_BOTS', enabled })}
+          onStartMatch={() => {
+            engineRef.current?.audio.unlock();
+            sendWs({ type: 'START_MATCH' });
+            engineRef.current?.requestPointerLock();
+          }}
+          onLeaveRoom={handleLeaveToMenu}
+        />
+      )}
+
+      {/* Active First-Person Tactical HUD */}
+      {showHud && snapshot && localPlayer && (
+        <GameHud
+          snapshot={snapshot}
+          localPlayer={localPlayer}
+          isSolo={mode === 'solo'}
+          pointerLocked={pointerLocked}
+          hackBuffer={hackBuffer}
+          hackFeedback={hackFeedback}
+          rearDanger={rearDanger}
+          dashFxKey={dashFxKey}
+          muted={muted}
+          eliminatedBy={eliminatedBy}
+          decoyReveal={decoyReveal}
+          now={uiNow}
+          onRequestLock={() => engineRef.current?.requestPointerLock()}
+          onToggleMute={toggleMute}
+          onLeaveMatch={handleLeaveToMenu}
+        />
+      )}
+
+      {/* End-of-Match Leaderboard */}
+      {showLeaderboard && snapshot && (
+        <LeaderboardOverlay
+          snapshot={snapshot}
+          localPlayerId={localPlayerId}
+          isSolo={mode === 'solo'}
+          onPlayAgain={handlePlayAgain}
+          onMainMenu={handleLeaveToMenu}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,150 @@
+export const GAME_CONSTANTS = {
+  TICK_RATE_HZ: 20,
+  TICK_INTERVAL_MS: 50,
+  MATCH_DURATION_MS: 180_000,
+  KILL_LIMIT: 10,
+  MAX_PLAYERS: 6,
+  BOT_FILL_TARGET: 5,
+  SOLO_BOT_COUNT: 4,
+  RESPAWN_DELAY_MS: 2500,
+  STUN_DURATION_MS: 2000,
+  DASH_COOLDOWN_MS: 4000,
+  DASH_DURATION_MS: 260,
+  DECOY_COOLDOWN_MS: 12000,
+  DECOY_DURATION_MS: 6000,
+  DECOY_SPEED: 4.3,
+  SMOKE_COOLDOWN_MS: 10000,
+  SMOKE_DURATION_MS: 6000,
+  SMOKE_RADIUS: 3.1,
+  PLAYER_SPEED: 6.4,
+  DASH_SPEED: 17.5,
+  PLAYER_RADIUS: 0.55,
+  EYE_HEIGHT: 1.62,
+  REAR_DANGER_RANGE: 9.0,
+  REAR_DANGER_DOT_THRESHOLD: -0.35,
+  ARENA_HALF: 22,
+  WALL_HEIGHT: 4.4,
+} as const;
+
+export type RoomPhase = 'lobby' | 'playing' | 'ended';
+
+export interface PlayerSnapshot {
+  id: string;
+  name: string;
+  isBot: boolean;
+  color: string;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  backCode: string;
+  score: number;
+  deaths: number;
+  alive: boolean;
+  respawnAt: number;
+  stunnedUntil: number;
+  dashReadyAt: number;
+  decoyReadyAt: number;
+  smokeReadyAt: number;
+}
+
+export interface DecoySnapshot {
+  id: string;
+  ownerId: string;
+  color: string;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  fakeCode: string;
+  expiresAt: number;
+}
+
+export interface SmokeSnapshot {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface KillFeedItem {
+  id: string;
+  attackerId: string;
+  attackerName: string;
+  victimId: string;
+  victimName: string;
+  kind: 'elimination' | 'decoy';
+  timestamp: number;
+}
+
+export interface RoomSnapshot {
+  code: string;
+  phase: RoomPhase;
+  hostId: string;
+  fillWithBots: boolean;
+  serverTime: number;
+  timeRemainingMs: number;
+  winnerId: string | null;
+  players: PlayerSnapshot[];
+  decoys: DecoySnapshot[];
+  smokes: SmokeSnapshot[];
+  killFeed: KillFeedItem[];
+}
+
+export type GameEvent =
+  | {
+      type: 'ELIMINATION';
+      attackerId: string;
+      attackerName: string;
+      victimId: string;
+      victimName: string;
+      victimColor: string;
+      x: number;
+      y: number;
+      z: number;
+    }
+  | {
+      type: 'DECOY_HIT';
+      typerId: string;
+      typerName: string;
+      typerCode: string;
+      ownerId: string;
+      ownerName: string;
+      x: number;
+      y: number;
+      z: number;
+    }
+  | {
+      type: 'CODE_MISS';
+      playerId: string;
+    }
+  | {
+      type: 'GADGET_USED';
+      playerId: string;
+      gadget: 'dash' | 'decoy' | 'smoke';
+      x: number;
+      y: number;
+      z: number;
+    };
+
+export type ClientMessage =
+  | { type: 'CREATE_ROOM'; name: string }
+  | { type: 'JOIN_ROOM'; code: string; name: string }
+  | { type: 'SET_FILL_BOTS'; enabled: boolean }
+  | { type: 'START_MATCH' }
+  | { type: 'PLAY_AGAIN' }
+  | { type: 'LEAVE_ROOM' }
+  | { type: 'MOVE'; x: number; y: number; z: number; rotY: number }
+  | { type: 'TYPE_CODE'; code: string }
+  | { type: 'USE_DASH' }
+  | { type: 'USE_DECOY' }
+  | { type: 'USE_SMOKE' };
+
+export type ServerMessage =
+  | { type: 'JOINED_ROOM'; playerId: string; snapshot: RoomSnapshot }
+  | { type: 'ROOM_SNAPSHOT'; snapshot: RoomSnapshot }
+  | { type: 'GAME_EVENT'; event: GameEvent }
+  | { type: 'ERROR'; message: string };

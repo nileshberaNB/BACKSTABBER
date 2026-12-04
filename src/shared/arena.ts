@@ -1,0 +1,307 @@
+import { GAME_CONSTANTS } from './types.ts';
+import type { SmokeSnapshot } from './types.ts';
+
+export interface WallBox {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  height: number;
+  accent: 'cyan' | 'magenta';
+  kind: 'perimeter' | 'pillar' | 'cover' | 'corridor';
+}
+
+export interface SpawnPoint {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
+export interface Waypoint {
+  x: number;
+  z: number;
+  wallHugRotY?: number;
+}
+
+export const AGENT_COLORS = [
+  '#06B6D4', // Electric Cyan
+  '#EC4899', // Neon Magenta
+  '#84CC16', // Cyber Lime
+  '#F59E0B', // Tactical Amber
+  '#A855F7', // Ultraviolet
+  '#FB7185', // Coral Pulse
+] as const;
+
+export const BOT_CALLSIGNS = [
+  'VEX-01',
+  'NYX-04',
+  'KAI-07',
+  'ZERO-9',
+  'LYRA-2',
+] as const;
+
+const H = GAME_CONSTANTS.WALL_HEIGHT;
+const A = GAME_CONSTANTS.ARENA_HALF;
+
+export const ARENA_WALLS: WallBox[] = [
+  // Perimeter walls (arena interior is [-22, 22] on X and Z)
+  { id: 'perim-n', minX: -A - 1, maxX: A + 1, minZ: -A - 1, maxZ: -A, height: H + 1.2, accent: 'cyan', kind: 'perimeter' },
+  { id: 'perim-s', minX: -A - 1, maxX: A + 1, minZ: A, maxZ: A + 1, height: H + 1.2, accent: 'cyan', kind: 'perimeter' },
+  { id: 'perim-w', minX: -A - 1, maxX: -A, minZ: -A, maxZ: A, height: H + 1.2, accent: 'magenta', kind: 'perimeter' },
+  { id: 'perim-e', minX: A, maxX: A + 1, minZ: -A, maxZ: A, height: H + 1.2, accent: 'magenta', kind: 'perimeter' },
+
+  // 4 Central tactical pillars
+  { id: 'pillar-nw', minX: -6.5, maxX: -4.5, minZ: -6.5, maxZ: -4.5, height: H, accent: 'cyan', kind: 'pillar' },
+  { id: 'pillar-ne', minX: 4.5, maxX: 6.5, minZ: -6.5, maxZ: -4.5, height: H, accent: 'magenta', kind: 'pillar' },
+  { id: 'pillar-sw', minX: -6.5, maxX: -4.5, minZ: 4.5, maxZ: 6.5, height: H, accent: 'magenta', kind: 'pillar' },
+  { id: 'pillar-se', minX: 4.5, maxX: 6.5, minZ: 4.5, maxZ: 6.5, height: H, accent: 'cyan', kind: 'pillar' },
+
+  // 4 Symmetric L-shaped cover blocks (ideal for hugging walls to guard your back)
+  // NW L-block
+  { id: 'l-nw-h', minX: -14.5, maxX: -9.5, minZ: -12.5, maxZ: -11.3, height: 3.1, accent: 'cyan', kind: 'cover' },
+  { id: 'l-nw-v', minX: -14.5, maxX: -13.3, minZ: -11.3, maxZ: -7.5, height: 3.1, accent: 'cyan', kind: 'cover' },
+  // NE L-block
+  { id: 'l-ne-h', minX: 9.5, maxX: 14.5, minZ: -12.5, maxZ: -11.3, height: 3.1, accent: 'magenta', kind: 'cover' },
+  { id: 'l-ne-v', minX: 13.3, maxX: 14.5, minZ: -11.3, maxZ: -7.5, height: 3.1, accent: 'magenta', kind: 'cover' },
+  // SW L-block
+  { id: 'l-sw-h', minX: -14.5, maxX: -9.5, minZ: 11.3, maxZ: 12.5, height: 3.1, accent: 'magenta', kind: 'cover' },
+  { id: 'l-sw-v', minX: -14.5, maxX: -13.3, minZ: 7.5, maxZ: 11.3, height: 3.1, accent: 'magenta', kind: 'cover' },
+  // SE L-block
+  { id: 'l-se-h', minX: 9.5, maxX: 14.5, minZ: 11.3, maxZ: 12.5, height: 3.1, accent: 'cyan', kind: 'cover' },
+  { id: 'l-se-v', minX: 13.3, maxX: 14.5, minZ: 7.5, maxZ: 11.3, height: 3.1, accent: 'cyan', kind: 'cover' },
+
+  // 4 Outer flanking corridor partitions
+  { id: 'corr-n', minX: -5.5, maxX: 5.5, minZ: -17.5, maxZ: -16.5, height: 3.6, accent: 'cyan', kind: 'corridor' },
+  { id: 'corr-s', minX: -5.5, maxX: 5.5, minZ: 16.5, maxZ: 17.5, height: 3.6, accent: 'cyan', kind: 'corridor' },
+  { id: 'corr-w', minX: -17.5, maxX: -16.5, minZ: -5.5, maxZ: 5.5, height: 3.6, accent: 'magenta', kind: 'corridor' },
+  { id: 'corr-e', minX: 16.5, maxX: 17.5, minZ: -5.5, maxZ: 5.5, height: 3.6, accent: 'magenta', kind: 'corridor' },
+];
+
+// All spawn points have clear space and face inward toward the arena
+export const SPAWN_POINTS: SpawnPoint[] = [
+  { x: 0, z: -19.7, rotY: Math.PI },
+  { x: 0, z: 19.7, rotY: 0 },
+  { x: -19.7, z: 0, rotY: -Math.PI / 2 },
+  { x: 19.7, z: 0, rotY: Math.PI / 2 },
+  { x: -19.2, z: -19.2, rotY: -Math.PI * 0.75 },
+  { x: 19.2, z: -19.2, rotY: Math.PI * 0.75 },
+  { x: -19.2, z: 19.2, rotY: -Math.PI * 0.25 },
+  { x: 19.2, z: 19.2, rotY: Math.PI * 0.25 },
+];
+
+// Connected tactical waypoints including wall-hug cover pockets & flanking lanes
+export const PATROL_WAYPOINTS: Waypoint[] = [
+  { x: 0, z: 0 },
+  { x: 0, z: -11.5 },
+  { x: 0, z: 11.5 },
+  { x: -11.5, z: 0 },
+  { x: 11.5, z: 0 },
+  // Interior wall-hug pockets inside the 4 L-blocks
+  { x: -12.0, z: -9.8, wallHugRotY: -Math.PI * 0.75 },
+  { x: 12.0, z: -9.8, wallHugRotY: Math.PI * 0.75 },
+  { x: -12.0, z: 9.8, wallHugRotY: -Math.PI * 0.25 },
+  { x: 12.0, z: 9.8, wallHugRotY: Math.PI * 0.25 },
+  // Outer stealth flanking corridors
+  { x: 0, z: -19.7, wallHugRotY: Math.PI },
+  { x: 0, z: 19.7, wallHugRotY: 0 },
+  { x: -19.7, z: 0, wallHugRotY: -Math.PI / 2 },
+  { x: 19.7, z: 0, wallHugRotY: Math.PI / 2 },
+  // Corner junctions
+  { x: -18.5, z: -15.0 },
+  { x: 18.5, z: -15.0 },
+  { x: -18.5, z: 15.0 },
+  { x: 18.5, z: 15.0 },
+  { x: -9.0, z: -15.5 },
+  { x: 9.0, z: -15.5 },
+  { x: -9.0, z: 15.5 },
+  { x: 9.0, z: 15.5 },
+];
+
+/**
+ * Resolves circle vs AABB collisions across all arena walls with smooth wall sliding.
+ */
+export function resolveArenaCollision(
+  x: number,
+  z: number,
+  radius: number = GAME_CONSTANTS.PLAYER_RADIUS,
+): { x: number; z: number; collided: boolean } {
+  const limit = GAME_CONSTANTS.ARENA_HALF - radius;
+  let rx = Math.max(-limit, Math.min(limit, x));
+  let rz = Math.max(-limit, Math.min(limit, z));
+  let collided = rx !== x || rz !== z;
+
+  // Two solver passes ensure clean resolution in L-block corners
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 4; i < ARENA_WALLS.length; i++) {
+      const w = ARENA_WALLS[i];
+      const closestX = Math.max(w.minX, Math.min(rx, w.maxX));
+      const closestZ = Math.max(w.minZ, Math.min(rz, w.maxZ));
+      const dx = rx - closestX;
+      const dz = rz - closestZ;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq < radius * radius) {
+        collided = true;
+        if (distSq > 1e-8) {
+          const dist = Math.sqrt(distSq);
+          const overlap = radius - dist;
+          rx += (dx / dist) * overlap;
+          rz += (dz / dist) * overlap;
+        } else {
+          // Center fell inside AABB; push out along shortest axis
+          const penLeft = Math.abs(rx - w.minX);
+          const penRight = Math.abs(w.maxX - rx);
+          const penTop = Math.abs(rz - w.minZ);
+          const penBottom = Math.abs(w.maxZ - rz);
+          const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+          if (minPen === penLeft) rx = w.minX - radius;
+          else if (minPen === penRight) rx = w.maxX + radius;
+          else if (minPen === penTop) rz = w.minZ - radius;
+          else rz = w.maxZ + radius;
+        }
+      }
+    }
+  }
+
+  rx = Math.max(-limit, Math.min(limit, rx));
+  rz = Math.max(-limit, Math.min(limit, rz));
+  return { x: rx, z: rz, collided };
+}
+
+function segmentIntersectsAABB(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+): boolean {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  let tmin = 0;
+  let tmax = 1;
+
+  if (Math.abs(dx) < 1e-8) {
+    if (x1 < minX || x1 > maxX) return false;
+  } else {
+    let tx1 = (minX - x1) / dx;
+    let tx2 = (maxX - x1) / dx;
+    if (tx1 > tx2) {
+      const tmp = tx1;
+      tx1 = tx2;
+      tx2 = tmp;
+    }
+    tmin = Math.max(tmin, tx1);
+    tmax = Math.min(tmax, tx2);
+    if (tmin > tmax) return false;
+  }
+
+  if (Math.abs(dz) < 1e-8) {
+    if (z1 < minZ || z1 > maxZ) return false;
+  } else {
+    let tz1 = (minZ - z1) / dz;
+    let tz2 = (maxZ - z1) / dz;
+    if (tz1 > tz2) {
+      const tmp = tz1;
+      tz1 = tz2;
+      tz2 = tmp;
+    }
+    tmin = Math.max(tmin, tz1);
+    tmax = Math.min(tmax, tz2);
+    if (tmin > tmax) return false;
+  }
+
+  return tmax >= 0 && tmin <= 1;
+}
+
+/**
+ * Checks if two 2D points have unobstructed line-of-sight past all interior arena walls.
+ */
+export function hasWallLineOfSight(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+): boolean {
+  for (let i = 4; i < ARENA_WALLS.length; i++) {
+    const w = ARENA_WALLS[i];
+    if (segmentIntersectsAABB(x1, z1, x2, z2, w.minX, w.maxX, w.minZ, w.maxZ)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Checks whether any active smoke bomb cloud intersects the line of sight between two points.
+ */
+export function isOccludedBySmoke(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  smokes: SmokeSnapshot[],
+  now: number,
+): boolean {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+
+  for (let i = 0; i < smokes.length; i++) {
+    const s = smokes[i];
+    if (s.expiresAt <= now) continue;
+    const age = (now - s.createdAt) / 1000;
+    const expandFactor = Math.min(1, Math.max(0.35, age / 0.55));
+    const r = GAME_CONSTANTS.SMOKE_RADIUS * expandFactor;
+
+    let t = 0;
+    if (lenSq > 1e-6) {
+      t = Math.max(0, Math.min(1, ((s.x - x1) * dx + (s.z - z1) * dz) / lenSq));
+    }
+    const px = x1 + t * dx;
+    const pz = z1 + t * dz;
+    const distSq = (px - s.x) * (px - s.x) + (pz - s.z) * (pz - s.z);
+    if (distSq <= r * r) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Generates a 5-digit numeric string (00000–99999) unique within the active set.
+ */
+export function generateFiveDigitCode(usedCodes: Set<string>): string {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const num = Math.floor(Math.random() * 100000);
+    const code = String(num).padStart(5, '0');
+    if (!usedCodes.has(code)) {
+      return code;
+    }
+  }
+  return String(Math.floor(Math.random() * 100000)).padStart(5, '0');
+}
+
+export function normalizeAngle(angle: number): number {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+export function shortestAngleDelta(from: number, to: number): number {
+  return normalizeAngle(to - from);
+}
+
+/**
+ * Forward direction vector for rotY matching Three.js camera (-Z is forward at rotY = 0).
+ */
+export function forwardFromRotY(rotY: number): { fx: number; fz: number } {
+  return {
+    fx: -Math.sin(rotY),
+    fz: -Math.cos(rotY),
+  };
+}

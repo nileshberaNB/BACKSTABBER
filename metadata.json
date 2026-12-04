@@ -1,0 +1,6 @@
+{
+  "name": "BACKSTABBER",
+  "description": "A 3D first-person multiplayer stealth-arena game where you flank opponents, read the 5-digit code on their glowing back plate, and type it to eliminate them before they turn around.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

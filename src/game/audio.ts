@@ -1,0 +1,569 @@
+import * as THREE from 'three';
+
+const _camPos = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _camUp = new THREE.Vector3();
+
+interface EntityPanner {
+  panner: PannerNode;
+  lastUsed: number;
+}
+
+export class SpatialAudioEngine {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private panners: Map<string, EntityPanner> = new Map();
+  private muted = false;
+
+  // Rear-danger continuous modulated pulse chain
+  private rearOscMain: OscillatorNode | null = null;
+  private rearOscSub: OscillatorNode | null = null;
+  private rearLfo: OscillatorNode | null = null;
+  private rearLfoDepth: GainNode | null = null;
+  private rearPulseGain: GainNode | null = null;
+  private rearMasterGain: GainNode | null = null;
+  private rearActive = false;
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  unlock(): void {
+    if (typeof window === 'undefined') return;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : 0.85;
+      this.masterGain.connect(this.ctx.destination);
+      this.noiseBuffer = this.createNoiseBuffer(this.ctx);
+      this.initRearDangerSynth(this.ctx);
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+  }
+
+  private createNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    const length = ctx.sampleRate * 1.2;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  private initRearDangerSynth(ctx: AudioContext): void {
+    if (!this.masterGain) return;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 170;
+    filter.Q.value = 2.4;
+
+    const pulseGain = ctx.createGain();
+    pulseGain.gain.value = 0.55;
+
+    const rearMaster = ctx.createGain();
+    rearMaster.gain.value = 0;
+
+    const oscMain = ctx.createOscillator();
+    oscMain.type = 'sawtooth';
+    oscMain.frequency.value = 56;
+
+    const oscSub = ctx.createOscillator();
+    oscSub.type = 'sine';
+    oscSub.frequency.value = 42;
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 2.2;
+
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 0.42;
+
+    oscMain.connect(filter);
+    oscSub.connect(filter);
+    filter.connect(pulseGain);
+    pulseGain.connect(rearMaster);
+    rearMaster.connect(this.masterGain);
+
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(pulseGain.gain);
+
+    oscMain.start();
+    oscSub.start();
+    lfo.start();
+
+    this.rearOscMain = oscMain;
+    this.rearOscSub = oscSub;
+    this.rearLfo = lfo;
+    this.rearLfoDepth = lfoDepth;
+    this.rearPulseGain = pulseGain;
+    this.rearMasterGain = rearMaster;
+    this.rearActive = true;
+  }
+
+  /**
+   * Syncs the Web Audio AudioListener transform to the Three.js camera every frame.
+   */
+  updateListener(camera: THREE.Camera): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const listener = this.ctx.listener;
+
+    camera.getWorldPosition(_camPos);
+    camera.getWorldDirection(_camForward);
+    _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+
+    const t = this.ctx.currentTime;
+    if (listener.positionX) {
+      listener.positionX.setValueAtTime(_camPos.x, t);
+      listener.positionY.setValueAtTime(_camPos.y, t);
+      listener.positionZ.setValueAtTime(_camPos.z, t);
+      listener.forwardX.setValueAtTime(_camForward.x, t);
+      listener.forwardY.setValueAtTime(_camForward.y, t);
+      listener.forwardZ.setValueAtTime(_camForward.z, t);
+      listener.upX.setValueAtTime(_camUp.x, t);
+      listener.upY.setValueAtTime(_camUp.y, t);
+      listener.upZ.setValueAtTime(_camUp.z, t);
+    } else {
+      listener.setPosition(_camPos.x, _camPos.y, _camPos.z);
+      listener.setOrientation(
+        _camForward.x,
+        _camForward.y,
+        _camForward.z,
+        _camUp.x,
+        _camUp.y,
+        _camUp.z,
+      );
+    }
+  }
+
+  private getOrCreatePanner(entityId: string): PannerNode | null {
+    if (!this.ctx || !this.masterGain) return null;
+    const now = performance.now();
+    const existing = this.panners.get(entityId);
+    if (existing) {
+      existing.lastUsed = now;
+      return existing.panner;
+    }
+
+    const panner = this.ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = 1.8;
+    panner.maxDistance = 30;
+    panner.rolloffFactor = 1.55;
+    panner.coneInnerAngle = 360;
+    panner.coneOuterAngle = 360;
+    panner.connect(this.masterGain);
+
+    this.panners.set(entityId, { panner, lastUsed: now });
+    return panner;
+  }
+
+  updateEntityPosition(entityId: string, x: number, y: number, z: number): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const entry = this.panners.get(entityId);
+    if (!entry) return;
+    const t = this.ctx.currentTime;
+    if (entry.panner.positionX) {
+      entry.panner.positionX.setValueAtTime(x, t);
+      entry.panner.positionY.setValueAtTime(y, t);
+      entry.panner.positionZ.setValueAtTime(z, t);
+    } else {
+      entry.panner.setPosition(x, y, z);
+    }
+  }
+
+  removeEntity(entityId: string): void {
+    const entry = this.panners.get(entityId);
+    if (entry) {
+      try {
+        entry.panner.disconnect();
+      } catch {
+        // Ignore disconnect errors on closed context
+      }
+      this.panners.delete(entityId);
+    }
+  }
+
+  /**
+   * Plays a synthesized directional cyber-footstep via the entity's HRTF PannerNode.
+   */
+  playSpatialFootstep(entityId: string, x: number, y: number, z: number, volume = 0.72): void {
+    if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    const panner = this.getOrCreatePanner(entityId);
+    if (!panner) return;
+
+    const t = this.ctx.currentTime;
+    if (panner.positionX) {
+      panner.positionX.setValueAtTime(x, t);
+      panner.positionY.setValueAtTime(y + 0.25, t);
+      panner.positionZ.setValueAtTime(z, t);
+    } else {
+      panner.setPosition(x, y + 0.25, z);
+    }
+
+    // Crisp filtered noise burst (metallic cyber-floor boot tap)
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(750 + Math.random() * 280, t);
+    filter.Q.setValueAtTime(2.6, t);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.001, t);
+    env.gain.exponentialRampToValueAtTime(volume, t + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(panner);
+
+    src.start(t, Math.random() * 0.4, 0.1);
+
+    // Subtle low heel thump for proximity clarity
+    const thump = this.ctx.createOscillator();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(125 + Math.random() * 20, t);
+    thump.frequency.exponentialRampToValueAtTime(48, t + 0.06);
+
+    const thumpGain = this.ctx.createGain();
+    thumpGain.gain.setValueAtTime(volume * 0.45, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+
+    thump.connect(thumpGain);
+    thumpGain.connect(panner);
+    thump.start(t);
+    thump.stop(t + 0.07);
+  }
+
+  playLocalFootstep(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(520 + Math.random() * 140, t);
+    filter.Q.setValueAtTime(2.0, t);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.001, t);
+    env.gain.exponentialRampToValueAtTime(0.11, t + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(this.masterGain);
+    src.start(t, Math.random() * 0.5, 0.08);
+  }
+
+  /**
+   * Modulates the rear-danger low-frequency hum and pulse rate based on enemy proximity (0..1).
+   */
+  setRearDanger(intensity: number): void {
+    if (!this.ctx || !this.rearActive || !this.rearMasterGain || !this.rearLfo || !this.rearOscMain) {
+      return;
+    }
+    const clamped = Math.max(0, Math.min(1, intensity));
+    const t = this.ctx.currentTime;
+    const targetGain = clamped > 0.02 ? 0.06 + clamped * 0.24 : 0;
+    const targetPulseHz = 2.0 + clamped * 5.8;
+    const targetFreq = 54 + clamped * 22;
+
+    this.rearMasterGain.gain.setTargetAtTime(targetGain, t, 0.08);
+    this.rearLfo.frequency.setTargetAtTime(targetPulseHz, t, 0.08);
+    this.rearOscMain.frequency.setTargetAtTime(targetFreq, t, 0.1);
+  }
+
+  /**
+   * Crisp mechanical key switch click when typing digits into the Hack Buffer.
+   */
+  playKeyClick(slotIndex: number): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    const clickSrc = this.ctx.createBufferSource();
+    clickSrc.buffer = this.noiseBuffer;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2400, t);
+
+    const clickGain = this.ctx.createGain();
+    clickGain.gain.setValueAtTime(0.24, t);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+
+    clickSrc.connect(hp);
+    hp.connect(clickGain);
+    clickGain.connect(this.masterGain);
+    clickSrc.start(t, Math.random() * 0.2, 0.03);
+
+    // Subtle cyber pitch progression across slots 0..4
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    const baseFreq = 680 + slotIndex * 95;
+    osc.frequency.setValueAtTime(baseFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.15, t + 0.035);
+
+    const oscGain = this.ctx.createGain();
+    oscGain.gain.setValueAtTime(0.11, t);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+
+    osc.connect(oscGain);
+    oscGain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.05);
+  }
+
+  playBackspace(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, t);
+    osc.frequency.exponentialRampToValueAtTime(240, t + 0.04);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.05);
+  }
+
+  playCodeError(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const start = t + i * 0.075;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195 - i * 35, start);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(900, start);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.14, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.065);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.07);
+    }
+  }
+
+  playDash(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(320, t);
+    bp.frequency.exponentialRampToValueAtTime(2200, t + 0.11);
+    bp.frequency.exponentialRampToValueAtTime(480, t + 0.28);
+    bp.Q.setValueAtTime(1.4, t);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.01, t);
+    gain.gain.exponentialRampToValueAtTime(0.36, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.29);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(t, 0, 0.32);
+
+    // Subtle pneumatic sub boost
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(160, t);
+    sub.frequency.exponentialRampToValueAtTime(55, t + 0.16);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.22, t);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(t);
+    sub.stop(t + 0.19);
+  }
+
+  playDecoyDeploy(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const freqs = [520, 780, 1040];
+    freqs.forEach((f, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t + idx * 0.04);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.11, t + idx * 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.04 + 0.16);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t + idx * 0.04);
+      osc.stop(t + idx * 0.04 + 0.17);
+    });
+  }
+
+  playSmokeDeploy(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2800, t);
+    lp.frequency.exponentialRampToValueAtTime(550, t + 0.55);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.01, t);
+    gain.gain.linearRampToValueAtTime(0.28, t + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+
+    src.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(t, 0.1, 0.65);
+  }
+
+  playDecoyStun(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    const carrier = this.ctx.createOscillator();
+    carrier.type = 'sawtooth';
+    carrier.frequency.setValueAtTime(140, t);
+    carrier.frequency.setValueAtTime(95, t + 0.12);
+    carrier.frequency.setValueAtTime(165, t + 0.24);
+    carrier.frequency.exponentialRampToValueAtTime(62, t + 0.55);
+
+    const mod = this.ctx.createOscillator();
+    mod.type = 'square';
+    mod.frequency.setValueAtTime(34, t);
+
+    const modGain = this.ctx.createGain();
+    modGain.gain.setValueAtTime(85, t);
+    mod.connect(modGain);
+    modGain.connect(carrier.frequency);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.26, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+
+    carrier.connect(gain);
+    gain.connect(this.masterGain);
+
+    carrier.start(t);
+    mod.start(t);
+    carrier.stop(t + 0.6);
+    mod.stop(t + 0.6);
+  }
+
+  playCodeReveal(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    [880, 1320].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + idx * 0.09;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.16, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.22);
+    });
+  }
+
+  playElimination(isLocalKill: boolean): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    // Digital glass shatter burst
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(1900, t);
+
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(isLocalKill ? 0.34 : 0.16, t);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+
+    src.connect(hp);
+    hp.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    src.start(t, 0, 0.38);
+
+    // Shimmering crystalline digital fracture tones
+    const notes = isLocalKill ? [1480, 1175, 1760, 2217] : [640, 480, 320];
+    notes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + i * 0.032;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, start + 0.18);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(isLocalKill ? 0.16 : 0.1, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.23);
+    });
+  }
+
+  dispose(): void {
+    this.setRearDanger(0);
+    for (const id of Array.from(this.panners.keys())) {
+      this.removeEntity(id);
+    }
+    try {
+      this.rearOscMain?.stop();
+      this.rearOscSub?.stop();
+      this.rearLfo?.stop();
+    } catch {
+      // Ignore already stopped oscillators
+    }
+    if (this.ctx) {
+      void this.ctx.close();
+      this.ctx = null;
+    }
+  }
+}
