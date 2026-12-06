@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Fredoka", ui-rounded, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Fredoka", ui-rounded, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fredoka", "JetBrains Mono", ui-rounded, ui-monospace, monospace;
 }
 
 @layer base {
@@ -14,8 +14,8 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #070b14;
-    color: #f1f5f9;
+    background-color: #87cefa;
+    color: #0f172a;
     font-family: var(--font-sans);
     overflow: hidden;
   }
@@ -39,19 +39,19 @@
 
 @keyframes stun-glitch {
   0%, 100% {
-    opacity: 0.92;
+    opacity: 0.94;
     transform: translate3d(0, 0, 0);
   }
   20% {
-    opacity: 0.78;
+    opacity: 0.82;
     transform: translate3d(-2px, 1px, 0);
   }
   45% {
-    opacity: 0.96;
+    opacity: 0.97;
     transform: translate3d(2px, -1px, 0);
   }
   70% {
-    opacity: 0.82;
+    opacity: 0.85;
     transform: translate3d(-1px, -1px, 0);
   }
 }
@@ -62,7 +62,7 @@
 
 @keyframes speed-lines-fade {
   0% {
-    opacity: 0.85;
+    opacity: 0.88;
     transform: scale(1.04);
   }
   100% {
@@ -78,8 +78,8 @@
 .stun-scanlines {
   background-image: repeating-linear-gradient(
     0deg,
-    rgba(239, 68, 68, 0.14) 0px,
-    rgba(239, 68, 68, 0.14) 2px,
+    rgba(244, 63, 94, 0.16) 0px,
+    rgba(244, 63, 94, 0.16) 2px,
     transparent 2px,
     transparent 6px
   );
