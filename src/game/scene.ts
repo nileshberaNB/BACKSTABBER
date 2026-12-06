@@ -19,6 +19,10 @@ const _rayOrigin = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 const _vecA = new THREE.Vector3();
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _dashForward = new THREE.Vector3();
+const _dashRight = new THREE.Vector3();
+const _dashDir = new THREE.Vector3();
 
 interface RemoteVisual {
   avatar: AgentAvatar;
@@ -691,38 +695,42 @@ export class BackstabberEngine {
     const now = Date.now();
     if (!this.localAlive || this.localStunnedUntil > now) return;
 
-    // Compute current WASD direction in world space (fallback to forward)
-    const { fx, fz } = forwardFromRotY(this.localYaw);
-    const rx = -fz;
-    const rz = fx;
+    // Derive camera's flat horizontal forward (y = 0, normalized) and right (cross(forward, up))
+    this.camera.rotation.set(this.localPitch, this.localYaw, this.currentRoll, 'YXZ');
+    this.camera.updateMatrixWorld();
+    this.camera.getWorldDirection(_dashForward);
+    _dashForward.y = 0;
+    if (_dashForward.lengthSq() > 1e-6) {
+      _dashForward.normalize();
+    } else {
+      const { fx, fz } = forwardFromRotY(this.localYaw);
+      _dashForward.set(fx, 0, fz).normalize();
+    }
+    _dashRight.crossVectors(_dashForward, _worldUp).normalize();
 
-    let mx = 0;
-    let mz = 0;
+    // Combine currently held movement keys into a single normalized dash direction
+    _dashDir.set(0, 0, 0);
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
-      mx += fx;
-      mz += fz;
+      _dashDir.add(_dashForward);
     }
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
-      mx -= fx;
-      mz -= fz;
+      _dashDir.sub(_dashForward);
     }
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
-      mx += rx;
-      mz += rz;
+      _dashDir.add(_dashRight);
     }
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) {
-      mx -= rx;
-      mz -= rz;
+      _dashDir.sub(_dashRight);
     }
 
-    const len = Math.hypot(mx, mz);
-    if (len > 0.01) {
-      this.dashDirX = mx / len;
-      this.dashDirZ = mz / len;
+    if (_dashDir.lengthSq() > 1e-6) {
+      _dashDir.normalize();
     } else {
-      this.dashDirX = fx;
-      this.dashDirZ = fz;
+      _dashDir.copy(_dashForward);
     }
+
+    this.dashDirX = _dashDir.x;
+    this.dashDirZ = _dashDir.z;
     this.dashEndTime = performance.now() + GAME_CONSTANTS.DASH_DURATION_MS;
     this.audio.playDash();
   }
@@ -1052,9 +1060,26 @@ export class BackstabberEngine {
 
     const prevX = this.localX;
     const prevZ = this.localZ;
-    const resolved = resolveArenaCollision(this.localX + moveX, this.localZ + moveZ);
-    this.localX = resolved.x;
-    this.localZ = resolved.z;
+    if (isDashing) {
+      // Sub-step dash displacement through arena collision checks to prevent wall/pillar clipping
+      const totalStep = Math.hypot(moveX, moveZ);
+      const steps = Math.max(1, Math.ceil(totalStep / 0.35));
+      const stepX = moveX / steps;
+      const stepZ = moveZ / steps;
+      let curX = this.localX;
+      let curZ = this.localZ;
+      for (let i = 0; i < steps; i++) {
+        const resolved = resolveArenaCollision(curX + stepX, curZ + stepZ);
+        curX = resolved.x;
+        curZ = resolved.z;
+      }
+      this.localX = curX;
+      this.localZ = curZ;
+    } else {
+      const resolved = resolveArenaCollision(this.localX + moveX, this.localZ + moveZ);
+      this.localX = resolved.x;
+      this.localZ = resolved.z;
+    }
 
     const movedDist = Math.hypot(this.localX - prevX, this.localZ - prevZ);
     if (movedDist > 0.002 && this.localAlive) {
