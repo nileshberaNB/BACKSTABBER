@@ -84,3 +84,38 @@
     transparent 6px
   );
 }
+
+@keyframes kill-bar-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.1); }
+  65% { transform: scale(0.97); }
+  85% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+.animate-kill-pop {
+  animation: kill-bar-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes kill-plus-one {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.75);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.12);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.9);
+  }
+}
+
+.animate-kill-plus-one {
+  animation: kill-plus-one 1000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

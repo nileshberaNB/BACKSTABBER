@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Cloud,
   Copy,
+  Crown,
   Eye,
   KeyRound,
   LogOut,
   Menu,
   Play,
+  Target,
   Timer,
   Trophy,
   Volume2,
@@ -79,6 +81,38 @@ export const GameHud: React.FC<GameHudProps> = ({
   const elapsedMs = Math.max(0, GAME_CONSTANTS.MATCH_DURATION_MS - snapshot.timeRemainingMs);
   const nextRedZoneAtMs = GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS.find((t) => t > elapsedMs) ?? null;
   const nextRedZoneSec = nextRedZoneAtMs !== null ? Math.max(0, Math.ceil((nextRedZoneAtMs - elapsedMs) / 1000)) : null;
+
+  // Track kill increases for bouncy bar pop + 1-second "+1" badge
+  const prevScoreRef = useRef<number>(localPlayer.score);
+  const [killPopKey, setKillPopKey] = useState(0);
+  const [isPopping, setIsPopping] = useState(false);
+  const [showPlusOne, setShowPlusOne] = useState(false);
+
+  useEffect(() => {
+    if (localPlayer.score > prevScoreRef.current) {
+      setKillPopKey((k) => k + 1);
+      setIsPopping(true);
+      setShowPlusOne(true);
+      prevScoreRef.current = localPlayer.score;
+      const popTimer = window.setTimeout(() => {
+        setIsPopping(false);
+      }, 400);
+      const badgeTimer = window.setTimeout(() => {
+        setShowPlusOne(false);
+      }, 1000);
+      return () => {
+        window.clearTimeout(popTimer);
+        window.clearTimeout(badgeTimer);
+      };
+    }
+    prevScoreRef.current = localPlayer.score;
+    return undefined;
+  }, [localPlayer.score]);
+
+  const killLimit = GAME_CONSTANTS.KILL_LIMIT;
+  const killPct = Math.min(100, Math.max(0, (localPlayer.score / killLimit) * 100));
+  const maxKillsInLobby = snapshot.players.reduce((max, p) => Math.max(max, p.score), 0);
+  const isFirstPlace = localPlayer.score > 0 && localPlayer.score === maxKillsInLobby;
 
   const gadgets = [
     {
@@ -278,72 +312,119 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
       </div>
 
-      {/* Top-Center: Bubbly Stacked Red Zone Pill */}
-      {snapshot.redZone?.active ? (() => {
-        const isTagged = snapshot.redZone.taggedIds.includes(localPlayer.id);
-        const timeLeft = Math.max(0, snapshot.redZone.timeLeft);
-        const pct = Math.max(
-          0,
-          Math.min(100, (timeLeft / (GAME_CONSTANTS.RED_ZONE_DURATION_MS / 1000)) * 100),
-        );
-        return (
-          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-15 flex flex-col items-center pointer-events-none">
-            <div
-              className={`px-6 py-2 rounded-full backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.2)] transition-colors ${
-                isTagged
-                  ? 'bg-gradient-to-b from-emerald-50/95 to-emerald-100/90'
-                  : 'bg-gradient-to-b from-white/95 to-rose-100/90'
-              }`}
-            >
-              <span
-                className={`text-base font-bold tracking-wide uppercase whitespace-nowrap ${
-                  isTagged ? 'text-emerald-700' : 'text-rose-600'
-                }`}
-              >
-                {isTagged ? 'ZONE TAGGED — SAFE ✓' : 'RED ZONE ACTIVE — TAP CENTER!'}
-              </span>
+      {/* Top-Center Stack: Kill Count Bar + Bubbly Stacked Red Zone Pill */}
+      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-15 flex flex-col items-center gap-2 pointer-events-none">
+        {/* Horizontal Cartoon Kill Count Bar */}
+        <div className="relative flex items-center">
+          <div
+            className={`flex items-center gap-2.5 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_6px_18px_rgba(14,116,144,0.16)] rounded-full px-4 py-1.5 ${
+              isPopping ? 'animate-kill-pop' : ''
+            }`}
+          >
+            <div className="w-6 h-6 rounded-full bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
+              <Target className="w-3.5 h-3.5 text-orange-500 stroke-[2.75]" />
             </div>
-
-            {/* Stacked Sub-Pill underneath with timer & progress */}
-            <div className="-mt-1.5 min-w-[210px] px-4 py-1.5 rounded-full bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-2 border-white shadow-md flex items-center gap-3">
+            <span className="text-xs font-bold tracking-wider text-slate-700 uppercase whitespace-nowrap">
+              KILLS
+            </span>
+            <div className="w-32 sm:w-40 bg-sky-200/70 rounded-full h-3.5 overflow-hidden border border-white/80 shadow-inner">
               <div
-                className={`flex-1 h-2.5 rounded-full overflow-hidden ${
-                  isTagged ? 'bg-emerald-200/80' : 'bg-rose-200/80'
-                }`}
-              >
-                <div
-                  className={`h-full transition-all duration-75 rounded-full ${
-                    isTagged
-                      ? 'bg-gradient-to-r from-emerald-400 to-teal-500'
-                      : 'bg-gradient-to-r from-rose-500 to-amber-400'
-                  }`}
-                  style={{ width: `${pct}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-orange-400 via-amber-400 to-yellow-300 transition-all duration-300 ease-out"
+                style={{ width: `${killPct}%` }}
+              />
+            </div>
+            <div className="flex items-center gap-1 whitespace-nowrap">
+              <span className="text-sm font-bold text-slate-800 tabular-nums">
+                {localPlayer.score}
+                <span className="text-xs font-semibold text-slate-500"> / {killLimit}</span>
+              </span>
+              {isFirstPlace && (
+                <Crown
+                  className="w-4 h-4 text-amber-500 fill-amber-300 stroke-[2.5] shrink-0"
+                  aria-label="1st place"
                 />
-              </div>
-              <span
-                className={`text-sm font-bold tabular-nums ${
-                  isTagged ? 'text-emerald-700' : 'text-rose-600'
+              )}
+            </div>
+          </div>
+
+          {/* Brief Floating +1 Badge */}
+          {showPlusOne && (
+            <span
+              key={`plus-${killPopKey}`}
+              className="animate-kill-plus-one absolute -right-11 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full bg-gradient-to-r from-orange-400 to-amber-400 border-2 border-white text-xs font-bold text-white shadow-md whitespace-nowrap"
+            >
+              +1
+            </span>
+          )}
+        </div>
+
+        {/* Bubbly Stacked Red Zone Pill */}
+        {snapshot.redZone?.active ? (() => {
+          const isTagged = snapshot.redZone.taggedIds.includes(localPlayer.id);
+          const timeLeft = Math.max(0, snapshot.redZone.timeLeft);
+          const pct = Math.max(
+            0,
+            Math.min(100, (timeLeft / (GAME_CONSTANTS.RED_ZONE_DURATION_MS / 1000)) * 100),
+          );
+          return (
+            <div className="flex flex-col items-center">
+              <div
+                className={`px-6 py-2 rounded-full backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.2)] transition-colors ${
+                  isTagged
+                    ? 'bg-gradient-to-b from-emerald-50/95 to-emerald-100/90'
+                    : 'bg-gradient-to-b from-white/95 to-rose-100/90'
                 }`}
               >
-                {timeLeft.toFixed(1)}s
+                <span
+                  className={`text-base font-bold tracking-wide uppercase whitespace-nowrap ${
+                    isTagged ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  {isTagged ? 'ZONE TAGGED — SAFE ✓' : 'RED ZONE ACTIVE — TAP CENTER!'}
+                </span>
+              </div>
+
+              {/* Stacked Sub-Pill underneath with timer & progress */}
+              <div className="-mt-1.5 min-w-[210px] px-4 py-1.5 rounded-full bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-2 border-white shadow-md flex items-center gap-3">
+                <div
+                  className={`flex-1 h-2.5 rounded-full overflow-hidden ${
+                    isTagged ? 'bg-emerald-200/80' : 'bg-rose-200/80'
+                  }`}
+                >
+                  <div
+                    className={`h-full transition-all duration-75 rounded-full ${
+                      isTagged
+                        ? 'bg-gradient-to-r from-emerald-400 to-teal-500'
+                        : 'bg-gradient-to-r from-rose-500 to-amber-400'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span
+                  className={`text-sm font-bold tabular-nums ${
+                    isTagged ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  {timeLeft.toFixed(1)}s
+                </span>
+              </div>
+            </div>
+          );
+        })() : nextRedZoneSec !== null ? (
+          <div className="flex flex-col items-center">
+            <div className="px-6 py-2 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
+              <span className="text-base font-bold tracking-wide text-slate-800 uppercase whitespace-nowrap tabular-nums">
+                RED ZONE IN <span className="text-rose-500 normal-case">{nextRedZoneSec}s</span>
+              </span>
+            </div>
+            <div className="-mt-1.5 px-4 py-1 rounded-full bg-white/90 backdrop-blur-md border-2 border-white shadow-sm">
+              <span className="text-[11px] font-bold tracking-wider text-sky-700 uppercase whitespace-nowrap">
+                CENTER OBJECTIVE
               </span>
             </div>
           </div>
-        );
-      })() : nextRedZoneSec !== null ? (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-15 flex flex-col items-center pointer-events-none">
-          <div className="px-6 py-2 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
-            <span className="text-base font-bold tracking-wide text-slate-800 uppercase whitespace-nowrap tabular-nums">
-              RED ZONE IN <span className="text-rose-500">{nextRedZoneSec}s</span>
-            </span>
-          </div>
-          <div className="-mt-1.5 px-4 py-1 rounded-full bg-white/90 backdrop-blur-md border-2 border-white shadow-sm">
-            <span className="text-[11px] font-bold tracking-wider text-sky-700 uppercase whitespace-nowrap">
-              CENTER OBJECTIVE
-            </span>
-          </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
       {/* Top-Right: Chunky Pill Capsules for Menu/Pause + Audio + Kill Feed */}
       <div className="fixed top-4 right-4 flex flex-col items-end gap-2.5 max-w-xs">
