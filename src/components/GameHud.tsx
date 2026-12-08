@@ -578,7 +578,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {!ready && (
                       <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/55 pointer-events-none">
                         <span className="text-base font-bold text-slate-900 tabular-nums drop-shadow-xs">
-                          {(g.remainingMs / 1000).toFixed(1)}s
+                          {g.remainingMs >= 9950
+                            ? `${Math.ceil(g.remainingMs / 1000)}s`
+                            : `${Math.max(0.1, g.remainingMs / 1000).toFixed(1)}s`}
                         </span>
                       </div>
                     )}
@@ -611,7 +613,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div><span className="font-bold text-sky-600">0–9</span> Type Back Code</div>
               <div><span className="font-bold text-sky-600">Shift</span> Dash (4s)</div>
               <div><span className="font-bold text-sky-600">Q</span> Decoy Clone (12s)</div>
-              <div><span className="font-bold text-sky-600">E</span> Smoke Bomb (10s)</div>
+              <div><span className="font-bold text-sky-600">E</span> Smoke Bomb (60s)</div>
               <div><span className="font-bold text-sky-600">Backspace</span> Clear Digit</div>
             </div>
 
