@@ -40,6 +40,13 @@ export default function App() {
     }
     return 1.0;
   });
+  const [nightMode, setNightMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('backstabber_night_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
 
@@ -62,6 +69,7 @@ export default function App() {
   const snapshotRef = useRef<RoomSnapshot | null>(snapshot);
   const hackBufferRef = useRef<string>(hackBuffer);
   const mouseSensitivityRef = useRef<number>(mouseSensitivity);
+  const nightModeRef = useRef<boolean>(nightMode);
   const feedbackTimerRef = useRef<number | null>(null);
 
   modeRef.current = mode;
@@ -69,6 +77,7 @@ export default function App() {
   snapshotRef.current = snapshot;
   hackBufferRef.current = hackBuffer;
   mouseSensitivityRef.current = mouseSensitivity;
+  nightModeRef.current = nightMode;
 
   const handleNameChange = useCallback((name: string) => {
     setPlayerName(name);
@@ -85,6 +94,16 @@ export default function App() {
     setMouseSensitivity(clamped);
     try {
       window.localStorage.setItem('backstabber_mouse_sensitivity', clamped.toFixed(1));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleNightModeChange = useCallback((enabled: boolean) => {
+    nightModeRef.current = enabled;
+    setNightMode(enabled);
+    try {
+      window.localStorage.setItem('backstabber_night_mode', enabled ? 'true' : 'false');
     } catch {
       // Ignore storage errors
     }
@@ -315,6 +334,7 @@ export default function App() {
       },
     });
 
+    engine.setNightMode(nightModeRef.current);
     engineRef.current = engine;
 
     return () => {
@@ -325,6 +345,11 @@ export default function App() {
       engineRef.current = null;
     };
   }, [closeSocket, sendWs, stopSoloLoop]);
+
+  // Immediately sync Day / Night lighting to the live 3D arena when toggled in the Main Menu
+  useEffect(() => {
+    engineRef.current?.setNightMode(nightMode);
+  }, [nightMode]);
 
   // Smooth HUD countdown ticker (10Hz for crisp cooldown timers without thrashing)
   useEffect(() => {
@@ -543,6 +568,8 @@ export default function App() {
           onJoinCodeChange={setJoinCode}
           mouseSensitivity={mouseSensitivity}
           onMouseSensitivityChange={handleMouseSensitivityChange}
+          nightMode={nightMode}
+          onNightModeChange={handleNightModeChange}
           error={error}
           connecting={connecting}
           muted={muted}

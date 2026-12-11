@@ -156,6 +156,144 @@ function createSkyDomeTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Deep midnight-blue stadium night sky dome gradient (#050b1c top to #14264f horizon)
+ * with subtle soft curved twilight bands near the horizon.
+ */
+function createNightSkyDomeTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#050b1c');
+  grad.addColorStop(0.24, '#09132e');
+  grad.addColorStop(0.42, '#102046');
+  grad.addColorStop(0.5, '#14264f');
+  grad.addColorStop(0.57, '#112042');
+  grad.addColorStop(0.7, '#0b142c');
+  grad.addColorStop(1.0, '#060c1b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Subtle soft curved twilight atmospheric ribbons near the horizon
+  const drawTwilightBand = (baseY: number, amp: number, thickness: number, alpha: number, hex: string) => {
+    ctx.save();
+    ctx.beginPath();
+    for (let x = 0; x <= 1024; x += 32) {
+      const t = (x / 1024) * Math.PI * 2;
+      const y = baseY + Math.sin(t * 2 + baseY * 0.05) * amp;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = hex;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = thickness;
+    ctx.lineCap = 'round';
+    ctx.filter = 'blur(8px)';
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  drawTwilightBand(228, 12, 26, 0.22, '#2d4b8c');
+  drawTwilightBand(246, 9, 18, 0.24, '#3e62ab');
+  drawTwilightBand(210, 14, 22, 0.14, '#243c73');
+
+  // Subtle moonlit horizon haze
+  const moonGlow = ctx.createRadialGradient(740, 142, 10, 740, 142, 210);
+  moonGlow.addColorStop(0.0, 'rgba(255, 241, 168, 0.22)');
+  moonGlow.addColorStop(0.35, 'rgba(120, 162, 232, 0.14)');
+  moonGlow.addColorStop(1.0, 'rgba(20, 38, 79, 0)');
+  ctx.fillStyle = moonGlow;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Reusable lightweight radial-gradient soft glow halo texture (bright white-gold center
+ * fading smoothly to transparent edges) for additive THREE.Sprite halos.
+ */
+function createSoftGlowHaloTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(255, 255, 245, 1.0)');
+  grad.addColorStop(0.22, 'rgba(255, 244, 198, 0.78)');
+  grad.addColorStop(0.52, 'rgba(255, 214, 118, 0.28)');
+  grad.addColorStop(0.8, 'rgba(255, 194, 82, 0.08)');
+  grad.addColorStop(1.0, 'rgba(255, 180, 60, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Crisp 4-point cartoon sparkle star sprite texture (#fff7d6) for hero night-sky stars.
+ */
+function createSparkleStarTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+
+  // Soft warm core glow
+  const core = ctx.createRadialGradient(64, 64, 1, 64, 64, 34);
+  core.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  core.addColorStop(0.35, 'rgba(255, 247, 214, 0.65)');
+  core.addColorStop(1.0, 'rgba(255, 247, 214, 0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Crisp 4-point tapered diamond sparkle rays
+  ctx.fillStyle = '#fff7d6';
+  ctx.beginPath();
+  ctx.moveTo(64, 6);
+  ctx.quadraticCurveTo(68, 56, 122, 64);
+  ctx.quadraticCurveTo(68, 72, 64, 122);
+  ctx.quadraticCurveTo(60, 72, 6, 64);
+  ctx.quadraticCurveTo(60, 56, 64, 6);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Soft vertical gradient alpha map for stadium floodlight light-beam cones.
+ */
+function createFloodlightConeAlphaTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, '#ffffff');
+  grad.addColorStop(0.18, '#d4d4d4');
+  grad.addColorStop(0.58, '#525252');
+  grad.addColorStop(1.0, '#000000');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
  * Sunlit mowed park grass surround outside the sports court.
  */
 function createParkGrassTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -436,6 +574,109 @@ function createSportsBarrierTexture(
 }
 
 /**
+ * Dedicated emissive mask for sports barriers so ONLY the white chevron stripes (>>>),
+ * circular target rings (O), and yellow diagonal stripes glow with a soft bloom halo in Night mode,
+ * while the surrounding colored wall stays richly shaded (and zero glow in Day mode).
+ */
+function createSportsBarrierEmissiveTexture(
+  pattern: 'stripes' | 'target' | 'chevrons',
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 512, 512);
+
+  if (pattern === 'target') {
+    // ONLY the white circular target rings (O) glow with layered soft bloom halo
+    const cx = 256;
+    const cy = 262;
+    ctx.save();
+    // Pass 1: wide soft bloom halo
+    ctx.shadowColor = '#FFFFFF';
+    ctx.shadowBlur = 34;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 30;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 83, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Pass 2: razor-bright luminous core
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 83, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (pattern === 'chevrons') {
+    // ONLY the white chevron arrows (>>>) glow with layered soft bloom halo
+    const strokeChevrons = (width: number, blur: number, style: string) => {
+      ctx.save();
+      ctx.shadowColor = '#FFFFFF';
+      ctx.shadowBlur = blur;
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let x = 76; x <= 436; x += 120) {
+        ctx.beginPath();
+        ctx.moveTo(x - 36, 206);
+        ctx.lineTo(x + 14, 256);
+        ctx.lineTo(x - 36, 306);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    strokeChevrons(30, 34, 'rgba(255, 255, 255, 0.9)');
+    strokeChevrons(22, 10, '#FFFFFF');
+  } else {
+    // ONLY the diagonal center stripes glow on yellow blocks with soft bloom halo
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 152, 512, 214);
+    ctx.clip();
+    const fillStripes = (blur: number, style: string) => {
+      ctx.shadowColor = '#FFFFFF';
+      ctx.shadowBlur = blur;
+      ctx.fillStyle = style;
+      for (let x = -256; x < 768; x += 88) {
+        ctx.beginPath();
+        ctx.moveTo(x + 4, 366);
+        ctx.lineTo(x + 38, 366);
+        ctx.lineTo(x + 142, 152);
+        ctx.lineTo(x + 108, 152);
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+    fillStripes(30, 'rgba(255, 255, 255, 0.78)');
+    fillStripes(10, 'rgba(255, 255, 255, 0.95)');
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
+  return tex;
+}
+
+/**
  * See-through diamond sports-yard chain-link / mesh fence texture.
  */
 function createMeshFenceTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -589,6 +830,33 @@ export class BackstabberEngine {
   private clouds: CloudCluster[] = [];
   private flutterBanners: FlutterBanner[] = [];
 
+  // Day / Night ("Midnight Stadium") theme references
+  private nightMode = false;
+  private hemiLight!: THREE.HemisphereLight;
+  private sunLight!: THREE.DirectionalLight;
+  private bounceFill!: THREE.DirectionalLight;
+  private daySkyTex!: THREE.CanvasTexture;
+  private nightSkyTex!: THREE.CanvasTexture;
+  private skyMat!: THREE.MeshBasicMaterial;
+  private cloudMat!: THREE.MeshStandardMaterial;
+  private floorMat!: THREE.MeshStandardMaterial;
+  private grassMat!: THREE.MeshStandardMaterial;
+  private markingsMat!: THREE.MeshBasicMaterial;
+  private nightEmissiveBarriers: Array<{
+    mat: THREE.MeshStandardMaterial;
+    nightIntensity: number;
+    nightColorHex: number;
+  }> = [];
+  private nightBumperMats: Array<{ mat: THREE.MeshStandardMaterial; emissiveHex: number }> = [];
+  private nightGroup: THREE.Group | null = null;
+  private nightFloodLights: THREE.PointLight[] = [];
+  private nightStarsPrimaryMat: THREE.PointsMaterial | null = null;
+  private nightStarsSecondaryMat: THREE.PointsMaterial | null = null;
+  private nightStarsSparkleMat: THREE.PointsMaterial | null = null;
+  private nightStringHaloEvenMat: THREE.SpriteMaterial | null = null;
+  private nightStringHaloOddMat: THREE.SpriteMaterial | null = null;
+  private redZoneNightLight: THREE.PointLight | null = null;
+
   // First-person gloved viewmodel & comic dash lines (attached to camera)
   private viewmodelGroup: THREE.Group | null = null;
   private leftHandGroup: THREE.Group | null = null;
@@ -687,6 +955,7 @@ export class BackstabberEngine {
     this.buildSkyAndClouds();
     this.buildArena();
     this.buildFestivalPerimeter();
+    this.buildNightProps();
     this.buildRedZoneMarker();
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
@@ -705,6 +974,7 @@ export class BackstabberEngine {
     const hemi = new THREE.HemisphereLight(0xffffff, 0x55aaff, 0.9);
     hemi.position.set(0, 50, 0);
     this.scene.add(hemi);
+    this.hemiLight = hemi;
 
     // Crisp natural sunlight casting soft drop-shadows across the sports court
     const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.5);
@@ -723,30 +993,33 @@ export class BackstabberEngine {
       sunLight.shadow.normalBias = 0.025;
     }
     this.scene.add(sunLight);
+    this.sunLight = sunLight;
 
     // Gentle warm sky-bounce fill light from opposite direction so shadows stay cheerful and pastel
     const bounceFill = new THREE.DirectionalLight(0xffe9c7, 0.35);
     bounceFill.position.set(-22, 16, -20);
     this.scene.add(bounceFill);
+    this.bounceFill = bounceFill;
   }
 
   private buildSkyAndClouds(): void {
-    // Vast bright blue sky dome
-    const skyTex = createSkyDomeTexture();
+    // Vast bright blue sky dome (with swap-ready midnight night dome texture)
+    this.daySkyTex = createSkyDomeTexture();
+    this.nightSkyTex = createNightSkyDomeTexture();
     const skyGeo = new THREE.SphereGeometry(195, 32, 20);
-    const skyMat = new THREE.MeshBasicMaterial({
-      map: skyTex,
+    this.skyMat = new THREE.MeshBasicMaterial({
+      map: this.daySkyTex,
       side: THREE.BackSide,
       fog: false,
       depthWrite: false,
     });
-    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    const skyDome = new THREE.Mesh(skyGeo, this.skyMat);
     skyDome.renderOrder = -10;
     this.scene.add(skyDome);
-    this.arenaDisposables.push(skyTex, skyGeo, skyMat);
+    this.arenaDisposables.push(this.daySkyTex, this.nightSkyTex, skyGeo, this.skyMat);
 
     // Soft, fluffy 3D procedural cloud clusters drifting gently overhead
-    const cloudMat = new THREE.MeshStandardMaterial({
+    this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0xe6f6ff,
       emissiveIntensity: 0.42,
@@ -754,6 +1027,7 @@ export class BackstabberEngine {
       metalness: 0.0,
       fog: false,
     });
+    const cloudMat = this.cloudMat;
     const puffGeo = new THREE.SphereGeometry(1, 12, 10);
     this.arenaDisposables.push(cloudMat, puffGeo);
 
@@ -803,11 +1077,12 @@ export class BackstabberEngine {
     // 1. Sunlit Park Grass Ground Extending Beyond Playable Court (zero floating void)
     const grassTex = createParkGrassTexture(this.maxAnisotropy);
     const grassGeo = new THREE.PlaneGeometry(280, 280);
-    const grassMat = new THREE.MeshStandardMaterial({
+    this.grassMat = new THREE.MeshStandardMaterial({
       map: grassTex,
       roughness: 0.95,
       metalness: 0.0,
     });
+    const grassMat = this.grassMat;
     const grassPlane = new THREE.Mesh(grassGeo, grassMat);
     grassPlane.rotation.x = -Math.PI / 2;
     grassPlane.position.y = -0.06;
@@ -818,11 +1093,12 @@ export class BackstabberEngine {
     // 2. Clean Light Cream / Off-White Matte Sports-Court Tiled Grid Floor
     const floorTex = createSportsCourtTileTexture(this.maxAnisotropy);
     const floorGeo = new THREE.PlaneGeometry(size, size);
-    const floorMat = new THREE.MeshStandardMaterial({
+    this.floorMat = new THREE.MeshStandardMaterial({
       map: floorTex,
       roughness: 0.9,
       metalness: 0.0,
     });
+    const floorMat = this.floorMat;
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -832,7 +1108,7 @@ export class BackstabberEngine {
     // 3. Bold Colorful Track Boundary Markings Overlay (pastel teal, yellow, sky blue)
     const markingsTex = createCourtMarkingsTexture(this.maxAnisotropy);
     const markingsGeo = new THREE.PlaneGeometry(size, size);
-    const markingsMat = new THREE.MeshBasicMaterial({
+    this.markingsMat = new THREE.MeshBasicMaterial({
       map: markingsTex,
       transparent: true,
       depthWrite: false,
@@ -840,6 +1116,7 @@ export class BackstabberEngine {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
+    const markingsMat = this.markingsMat;
     const markingsMesh = new THREE.Mesh(markingsGeo, markingsMat);
     markingsMesh.rotation.x = -Math.PI / 2;
     markingsMesh.position.y = 0.012;
@@ -847,7 +1124,7 @@ export class BackstabberEngine {
     this.scene.add(markingsMesh);
     this.arenaDisposables.push(markingsTex, markingsGeo, markingsMat);
 
-    // 4. Cheerful Matte Pastel Sports-Recreation Barrier Materials
+    // 4. Cheerful Matte Pastel Sports-Recreation Barrier Materials (with Night-mode glowing markings)
     const skyBarrierTex = createSportsBarrierTexture('#56CCF2', '#FFFDF7', '#0284C7', 'target', this.maxAnisotropy);
     const mintBarrierTex = createSportsBarrierTexture('#5CE092', '#FFFDF7', '#10B981', 'chevrons', this.maxAnisotropy);
     const yellowBarrierTex = createSportsBarrierTexture('#FDE047', '#FFFDF7', '#F59E0B', 'stripes', this.maxAnisotropy);
@@ -855,16 +1132,63 @@ export class BackstabberEngine {
     const dasherTex = createSportsBarrierTexture('#F4F6FA', '#38BDF8', '#FACC15', 'stripes', this.maxAnisotropy);
     const fenceTex = createMeshFenceTexture(this.maxAnisotropy);
 
+    const targetEmissiveTex = createSportsBarrierEmissiveTexture('target', this.maxAnisotropy);
+    const chevronEmissiveTex = createSportsBarrierEmissiveTexture('chevrons', this.maxAnisotropy);
+    const stripesEmissiveTex = createSportsBarrierEmissiveTexture('stripes', this.maxAnisotropy);
+
     const pastelMats = [
-      new THREE.MeshStandardMaterial({ map: skyBarrierTex, roughness: 0.86, metalness: 0.02 }),
-      new THREE.MeshStandardMaterial({ map: mintBarrierTex, roughness: 0.86, metalness: 0.02 }),
-      new THREE.MeshStandardMaterial({ map: yellowBarrierTex, roughness: 0.86, metalness: 0.02 }),
-      new THREE.MeshStandardMaterial({ map: coralBarrierTex, roughness: 0.86, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({
+        map: skyBarrierTex,
+        emissive: new THREE.Color(0x88f5ff), // Luminous ice-cyan glow on blue target rings at night
+        emissiveMap: targetEmissiveTex,
+        emissiveIntensity: 0,
+        roughness: 0.86,
+        metalness: 0.02,
+      }),
+      new THREE.MeshStandardMaterial({
+        map: mintBarrierTex,
+        emissive: new THREE.Color(0xa6ffd4), // Luminous mint-white glow on green chevrons at night
+        emissiveMap: chevronEmissiveTex,
+        emissiveIntensity: 0,
+        roughness: 0.86,
+        metalness: 0.02,
+      }),
+      new THREE.MeshStandardMaterial({
+        map: yellowBarrierTex,
+        emissive: new THREE.Color(0xffe994), // Warm glowing amber-white on yellow stripes at night
+        emissiveMap: stripesEmissiveTex,
+        emissiveIntensity: 0,
+        roughness: 0.86,
+        metalness: 0.02,
+      }),
+      new THREE.MeshStandardMaterial({
+        map: coralBarrierTex,
+        emissive: new THREE.Color(0xffd699), // Warm glowing amber-white on orange chevrons at night
+        emissiveMap: chevronEmissiveTex,
+        emissiveIntensity: 0,
+        roughness: 0.86,
+        metalness: 0.02,
+      }),
     ];
-    const pastelCapColors = [0x38bdf8, 0x34d399, 0xfacc15, 0xfb923c];
-    const pastelBumperMats = pastelCapColors.map(
-      (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.72, metalness: 0.04 }),
+    this.nightEmissiveBarriers.push(
+      { mat: pastelMats[0], nightIntensity: 1.65, nightColorHex: 0xa8e8ff },
+      { mat: pastelMats[1], nightIntensity: 1.72, nightColorHex: 0xa4ffd0 },
+      { mat: pastelMats[2], nightIntensity: 1.48, nightColorHex: 0xffe878 },
+      { mat: pastelMats[3], nightIntensity: 1.72, nightColorHex: 0xffba85 },
     );
+
+    const pastelCapColors = [0x38bdf8, 0x34d399, 0xfacc15, 0xfb923c];
+    const pastelBumperMats = pastelCapColors.map((col) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: new THREE.Color(col),
+        emissiveIntensity: 0,
+        roughness: 0.72,
+        metalness: 0.04,
+      });
+      this.nightBumperMats.push({ mat, emissiveHex: col });
+      return mat;
+    });
 
     const cushionWhiteMat = new THREE.MeshStandardMaterial({
       color: 0xfffdf7,
@@ -902,6 +1226,9 @@ export class BackstabberEngine {
       coralBarrierTex,
       dasherTex,
       fenceTex,
+      targetEmissiveTex,
+      chevronEmissiveTex,
+      stripesEmissiveTex,
       ...pastelMats,
       ...pastelBumperMats,
       cushionWhiteMat,
@@ -1207,6 +1534,499 @@ export class BackstabberEngine {
   }
 
   /**
+   * Builds all Midnight Stadium night-only props inside `nightGroup` (hidden in Day mode):
+   * - Reusable soft additive Sprite glow halo texture
+   * - Large glowing cartoon crescent moon (#fff1a8) + warm Sprite halo in upper center-right sky
+   * - Mixed crisp dot starfield + 4-point cartoon sparkle stars (#fff7d6)
+   * - 8 tall stadium floodlight towers (4 corners + 4 side midpoints) with warm bulb grids,
+   *   large Sprite halos, wide translucent ConeGeometry light beams, and warm corner glow pools
+   * - Curving catenary festival string lights draped along the full inside perimeter fence
+   *   with golden-amber bulbs (#ffd875) and twinkling additive glow sprites
+   */
+  private buildNightProps(): void {
+    const nightGroup = new THREE.Group();
+    nightGroup.visible = false;
+
+    // Reusable soft radial-gradient glow texture shared by all additive night glow sprites
+    const softGlowTex = createSoftGlowHaloTexture();
+    const sparkleStarTex = createSparkleStarTexture();
+    this.arenaDisposables.push(softGlowTex, sparkleStarTex);
+
+    // 1. Large Prominent Glowing Cartoon Crescent Moon (#fff1a8) in upper center-right sky
+    const outerR = 7.8;
+    const innerR = 6.4;
+    const innerDx = 3.6;
+    const ix = (outerR * outerR - innerR * innerR + innerDx * innerDx) / (2 * innerDx);
+    const iy = Math.sqrt(Math.max(0.01, outerR * outerR - ix * ix));
+    const outerTipAngle = Math.atan2(iy, ix);
+    const innerBottomAngle = Math.atan2(-iy, ix - innerDx);
+    const innerTopAngle = Math.atan2(iy, ix - innerDx);
+
+    const crescentShape = new THREE.Shape();
+    crescentShape.absarc(0, 0, outerR, outerTipAngle, Math.PI * 2 - outerTipAngle, false);
+    crescentShape.absarc(innerDx, 0, innerR, innerBottomAngle, innerTopAngle, true);
+    crescentShape.closePath();
+
+    const moonGeo = new THREE.ExtrudeGeometry(crescentShape, {
+      depth: 0.9,
+      bevelEnabled: true,
+      bevelThickness: 0.3,
+      bevelSize: 0.22,
+      bevelSegments: 2,
+    });
+    moonGeo.center();
+
+    const moonMat = new THREE.MeshStandardMaterial({
+      color: 0xfff1a8,
+      emissive: 0xfff1a8,
+      emissiveIntensity: 1.6,
+      roughness: 0.3,
+      metalness: 0.0,
+      fog: false,
+      toneMapped: false,
+    });
+    const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+    moonMesh.rotation.z = 0.4;
+
+    const moonHaloMat = new THREE.SpriteMaterial({
+      map: softGlowTex,
+      color: 0xfff1a8,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const moonHaloSprite = new THREE.Sprite(moonHaloMat);
+    moonHaloSprite.scale.set(38, 38, 1);
+    moonHaloSprite.position.set(0, 0, -1.6);
+
+    const moonHolder = new THREE.Group();
+    moonHolder.add(moonMesh, moonHaloSprite);
+    // Prominently positioned above center-right horizon from arena center
+    moonHolder.position.set(38, 42, -74);
+    moonHolder.lookAt(0, 8, 0);
+    nightGroup.add(moonHolder);
+    this.arenaDisposables.push(moonGeo, moonMat, moonHaloMat);
+
+    // 2. Upgraded Starfield: crisp tiny white/gold dots + brighter 4-point cartoon sparkle stars
+    const buildStarLayer = (
+      count: number,
+      seedOffset: number,
+      size: number,
+      mapTex: THREE.Texture,
+      paletteHex: number[],
+    ) => {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const palette = paletteHex.map((hex) => new THREE.Color(hex));
+      for (let i = 0; i < count; i++) {
+        const u = ((i + seedOffset) * 0.61803398875) % 1;
+        const v = (i + 0.5) / count;
+        const theta = u * Math.PI * 2;
+        const phi = Math.acos(0.16 + v * 0.82); // Keep stars clearly above horizon
+        const radius = 142 + ((i * 31) % 32);
+        positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = radius * Math.cos(phi);
+        positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+        const col = palette[(i + seedOffset) % palette.length];
+        colors[i * 3] = col.r;
+        colors[i * 3 + 1] = col.g;
+        colors[i * 3 + 2] = col.b;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = new THREE.PointsMaterial({
+        size,
+        map: mapTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        fog: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const points = new THREE.Points(geo, mat);
+      points.frustumCulled = false;
+      nightGroup.add(points);
+      this.arenaDisposables.push(geo, mat);
+      return mat;
+    };
+
+    this.nightStarsPrimaryMat = buildStarLayer(260, 17, 2.0, softGlowTex, [0xffffff, 0xe2efff, 0xfff7d6]);
+    this.nightStarsSecondaryMat = buildStarLayer(180, 91, 1.4, softGlowTex, [0xffffff, 0xdbeafe, 0xfff2be]);
+    this.nightStarsSparkleMat = buildStarLayer(72, 151, 5.4, sparkleStarTex, [0xfff7d6, 0xffffff, 0xfff1a8]);
+
+    // 3. 8 Tall Stadium Floodlight Towers (4 corners + 4 side midpoints) with Beams & Sprite Halos
+    const towerSteelMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.42,
+      metalness: 0.68,
+    });
+    const towerAccentMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.36,
+      metalness: 0.55,
+    });
+    const towerConcreteMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.86,
+      metalness: 0.05,
+    });
+    const hoodDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.45,
+      metalness: 0.55,
+    });
+    const floodBulbMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6cc,
+      toneMapped: false,
+    });
+    const coneAlphaTex = createFloodlightConeAlphaTexture();
+    const lightConeMat = new THREE.MeshBasicMaterial({
+      color: 0xffe29a,
+      alphaMap: coneAlphaTex,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const floodHaloSpriteMat = new THREE.SpriteMaterial({
+      map: softGlowTex,
+      color: 0xfff2ba,
+      transparent: true,
+      opacity: 0.76,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+
+    const pedestalGeo = new THREE.CylinderGeometry(0.68, 0.88, 1.25, 10);
+    const mastGeo = new THREE.CylinderGeometry(0.24, 0.42, 16.0, 10);
+    const collarGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.24, 10);
+    const crossArmGeo = new THREE.BoxGeometry(4.6, 0.26, 0.28);
+    const headHousingGeo = new THREE.BoxGeometry(4.4, 2.1, 0.52);
+    const hoodVisorGeo = new THREE.BoxGeometry(4.52, 0.12, 0.88);
+    const bulbCellGeo = new THREE.BoxGeometry(0.78, 0.66, 0.14);
+    const coneHeight = 24.5;
+    const coneGeo = new THREE.ConeGeometry(8.6, coneHeight, 22, 1, true);
+
+    this.arenaDisposables.push(
+      towerSteelMat,
+      towerAccentMat,
+      towerConcreteMat,
+      hoodDarkMat,
+      floodBulbMat,
+      coneAlphaTex,
+      lightConeMat,
+      floodHaloSpriteMat,
+      pedestalGeo,
+      mastGeo,
+      collarGeo,
+      crossArmGeo,
+      headHousingGeo,
+      hoodVisorGeo,
+      bulbCellGeo,
+      coneGeo,
+    );
+
+    const cornerCoord = GAME_CONSTANTS.ARENA_HALF + 3.6; // 25.6 — cleanly outside fence & poles
+    const sideCoord = GAME_CONSTANTS.ARENA_HALF + 7.8; // 29.8 — towering cleanly behind bleachers
+    const towerSpecs: Array<{ x: number; z: number; mastYBoost: number; hasPointLight: boolean }> = [
+      { x: -cornerCoord, z: -cornerCoord, mastYBoost: 0, hasPointLight: true },
+      { x: cornerCoord, z: -cornerCoord, mastYBoost: 0, hasPointLight: true },
+      { x: cornerCoord, z: cornerCoord, mastYBoost: 0, hasPointLight: true },
+      { x: -cornerCoord, z: cornerCoord, mastYBoost: 0, hasPointLight: true },
+      { x: 0, z: -sideCoord, mastYBoost: 1.5, hasPointLight: false },
+      { x: 0, z: sideCoord, mastYBoost: 1.5, hasPointLight: false },
+      { x: -sideCoord, z: 0, mastYBoost: 1.5, hasPointLight: false },
+      { x: sideCoord, z: 0, mastYBoost: 1.5, hasPointLight: false },
+    ];
+
+    for (const spec of towerSpecs) {
+      const { x: tx, z: tz, mastYBoost, hasPointLight } = spec;
+      const tower = new THREE.Group();
+      tower.position.set(tx, 0, tz);
+      // Face +Z of tower directly toward arena center (0, 0)
+      tower.rotation.y = Math.atan2(-tx, -tz);
+
+      const pedestal = new THREE.Mesh(pedestalGeo, towerConcreteMat);
+      pedestal.position.y = 0.625;
+      tower.add(pedestal);
+
+      const mast = new THREE.Mesh(mastGeo, towerSteelMat);
+      mast.scale.y = (16.0 + mastYBoost) / 16.0;
+      mast.position.y = 0.8 + (16.0 + mastYBoost) / 2;
+      tower.add(mast);
+
+      for (const cy of [4.4, 9.0, 13.6]) {
+        const collar = new THREE.Mesh(collarGeo, towerAccentMat);
+        collar.position.y = cy;
+        tower.add(collar);
+      }
+
+      const topY = 16.5 + mastYBoost;
+      const crossArm = new THREE.Mesh(crossArmGeo, towerAccentMat);
+      crossArm.position.set(0, topY - 0.65, 0.1);
+      tower.add(crossArm);
+
+      // Angled floodlight lamp bank tilted downward into the arena
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, topY, 0.35);
+      headGroup.rotation.x = 0.52;
+
+      const housing = new THREE.Mesh(headHousingGeo, hoodDarkMat);
+      headGroup.add(housing);
+
+      const topVisor = new THREE.Mesh(hoodVisorGeo, towerAccentMat);
+      topVisor.position.set(0, 1.05, 0.34);
+      headGroup.add(topVisor);
+
+      // 4 x 2 grid of bright warm-white glowing floodlight bulbs (#fff6cc)
+      for (let col = 0; col < 4; col++) {
+        for (let row = 0; row < 2; row++) {
+          const bx = -1.44 + col * 0.96;
+          const by = -0.45 + row * 0.9;
+          const bulb = new THREE.Mesh(bulbCellGeo, floodBulbMat);
+          bulb.position.set(bx, by, 0.28);
+          headGroup.add(bulb);
+        }
+      }
+
+      // Big soft warm additive glow sprite covering the lamp face
+      const haloSprite = new THREE.Sprite(floodHaloSpriteMat);
+      haloSprite.scale.set(13.5, 13.5, 1);
+      haloSprite.position.set(0, 0, 0.55);
+      haloSprite.renderOrder = 5;
+      headGroup.add(haloSprite);
+
+      // Wide translucent additive light-beam cone angled downward into the arena
+      const lightCone = new THREE.Mesh(coneGeo, lightConeMat);
+      lightCone.rotation.x = -Math.PI / 2; // Apex (+Y) at lamp face, wide base (-Y) projecting along +Z
+      lightCone.position.set(0, 0, 0.35 + coneHeight / 2);
+      lightCone.renderOrder = 4;
+      headGroup.add(lightCone);
+
+      tower.add(headGroup);
+      nightGroup.add(tower);
+
+      if (hasPointLight) {
+        // Soft warm corner floodlight glow pool near the perimeter fence
+        const fillLight = new THREE.PointLight(0xffdf9a, 24, 42, 1.35);
+        fillLight.position.set(tx * 0.75, 10.8, tz * 0.75);
+        fillLight.visible = false;
+        nightGroup.add(fillLight);
+        this.nightFloodLights.push(fillLight);
+      }
+    }
+
+    // 4. Curving Catenary Festival String Lights along the Full Inside Perimeter Fence
+    const innerEdge = GAME_CONSTANTS.ARENA_HALF - 0.14;
+    const spans: Array<[number, number, number, number]> = [
+      [-innerEdge, -innerEdge, innerEdge, -innerEdge],
+      [innerEdge, -innerEdge, innerEdge, innerEdge],
+      [innerEdge, innerEdge, -innerEdge, innerEdge],
+      [-innerEdge, innerEdge, -innerEdge, -innerEdge],
+    ];
+    const swagsPerSide = 3;
+    const bulbsPerSwag = 7;
+    const bulbsPerSpan = swagsPerSide * bulbsPerSwag;
+    const totalBulbs = spans.length * bulbsPerSpan;
+
+    const bulbGeo = new THREE.SphereGeometry(0.15, 10, 8);
+    const bulbMat = new THREE.MeshBasicMaterial({
+      color: 0xffd875,
+      toneMapped: false,
+    });
+    const bulbsInstanced = new THREE.InstancedMesh(bulbGeo, bulbMat, totalBulbs);
+
+    this.nightStringHaloEvenMat = new THREE.SpriteMaterial({
+      map: softGlowTex,
+      color: 0xffd875,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.nightStringHaloOddMat = new THREE.SpriteMaterial({
+      map: softGlowTex,
+      color: 0xffe28a,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const wireMat = new THREE.LineBasicMaterial({ color: 0x1e293b });
+    const dummy = new THREE.Object3D();
+    let bulbIdx = 0;
+
+    for (const [x1, z1, x2, z2] of spans) {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const wirePoints: THREE.Vector3[] = [];
+      const wireSteps = swagsPerSide * 16;
+
+      for (let s = 0; s <= wireSteps; s++) {
+        const t = s / wireSteps;
+        const swagPhase = (t * swagsPerSide) % 1;
+        const sag = Math.sin(swagPhase * Math.PI) * 0.72;
+        wirePoints.push(new THREE.Vector3(x1 + dx * t, 5.45 - sag, z1 + dz * t));
+      }
+      const wireGeo = new THREE.BufferGeometry().setFromPoints(wirePoints);
+      const wireLine = new THREE.Line(wireGeo, wireMat);
+      nightGroup.add(wireLine);
+      this.arenaDisposables.push(wireGeo);
+
+      for (let swag = 0; swag < swagsPerSide; swag++) {
+        for (let b = 1; b <= bulbsPerSwag; b++) {
+          const localT = b / (bulbsPerSwag + 1);
+          const globalT = (swag + localT) / swagsPerSide;
+          const sag = Math.sin(localT * Math.PI) * 0.72;
+          const bx = x1 + dx * globalT;
+          const by = 5.45 - sag - 0.14;
+          const bz = z1 + dz * globalT;
+
+          dummy.position.set(bx, by, bz);
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          bulbsInstanced.setMatrixAt(bulbIdx, dummy.matrix);
+
+          const haloSprite = new THREE.Sprite(
+            bulbIdx % 2 === 0 ? this.nightStringHaloEvenMat : this.nightStringHaloOddMat,
+          );
+          haloSprite.position.set(bx, by, bz);
+          haloSprite.scale.set(1.15, 1.15, 1);
+          haloSprite.renderOrder = 3;
+          nightGroup.add(haloSprite);
+
+          bulbIdx++;
+        }
+      }
+    }
+
+    bulbsInstanced.instanceMatrix.needsUpdate = true;
+    bulbsInstanced.computeBoundingSphere();
+    nightGroup.add(bulbsInstanced);
+
+    this.arenaDisposables.push(
+      bulbGeo,
+      bulbMat,
+      this.nightStringHaloEvenMat,
+      this.nightStringHaloOddMat,
+      wireMat,
+    );
+    this.scene.add(nightGroup);
+    this.nightGroup = nightGroup;
+  }
+
+  /**
+   * Cleanly toggles between the sunlit daytime sports-yard and the Midnight Stadium night theme
+   * without touching any arena geometry, hitboxes, or gameplay state.
+   */
+  setNightMode(enabled: boolean): void {
+    this.nightMode = enabled;
+
+    if (enabled) {
+      // Deep midnight-blue sky dome, twilight fog, and soft lit moonlit periwinkle-blue clouds
+      this.scene.background = new THREE.Color(0x050b1c);
+      this.scene.fog = new THREE.FogExp2(0x0c1736, 0.012);
+      this.skyMat.map = this.nightSkyTex;
+      this.skyMat.needsUpdate = true;
+
+      this.cloudMat.color.setHex(0x5d7ab0);
+      this.cloudMat.emissive.setHex(0x24365c);
+      this.cloudMat.emissiveIntensity = 0.72;
+
+      // Deepen night floor & park grass to cool twilight slate-blue for crisp shadow contrast
+      this.floorMat.color.setHex(0x6c84ae);
+      this.grassMat.color.setHex(0x37594e);
+      this.markingsMat.color.setHex(0xbce8ff);
+
+      // High-contrast night lighting: cool moonlight + twilight hemisphere + subtle warm fill
+      this.hemiLight.color.setHex(0x4c74cc);
+      this.hemiLight.groundColor.setHex(0x16223e);
+      this.hemiLight.intensity = 0.52;
+
+      this.sunLight.color.setHex(0xc2daff);
+      this.sunLight.intensity = 0.76;
+      this.sunLight.position.set(22, 34, -28);
+
+      this.bounceFill.color.setHex(0xffe6b8);
+      this.bounceFill.intensity = 0.28;
+
+      this.scene.environmentIntensity = 0.16;
+      this.renderer.toneMappingExposure = 1.04;
+    } else {
+      // Restore exact original sunlit daytime sky, fog, clouds, floor, and lighting
+      this.scene.background = new THREE.Color(0x87cefa);
+      this.scene.fog = new THREE.FogExp2(0xd2f1ff, 0.012);
+      this.skyMat.map = this.daySkyTex;
+      this.skyMat.needsUpdate = true;
+
+      this.cloudMat.color.setHex(0xffffff);
+      this.cloudMat.emissive.setHex(0xe6f6ff);
+      this.cloudMat.emissiveIntensity = 0.42;
+
+      this.floorMat.color.setHex(0xffffff);
+      this.grassMat.color.setHex(0xffffff);
+      this.markingsMat.color.setHex(0xffffff);
+
+      this.hemiLight.color.setHex(0xffffff);
+      this.hemiLight.groundColor.setHex(0x55aaff);
+      this.hemiLight.intensity = 0.9;
+
+      this.sunLight.color.setHex(0xfff5e0);
+      this.sunLight.intensity = 1.5;
+      this.sunLight.position.set(24, 38, 18);
+
+      this.bounceFill.color.setHex(0xffe9c7);
+      this.bounceFill.intensity = 0.35;
+
+      this.scene.environmentIntensity = 0.42;
+      this.renderer.toneMappingExposure = 1.0;
+    }
+
+    // Toggle glowing chevrons (>>>) & circular target rings (O) + vibrant saturated night block colors
+    for (const item of this.nightEmissiveBarriers) {
+      item.mat.emissiveIntensity = enabled ? item.nightIntensity : 0;
+      item.mat.color.setHex(enabled ? item.nightColorHex : 0xffffff);
+    }
+    for (const bumper of this.nightBumperMats) {
+      bumper.mat.emissiveIntensity = enabled ? 0.14 : 0;
+    }
+
+    // Show/hide night-only props, beams, halos, moon & corner floodlights
+    if (this.nightGroup) {
+      this.nightGroup.visible = enabled;
+    }
+    for (const light of this.nightFloodLights) {
+      light.visible = enabled;
+    }
+    if (this.redZoneNightLight && !enabled) {
+      this.redZoneNightLight.visible = false;
+    }
+
+    // Refresh avatar 5-digit backplate contrast for all active players & decoys
+    for (const vis of this.remotePlayers.values()) {
+      this.applyAvatarNightContrast(vis.avatar);
+    }
+    for (const vis of this.remoteDecoys.values()) {
+      this.applyAvatarNightContrast(vis.avatar);
+    }
+  }
+
+  private applyAvatarNightContrast(avatar: AgentAvatar): void {
+    const boost = this.nightMode ? 1.18 : 1.0;
+    avatar.backPlateMat.color.setRGB(boost, boost, boost);
+  }
+
+  /**
    * Builds the vibrant hollow Red Zone beacon at (0, 0):
    * - Bold red & sunshine-yellow dual target ring on the floor
    * - Open-top glowing hollow cylinder rising 3.5 units
@@ -1295,6 +2115,12 @@ export class BackstabberEngine {
     }
     group.add(sparksMesh);
 
+    // Subtle night-only Red Zone ground/beam glow light
+    const rzNightLight = new THREE.PointLight(0xff3b54, 7.5, 11, 1.5);
+    rzNightLight.position.set(0, 1.6, 0);
+    rzNightLight.visible = false;
+    group.add(rzNightLight);
+
     this.scene.add(group);
     this.redZoneGroup = group;
     this.redZoneOuterRingMat = outerRingMat;
@@ -1303,6 +2129,7 @@ export class BackstabberEngine {
     this.redZoneBeamMesh = beamMesh;
     this.redZoneSparksMesh = sparksMesh;
     this.redZoneSparksMat = sparkMat;
+    this.redZoneNightLight = rzNightLight;
     this.arenaDisposables.push(
       outerRingGeo,
       outerRingMat,
@@ -1775,6 +2602,7 @@ export class BackstabberEngine {
     let vis = map.get(id);
     if (!vis) {
       const avatar = createAgentAvatar(color, code, isDecoy, this.maxAnisotropy);
+      this.applyAvatarNightContrast(avatar);
       avatar.group.position.set(p.x, p.y, p.z);
       avatar.group.rotation.y = p.rotY;
       this.scene.add(avatar.group);
@@ -1816,6 +2644,7 @@ export class BackstabberEngine {
     let vis = this.remoteDecoys.get(d.id);
     if (!vis) {
       const avatar = createAgentAvatar(d.color, d.fakeCode, true, this.maxAnisotropy);
+      this.applyAvatarNightContrast(avatar);
       avatar.group.position.set(d.x, d.y, d.z);
       avatar.group.rotation.y = d.rotY;
       this.scene.add(avatar.group);
@@ -2296,9 +3125,19 @@ export class BackstabberEngine {
     this.redZoneSparksMat.color.setHex(sparkColor);
 
     const pulse = Math.sin(timeSec * 5.2);
-    this.redZoneOuterRingMat.opacity = 0.86 + pulse * 0.12;
-    this.redZoneInnerRingMat.opacity = 0.82 - pulse * 0.1;
-    this.redZoneBeamMat.opacity = (isSafe ? 0.48 : 0.6) + pulse * 0.12;
+    const nightBoost = this.nightMode ? 0.14 : 0;
+    this.redZoneOuterRingMat.opacity = Math.min(1, 0.86 + pulse * 0.12 + nightBoost * 0.6);
+    this.redZoneInnerRingMat.opacity = Math.min(1, 0.82 - pulse * 0.1 + nightBoost * 0.6);
+    this.redZoneBeamMat.opacity = Math.min(0.92, (isSafe ? 0.48 : 0.6) + pulse * 0.12 + nightBoost);
+    this.redZoneSparksMat.opacity = this.nightMode ? 1.0 : 0.92;
+
+    if (this.redZoneNightLight) {
+      this.redZoneNightLight.visible = this.nightMode;
+      if (this.nightMode) {
+        this.redZoneNightLight.color.setHex(beamColor);
+        this.redZoneNightLight.intensity = 7.5 + pulse * 1.4;
+      }
+    }
 
     const scaleY = 1.0 + Math.sin(timeSec * 3.8) * 0.04;
     this.redZoneBeamMesh.scale.set(1, scaleY, 1);
@@ -2326,7 +3165,7 @@ export class BackstabberEngine {
   }
 
   private updateEnvironmentMotion(dt: number, timeSec: number): void {
-    // Gently drift fluffy clouds across the sunny blue sky
+    // Gently drift fluffy clouds across the sky
     for (let i = 0; i < this.clouds.length; i++) {
       const c = this.clouds[i];
       c.angle += c.speed * dt;
@@ -2342,6 +3181,21 @@ export class BackstabberEngine {
     for (let i = 0; i < this.flutterBanners.length; i++) {
       const b = this.flutterBanners[i];
       b.mesh.rotation.y = b.baseRotY + Math.sin(timeSec * 3.2 + b.phase) * 0.16;
+    }
+
+    // Gentle twinkling starlight & festival string-light halos when Night Mode is active
+    if (this.nightMode) {
+      if (this.nightStarsPrimaryMat && this.nightStarsSecondaryMat) {
+        this.nightStarsPrimaryMat.opacity = 0.82 + Math.sin(timeSec * 2.1) * 0.14;
+        this.nightStarsSecondaryMat.opacity = 0.72 + Math.cos(timeSec * 2.9 + 1.2) * 0.2;
+      }
+      if (this.nightStarsSparkleMat) {
+        this.nightStarsSparkleMat.opacity = 0.8 + Math.sin(timeSec * 3.4 + 0.6) * 0.18;
+      }
+      if (this.nightStringHaloEvenMat && this.nightStringHaloOddMat) {
+        this.nightStringHaloEvenMat.opacity = 0.64 + Math.sin(timeSec * 2.6) * 0.1;
+        this.nightStringHaloOddMat.opacity = 0.64 + Math.cos(timeSec * 2.6) * 0.1;
+      }
     }
   }
 

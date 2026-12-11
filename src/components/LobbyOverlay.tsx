@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, Check, Copy, LogIn, Play, Plus, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Check, Copy, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
 import type { RoomSnapshot } from '../shared/types.ts';
 
 interface LobbyOverlayProps {
@@ -9,6 +9,8 @@ interface LobbyOverlayProps {
   onJoinCodeChange: (code: string) => void;
   mouseSensitivity: number;
   onMouseSensitivityChange: (value: number) => void;
+  nightMode: boolean;
+  onNightModeChange: (enabled: boolean) => void;
   error: string | null;
   connecting: boolean;
   muted: boolean;
@@ -31,6 +33,8 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onJoinCodeChange,
   mouseSensitivity,
   onMouseSensitivityChange,
+  nightMode,
+  onNightModeChange,
   error,
   connecting,
   muted,
@@ -207,6 +211,45 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
             </div>
 
+            {/* Mode Segmented Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3 py-3.5 border-t-2 border-white/80">
+              <span className="text-base font-bold tracking-wide text-slate-900 uppercase whitespace-nowrap">
+                MODE
+              </span>
+              <div
+                role="group"
+                aria-label="Mode"
+                className="inline-flex items-center gap-1.5 p-1 rounded-full bg-white/90 border-2 border-sky-200 shadow-inner"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!nightMode}
+                  onClick={() => onNightModeChange(false)}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all cursor-pointer ${
+                    !nightMode
+                      ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-[0_3px_12px_rgba(14,165,233,0.45)]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-sky-50'
+                  }`}
+                >
+                  <Sun className="w-4 h-4 stroke-[2.5]" />
+                  <span>Day</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={nightMode}
+                  onClick={() => onNightModeChange(true)}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all cursor-pointer ${
+                    nightMode
+                      ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 text-slate-900 border-b-2 border-amber-600/80 shadow-[0_3px_14px_rgba(250,204,21,0.55)]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-amber-50/70'
+                  }`}
+                >
+                  <Moon className="w-4 h-4 stroke-[2.5]" />
+                  <span>Night</span>
+                </button>
+              </div>
+            </div>
+
             {error && (
               <div className="mt-2 px-4 py-2.5 rounded-2xl bg-rose-50/95 border-2 border-rose-200 text-sm font-semibold text-rose-600">
                 {error}
@@ -295,6 +338,45 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     className="w-full accent-sky-500 cursor-pointer"
                   />
                 </div>
+              </div>
+            </div>
+
+            {/* Mode Toggle Pill Bar (Main Menu Only — Locked Mid-Game) */}
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white/85 border-2 border-sky-200 rounded-2xl shadow-xs">
+              <span className="text-sm font-bold tracking-wide text-slate-700 uppercase">
+                MODE
+              </span>
+              <div
+                role="group"
+                aria-label="Mode"
+                className="inline-flex items-center gap-1.5 p-1 rounded-full bg-sky-100/90 border-2 border-white shadow-inner"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!nightMode}
+                  onClick={() => onNightModeChange(false)}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all cursor-pointer active:translate-y-0.5 ${
+                    !nightMode
+                      ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-[0_3px_12px_rgba(14,165,233,0.45)]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/75'
+                  }`}
+                >
+                  <Sun className="w-4 h-4 stroke-[2.5]" />
+                  <span>Day</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={nightMode}
+                  onClick={() => onNightModeChange(true)}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all cursor-pointer active:translate-y-0.5 ${
+                    nightMode
+                      ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 text-slate-900 border-b-2 border-amber-600/80 shadow-[0_3px_14px_rgba(250,204,21,0.55)]'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/75'
+                  }`}
+                >
+                  <Moon className="w-4 h-4 stroke-[2.5]" />
+                  <span>Night</span>
+                </button>
               </div>
             </div>
 
