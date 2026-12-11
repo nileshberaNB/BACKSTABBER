@@ -37,7 +37,7 @@ function createSoftGlowHaloTexture(): THREE.CanvasTexture {
  * along BOTH left/right edges AND halfway down (zero hard edges or ground-reaching cones).
  */
 function createSoftLightShaftTexture(): THREE.CanvasTexture {
-  const w = 128;
+  const w = 16;
   const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -47,23 +47,16 @@ function createSoftLightShaftTexture(): THREE.CanvasTexture {
   const data = img.data;
 
   for (let y = 0; y < h; y++) {
-    const v = y / (h - 1); // 0 = near floodlight bulb, 1 = bottom end
-    const topFade = Math.min(1, v / 0.08);
-    const lenFade = v < 0.85 ? Math.pow(1 - v / 0.85, 2.35) : 0;
-    const verticalWeight = topFade * lenFade;
-    const sigma = 0.12 + v * 0.22;
+    const v = y / (h - 1); // 0 = cone tip near floodlight bulb, 1 = wide open end
+    const tipFade = Math.min(1, v / 0.12);
+    const lenFade = v < 0.92 ? Math.pow(1 - v / 0.92, 2.2) : 0;
+    const alpha = Math.max(0, Math.min(1, tipFade * lenFade));
 
     for (let x = 0; x < w; x++) {
-      const u = x / (w - 1);
-      const dx = u - 0.5;
-      const gauss = Math.exp(-(dx * dx) / (2 * sigma * sigma));
-      const borderFade = Math.pow(Math.sin(u * Math.PI), 1.8);
-      const alpha = Math.max(0, Math.min(1, verticalWeight * gauss * borderFade));
-
       const idx = (y * w + x) * 4;
       data[idx] = 255;
-      data[idx + 1] = 225;
-      data[idx + 2] = 156;
+      data[idx + 1] = 255;
+      data[idx + 2] = 255;
       data[idx + 3] = Math.round(alpha * 255);
     }
   }
@@ -395,36 +388,31 @@ function createSportsBarrierEmissiveTexture(
   if (pattern === 'target') {
     const cx = 256;
     const cy = 262;
-    ctx.save();
-    ctx.shadowColor = '#FFFFFF';
-    ctx.shadowBlur = 14;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 26;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 83, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.lineWidth = 18;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 27, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.shadowBlur = 4;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 22;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 83, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.lineWidth = 15;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 27, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  } else if (pattern === 'chevrons') {
-    const strokeChevrons = (width: number, blur: number, style: string) => {
+    const drawRings = (outerW: number, innerW: number, blur: number, style: string) => {
       ctx.save();
-      ctx.shadowColor = '#FFFFFF';
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = blur;
+      ctx.strokeStyle = style;
+
+      ctx.lineWidth = outerW;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 83, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.lineWidth = innerW;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    };
+    // Pass 1 (Outer Glow Bleed)
+    drawRings(30, 24, 22, 'rgba(255, 255, 255, 0.75)');
+    // Pass 2 (Bright Core)
+    drawRings(26, 20, 8, '#ffffff');
+  } else if (pattern === 'chevrons') {
+    const drawChevrons = (width: number, blur: number, style: string) => {
+      ctx.save();
+      ctx.shadowColor = '#ffffff';
       ctx.shadowBlur = blur;
       ctx.strokeStyle = style;
       ctx.lineWidth = width;
@@ -439,30 +427,31 @@ function createSportsBarrierEmissiveTexture(
       }
       ctx.restore();
     };
-    strokeChevrons(25, 14, 'rgba(255, 255, 255, 0.8)');
-    strokeChevrons(20, 4, '#FFFFFF');
+    // Pass 1 (Outer Glow Bleed)
+    drawChevrons(26, 22, 'rgba(255, 255, 255, 0.75)');
+    // Pass 2 (Bright Core)
+    drawChevrons(22, 8, '#ffffff');
   } else {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 152, 512, 214);
-    ctx.clip();
-    const fillStripes = (blur: number, style: string) => {
-      ctx.shadowColor = '#FFFFFF';
+    const drawStripes = (pad: number, blur: number, style: string) => {
+      ctx.save();
+      ctx.shadowColor = '#ffffff';
       ctx.shadowBlur = blur;
       ctx.fillStyle = style;
       for (let x = -256; x < 768; x += 88) {
         ctx.beginPath();
-        ctx.moveTo(x + 6, 366);
-        ctx.lineTo(x + 36, 366);
-        ctx.lineTo(x + 140, 152);
-        ctx.lineTo(x + 110, 152);
+        ctx.moveTo(x - pad, 366 + pad * 0.5);
+        ctx.lineTo(x + 42 + pad, 366 + pad * 0.5);
+        ctx.lineTo(x + 146 + pad, 152 - pad * 0.5);
+        ctx.lineTo(x + 104 - pad, 152 - pad * 0.5);
         ctx.closePath();
         ctx.fill();
       }
+      ctx.restore();
     };
-    fillStripes(12, 'rgba(255, 255, 255, 0.65)');
-    fillStripes(4, 'rgba(255, 255, 255, 0.9)');
-    ctx.restore();
+    // Pass 1 (Outer Glow Bleed)
+    drawStripes(2, 22, 'rgba(255, 255, 255, 0.75)');
+    // Pass 2 (Bright Core)
+    drawStripes(0, 8, '#ffffff');
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -470,6 +459,7 @@ function createSportsBarrierEmissiveTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = Math.max(1, maxAnisotropy);
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -611,7 +601,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const pastelMats = [
     new THREE.MeshStandardMaterial({
       map: skyBarrierTex,
-      emissive: new THREE.Color(0xccf5ff),
+      emissive: new THREE.Color(0xffffff),
       emissiveMap: targetEmissiveTex,
       emissiveIntensity: 0,
       roughness: 0.86,
@@ -619,7 +609,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }),
     new THREE.MeshStandardMaterial({
       map: mintBarrierTex,
-      emissive: new THREE.Color(0xccffea),
+      emissive: new THREE.Color(0xffffff),
       emissiveMap: chevronEmissiveTex,
       emissiveIntensity: 0,
       roughness: 0.86,
@@ -627,7 +617,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }),
     new THREE.MeshStandardMaterial({
       map: yellowBarrierTex,
-      emissive: new THREE.Color(0xfff0b3),
+      emissive: new THREE.Color(0xffffff),
       emissiveMap: stripesEmissiveTex,
       emissiveIntensity: 0,
       roughness: 0.86,
@@ -635,7 +625,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }),
     new THREE.MeshStandardMaterial({
       map: coralBarrierTex,
-      emissive: new THREE.Color(0xfff0b3),
+      emissive: new THREE.Color(0xffffff),
       emissiveMap: chevronEmissiveTex,
       emissiveIntensity: 0,
       roughness: 0.86,
@@ -643,10 +633,10 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }),
   ];
   nightEmissiveBarriers.push(
-    { mat: pastelMats[0], nightIntensity: 1.18, nightColorHex: 0xccf0ff },
-    { mat: pastelMats[1], nightIntensity: 1.18, nightColorHex: 0xc8ffde },
-    { mat: pastelMats[2], nightIntensity: 1.05, nightColorHex: 0xfff0a6 },
-    { mat: pastelMats[3], nightIntensity: 1.18, nightColorHex: 0xffd1ad },
+    { mat: pastelMats[0], nightIntensity: 2.6, nightColorHex: 0xffffff },
+    { mat: pastelMats[1], nightIntensity: 2.6, nightColorHex: 0xffffff },
+    { mat: pastelMats[2], nightIntensity: 2.6, nightColorHex: 0xffffff },
+    { mat: pastelMats[3], nightIntensity: 2.6, nightColorHex: 0xffffff },
   );
 
   const pastelCapColors = [0x38bdf8, 0x34d399, 0xfacc15, 0xfb923c];
@@ -981,22 +971,23 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     metalness: 0.55,
   });
   const floodBulbMat = new THREE.MeshBasicMaterial({
-    color: 0xfff2bd,
+    color: 0xfff6cc,
     toneMapped: false,
   });
   const floodHaloSpriteMat = new THREE.SpriteMaterial({
     map: softGlowTex,
     color: 0xffd98a,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.86,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     fog: false,
   });
-  const lightShaftMat = new THREE.MeshBasicMaterial({
+  const lightBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xffe29a,
     map: lightShaftTex,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.12,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -1010,8 +1001,8 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const headHousingGeo = new THREE.BoxGeometry(4.4, 2.1, 0.52);
   const hoodVisorGeo = new THREE.BoxGeometry(4.52, 0.12, 0.88);
   const bulbCellGeo = new THREE.BoxGeometry(0.78, 0.66, 0.14);
-  const shaftLength = 10.5;
-  const shaftGeo = new THREE.PlaneGeometry(8.6, shaftLength);
+  const beamLength = 13.5;
+  const beamConeGeo = new THREE.ConeGeometry(5.6, beamLength, 24, 1, true);
 
   const cornerCoord = GAME_CONSTANTS.ARENA_HALF + 3.6; // 25.6
   const sideCoord = GAME_CONSTANTS.ARENA_HALF + 7.8; // 29.8
@@ -1109,22 +1100,16 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }
 
     const haloSprite = new THREE.Sprite(floodHaloSpriteMat);
-    haloSprite.scale.set(10.8, 10.8, 1);
+    haloSprite.scale.set(11.4, 11.4, 1);
     haloSprite.position.set(0, 0, 0.48);
     haloSprite.renderOrder = 5;
     headGroup.add(haloSprite);
 
-    const shaftGroup = new THREE.Group();
-    shaftGroup.rotation.x = -Math.PI / 2;
-    shaftGroup.position.set(0, 0, 0.35 + shaftLength / 2);
-
-    const shaftPlaneA = new THREE.Mesh(shaftGeo, lightShaftMat);
-    shaftPlaneA.renderOrder = 4;
-    const shaftPlaneB = new THREE.Mesh(shaftGeo, lightShaftMat);
-    shaftPlaneB.rotation.y = Math.PI / 2;
-    shaftPlaneB.renderOrder = 4;
-    shaftGroup.add(shaftPlaneA, shaftPlaneB);
-    headGroup.add(shaftGroup);
+    const beamCone = new THREE.Mesh(beamConeGeo, lightBeamMat);
+    beamCone.rotation.x = -Math.PI / 2;
+    beamCone.position.set(0, 0, 0.35 + beamLength / 2);
+    beamCone.renderOrder = 4;
+    headGroup.add(beamCone);
 
     tower.add(headGroup);
     nightGroup.add(tower);
@@ -1146,12 +1131,12 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   nightFloodLights.push(centerWarmFill);
 
   // Subtle Additive Warm Golden Ground Light-Pool Decals on the court floor
-  const poolGeo = new THREE.PlaneGeometry(18.5, 18.5);
+  const poolGeo = new THREE.PlaneGeometry(19.5, 19.5);
   const poolMat = new THREE.MeshBasicMaterial({
     map: groundPoolTex,
-    color: 0xffcf80,
+    color: 0xffd580,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.24,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     polygonOffset: true,
@@ -1191,7 +1176,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
 
   const bulbGeo = new THREE.SphereGeometry(0.16, 10, 8);
   const bulbMat = new THREE.MeshBasicMaterial({
-    color: 0xffe082,
+    color: 0xffd875,
     toneMapped: false,
   });
   const bulbsInstanced = new THREE.InstancedMesh(bulbGeo, bulbMat, totalBulbs);
@@ -1273,25 +1258,38 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     nightMode = enabled;
 
     if (enabled) {
-      floorMat.color.setHex(0xb4c8e6);
-      floorMat.roughness = 0.3;
+      floorMat.color.setHex(0x7c92b3);
+      floorMat.emissiveIntensity = 0;
+      floorMat.roughness = 0.36;
       floorMat.metalness = 0.08;
-      grassMat.color.setHex(0x3a5d52);
-      markingsMat.color.setHex(0xd6f0ff);
+      grassMat.color.setHex(0x27403a);
+      markingsMat.color.setHex(0x9ec5e6);
+      dasherMat.color.setHex(0x9fb2cc);
+      fenceMat.color.setHex(0xb8c7dc);
+      steelPostMat.color.setHex(0xa6b7ce);
     } else {
       floorMat.color.setHex(0xffffff);
+      floorMat.emissiveIntensity = 0;
       floorMat.roughness = 0.9;
       floorMat.metalness = 0.0;
       grassMat.color.setHex(0xffffff);
       markingsMat.color.setHex(0xffffff);
+      dasherMat.color.setHex(0xffffff);
+      fenceMat.color.setHex(0xffffff);
+      steelPostMat.color.setHex(0xf1f5f9);
     }
 
     for (const item of nightEmissiveBarriers) {
-      item.mat.emissiveIntensity = enabled ? item.nightIntensity : 0;
+      if (enabled) {
+        item.mat.emissive.setHex(0xffffff);
+        item.mat.emissiveIntensity = item.nightIntensity;
+      } else {
+        item.mat.emissiveIntensity = 0;
+      }
       item.mat.color.setHex(enabled ? item.nightColorHex : 0xffffff);
     }
     for (const bumper of nightBumperMats) {
-      bumper.mat.emissiveIntensity = enabled ? 0.1 : 0;
+      bumper.mat.emissiveIntensity = 0;
     }
 
     nightGroup.visible = enabled;

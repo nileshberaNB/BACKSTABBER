@@ -332,9 +332,9 @@ export default function App() {
       onWebglContextChange: (lost) => {
         setWebglLost(lost);
       },
+      initialNightMode: nightModeRef.current,
     });
 
-    engine.setNightMode(nightModeRef.current);
     engineRef.current = engine;
 
     return () => {

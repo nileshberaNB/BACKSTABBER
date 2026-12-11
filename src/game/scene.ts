@@ -93,6 +93,7 @@ export interface EngineCallbacks {
   onMuteToggle: () => void;
   getMouseSensitivity?: () => number;
   onWebglContextChange?: (lost: boolean) => void;
+  initialNightMode?: boolean;
 }
 
 function detectSoftwareGl(): boolean {
@@ -163,13 +164,13 @@ function createNightSkyDomeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#040a1a');
-  grad.addColorStop(0.24, '#08122b');
-  grad.addColorStop(0.42, '#0e1e42');
-  grad.addColorStop(0.5, '#13264d');
+  grad.addColorStop(0.0, '#050b1c');
+  grad.addColorStop(0.24, '#08132d');
+  grad.addColorStop(0.42, '#0e1f45');
+  grad.addColorStop(0.5, '#14264f');
   grad.addColorStop(0.58, '#102042');
   grad.addColorStop(0.72, '#0a142c');
-  grad.addColorStop(1.0, '#050b1a');
+  grad.addColorStop(1.0, '#050b1c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
@@ -242,7 +243,7 @@ function createSparkleStarTexture(): THREE.CanvasTexture {
   ctx.fillStyle = core;
   ctx.fillRect(0, 0, 128, 128);
 
-  ctx.fillStyle = '#fff6d6';
+  ctx.fillStyle = '#fff7d6';
   ctx.beginPath();
   ctx.moveTo(64, 14);
   ctx.quadraticCurveTo(67, 59, 114, 64);
@@ -500,10 +501,10 @@ export class BackstabberEngine {
     });
     this.sportsYardGroup.add(this.sportsYardMap.root);
     this.scene.add(this.sportsYardGroup);
-    this.sportsYardMap.setNightMode(this.currentNightMode);
     this.buildRedZoneMarker();
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
+    this.setNightMode(callbacks.initialNightMode ?? this.currentNightMode);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -687,8 +688,8 @@ export class BackstabberEngine {
     moonGeo.center();
 
     const moonMat = new THREE.MeshStandardMaterial({
-      color: 0xfff2a6,
-      emissive: 0xfff2a6,
+      color: 0xfff1a8,
+      emissive: 0xfff1a8,
       emissiveIntensity: 1.55,
       roughness: 0.28,
       metalness: 0.0,
@@ -702,13 +703,13 @@ export class BackstabberEngine {
       map: softGlowTex,
       color: 0xffe49c,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.74,
       depthWrite: false,
       fog: false,
       blending: THREE.AdditiveBlending,
     });
     const moonHaloSprite = new THREE.Sprite(moonHaloMat);
-    moonHaloSprite.scale.set(34, 34, 1);
+    moonHaloSprite.scale.set(38, 38, 1);
     moonHaloSprite.position.set(0, 0, -1.6);
 
     const moonHolder = new THREE.Group();
@@ -757,6 +758,7 @@ export class BackstabberEngine {
         opacity: baseOpacity,
         depthWrite: false,
         fog: false,
+        toneMapped: false,
         blending: THREE.AdditiveBlending,
       });
       const points = new THREE.Points(geo, mat);
@@ -766,9 +768,9 @@ export class BackstabberEngine {
       return mat;
     };
 
-    this.nightStarsPrimaryMat = buildStarLayer(145, 19, 1.35, 0.78, softGlowTex, [0xffffff, 0xdceaff, 0xfff6d6]);
-    this.nightStarsSecondaryMat = buildStarLayer(95, 83, 1.0, 0.62, softGlowTex, [0xffffff, 0xcbdfff]);
-    this.nightStarsSparkleMat = buildStarLayer(24, 151, 3.6, 0.85, sparkleStarTex, [0xfff6d6, 0xffffff]);
+    this.nightStarsPrimaryMat = buildStarLayer(180, 19, 2.2, 0.92, softGlowTex, [0xffffff, 0xdceaff, 0xfff6d6]);
+    this.nightStarsSecondaryMat = buildStarLayer(120, 83, 1.5, 0.78, softGlowTex, [0xffffff, 0xcbdfff]);
+    this.nightStarsSparkleMat = buildStarLayer(68, 151, 5.6, 0.98, sparkleStarTex, [0xffffff, 0xfff6d6]);
 
     this.scene.add(nightSkyGroup);
     this.nightSkyGroup = nightSkyGroup;
@@ -782,30 +784,30 @@ export class BackstabberEngine {
     this.currentNightMode = enabled;
 
     if (enabled) {
-      // Deep midnight-navy sky dome, twilight fog, and soft sculpted blue-grey moonlit clouds
-      this.scene.background = new THREE.Color(0x040a1a);
-      this.scene.fog = new THREE.FogExp2(0x0b1634, 0.012);
+      // Deep midnight-blue sky dome, dark twilight fog, and soft moonlit periwinkle-blue clouds
+      this.scene.background = new THREE.Color(0x050b1c);
+      this.scene.fog = new THREE.FogExp2(0x0c1633, 0.012);
       this.skyMat.map = this.nightSkyTex;
       this.skyMat.needsUpdate = true;
 
-      this.cloudMat.color.setHex(0x5672a6);
-      this.cloudMat.emissive.setHex(0x223458);
-      this.cloudMat.emissiveIntensity = 0.68;
+      this.cloudMat.color.setHex(0x6b90d6);
+      this.cloudMat.emissive.setHex(0x3a5da8);
+      this.cloudMat.emissiveIntensity = 0.92;
 
-      // Rich warm-vs-cool stadium lighting: cool blue moonlight + twilight hemisphere
-      this.hemiLight.color.setHex(0x2a4580);
-      this.hemiLight.groundColor.setHex(0x1a2645);
-      this.hemiLight.intensity = 0.55;
+      // High-contrast stadium night lighting: deep twilight hemisphere + cool moonlight + subtle warm bounce
+      this.hemiLight.color.setHex(0x1f366b);
+      this.hemiLight.groundColor.setHex(0x0f1933);
+      this.hemiLight.intensity = 0.26;
 
-      this.sunLight.color.setHex(0x7da8ff);
-      this.sunLight.intensity = 0.78;
+      this.sunLight.color.setHex(0x6d98f0);
+      this.sunLight.intensity = 0.38;
       this.sunLight.position.set(20, 34, -28);
 
-      this.bounceFill.color.setHex(0xffe0a8);
-      this.bounceFill.intensity = 0.24;
+      this.bounceFill.color.setHex(0xffd89c);
+      this.bounceFill.intensity = 0.1;
 
-      this.scene.environmentIntensity = 0.24;
-      this.renderer.toneMappingExposure = 1.04;
+      this.scene.environmentIntensity = 0.1;
+      this.renderer.toneMappingExposure = 0.94;
     } else {
       // Restore exact original sunlit daytime sky, fog, clouds, and lighting
       this.scene.background = new THREE.Color(0x87cefa);
@@ -2013,11 +2015,11 @@ export class BackstabberEngine {
     // Gentle twinkling starlight when Night Mode is active
     if (this.currentNightMode) {
       if (this.nightStarsPrimaryMat && this.nightStarsSecondaryMat) {
-        this.nightStarsPrimaryMat.opacity = 0.82 + Math.sin(timeSec * 2.1) * 0.14;
-        this.nightStarsSecondaryMat.opacity = 0.72 + Math.cos(timeSec * 2.9 + 1.2) * 0.2;
+        this.nightStarsPrimaryMat.opacity = 0.88 + Math.sin(timeSec * 2.1) * 0.12;
+        this.nightStarsSecondaryMat.opacity = 0.78 + Math.cos(timeSec * 2.9 + 1.2) * 0.16;
       }
       if (this.nightStarsSparkleMat) {
-        this.nightStarsSparkleMat.opacity = 0.8 + Math.sin(timeSec * 3.4 + 0.6) * 0.18;
+        this.nightStarsSparkleMat.opacity = 0.88 + Math.sin(timeSec * 3.4 + 0.6) * 0.12;
       }
     }
   }
