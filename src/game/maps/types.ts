@@ -7,7 +7,7 @@ export interface MapSceneOptions {
   isSoftwareGl?: boolean;
 }
 
-export interface ArenaMapInstance {
+export interface CustomMapInstance {
   id: ArenaMapId;
   root: THREE.Group;
   wallMeshes?: THREE.Mesh[];
@@ -15,3 +15,5 @@ export interface ArenaMapInstance {
   update?(dt: number): void;
   dispose(): void;
 }
+
+export type ArenaMapInstance = CustomMapInstance;

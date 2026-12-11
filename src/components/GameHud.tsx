@@ -109,46 +109,35 @@ export const GameHud: React.FC<GameHudProps> = ({
     return undefined;
   }, [localPlayer.score]);
 
-  const killLimit = GAME_CONSTANTS.KILL_LIMIT;
-  const killPct = Math.min(100, Math.max(0, (localPlayer.score / killLimit) * 100));
-  const maxKillsInLobby = snapshot.players.reduce((max, p) => Math.max(max, p.score), 0);
-  const isFirstPlace = localPlayer.score > 0 && localPlayer.score === maxKillsInLobby;
-
-  // Track wrong-code / lockout events to reliably re-trigger the 350ms digit shake
-  const prevHackFeedbackRef = useRef(hackFeedback);
-  const prevStunnedUntilRef = useRef(localPlayer.stunnedUntil);
-  const shakeTimerRef = useRef<number | null>(null);
+  // Track repeatable wrong-code & lockout horizontal shake on the 5-digit Hack Buffer
   const [shakeKey, setShakeKey] = useState(0);
   const [isShaking, setIsShaking] = useState(false);
-
-  const triggerDigitShake = () => {
-    setShakeKey((k) => k + 1);
-    setIsShaking(true);
-    if (shakeTimerRef.current !== null) {
-      window.clearTimeout(shakeTimerRef.current);
-    }
-    shakeTimerRef.current = window.setTimeout(() => {
-      setIsShaking(false);
-      shakeTimerRef.current = null;
-    }, 360);
-  };
+  const prevHackFeedbackRef = useRef<'idle' | 'error' | 'success'>(hackFeedback);
+  const prevStunnedUntilRef = useRef<number>(localPlayer.stunnedUntil);
+  const shakeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const enteredError = hackFeedback === 'error' && prevHackFeedbackRef.current !== 'error';
-    prevHackFeedbackRef.current = hackFeedback;
-    if (enteredError) {
-      triggerDigitShake();
-    }
-  }, [hackFeedback]);
-
-  useEffect(() => {
     const newStunLockout =
-      localPlayer.stunnedUntil > prevStunnedUntilRef.current && localPlayer.stunnedUntil > now;
+      localPlayer.stunnedUntil > prevStunnedUntilRef.current &&
+      localPlayer.stunnedUntil > Date.now() &&
+      hackFeedback !== 'error';
+
+    prevHackFeedbackRef.current = hackFeedback;
     prevStunnedUntilRef.current = localPlayer.stunnedUntil;
-    if (newStunLockout && hackFeedback !== 'error') {
-      triggerDigitShake();
+
+    if (enteredError || newStunLockout) {
+      setShakeKey((k) => k + 1);
+      setIsShaking(true);
+      if (shakeTimerRef.current !== null) {
+        window.clearTimeout(shakeTimerRef.current);
+      }
+      shakeTimerRef.current = window.setTimeout(() => {
+        setIsShaking(false);
+        shakeTimerRef.current = null;
+      }, 360);
     }
-  }, [localPlayer.stunnedUntil, now, hackFeedback]);
+  }, [hackFeedback, localPlayer.stunnedUntil]);
 
   useEffect(() => {
     return () => {
@@ -157,6 +146,11 @@ export const GameHud: React.FC<GameHudProps> = ({
       }
     };
   }, []);
+
+  const killLimit = GAME_CONSTANTS.KILL_LIMIT;
+  const killPct = Math.min(100, Math.max(0, (localPlayer.score / killLimit) * 100));
+  const maxKillsInLobby = snapshot.players.reduce((max, p) => Math.max(max, p.score), 0);
+  const isFirstPlace = localPlayer.score > 0 && localPlayer.score === maxKillsInLobby;
 
   const gadgets = [
     {
@@ -493,7 +487,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             onClick={onToggleMute}
             title="Toggle Audio (M)"
-            className="flex items-center gap-2.5 px-5 py-3 text-base font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer"
+            className="flex items-center gap-2 px-5 py-3 text-base font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-5 h-5 text-rose-600 stroke-[2.75]" />
@@ -537,7 +531,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* Bottom-Center Bubbly Dock: Decoy Reveal + 5-Digit Hack Buffer + 3 Pastel Gadget Squares */}
-      <div className="fixed bottom-5 inset-x-0 flex flex-col items-center gap-3 px-4">
+      <div className="fixed bottom-5 inset-x-0 flex flex-col items-center gap-3.5 px-4">
         {/* Decoy Owner Reveal Alert */}
         {showReveal && (
           <div className="flex items-center gap-3.5 px-6 py-3 rounded-full bg-gradient-to-b from-amber-50/95 to-orange-100/90 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(217,119,6,0.18)]">
@@ -557,7 +551,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div className="flex flex-col sm:flex-row items-center gap-6 px-7 py-4 rounded-[36px] bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
           {/* 5-Digit Live Hack Buffer */}
           <div className="flex flex-col items-center">
-            <div className="text-sm font-bold tracking-wider text-slate-500 mb-2.5">
+            <div className="text-[14px] font-bold tracking-wider text-slate-500 mb-2.5">
               HACK BUFFER · TYPE 5 DIGITS
             </div>
             <div
@@ -568,13 +562,13 @@ export const GameHud: React.FC<GameHudProps> = ({
             >
               {[0, 1, 2, 3, 4].map((idx) => {
                 const char = hackBuffer[idx] ?? '';
-                const isNext = idx === hackBuffer.length && hackFeedback === 'idle' && !isStunned;
-                const isLockoutError =
+                const isLockoutFlash =
                   hackFeedback === 'error' ||
                   isStunned ||
                   (isShaking && hackBuffer.length === 0);
+                const isNext = idx === hackBuffer.length && hackFeedback === 'idle' && !isLockoutFlash;
                 let slotStyle = 'border-sky-200 bg-sky-50/80 text-slate-400';
-                if (isLockoutError) {
+                if (isLockoutFlash) {
                   slotStyle = 'border-rose-400 bg-rose-50/95 text-rose-600 shadow-xs';
                 } else if (hackFeedback === 'success') {
                   slotStyle = 'border-emerald-400 bg-emerald-100 text-emerald-700';
@@ -625,8 +619,8 @@ export const GameHud: React.FC<GameHudProps> = ({
 
                     {/* Big bold live cooldown countdown right over the tile */}
                     {!ready && (
-                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 pointer-events-none">
-                        <span className="text-[19px] font-bold text-slate-900 tabular-nums leading-none whitespace-nowrap drop-shadow-xs">
+                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/55 pointer-events-none px-1">
+                        <span className="text-[19px] font-bold leading-none whitespace-nowrap text-slate-900 tabular-nums drop-shadow-xs">
                           {g.remainingMs >= 9950
                             ? `${Math.ceil(g.remainingMs / 1000)}s`
                             : `${Math.max(0.1, g.remainingMs / 1000).toFixed(1)}s`}

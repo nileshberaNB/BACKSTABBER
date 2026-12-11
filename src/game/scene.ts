@@ -12,10 +12,10 @@ import type { DecoySnapshot, GameEvent, PlayerSnapshot, RoomSnapshot, SmokeSnaps
 import { SpatialAudioEngine } from './audio.ts';
 import { createAgentAvatar } from './avatars.ts';
 import type { AgentAvatar } from './avatars.ts';
-import { createMapScene } from './maps/index.ts';
-import type { ArenaMapId, ArenaMapInstance } from './maps/types.ts';
+import { createCustomMapScene, createSportsYardScene } from './maps/index.ts';
+import type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/types.ts';
 
-export type { ArenaMapId, ArenaMapInstance } from './maps/types.ts';
+export type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/types.ts';
 
 // Pre-allocated scratch math objects (zero GC in render loop)
 const _rayOrigin = new THREE.Vector3();
@@ -329,8 +329,11 @@ export class BackstabberEngine {
   private camera: THREE.PerspectiveCamera;
   private maxAnisotropy: number;
 
-  // Modular Map Stage Manager state
-  private activeMap: ArenaMapInstance | null = null;
+  // Lightweight Multi-Map Plugin Slot state
+  private activeMapId: ArenaMapId = 'sports_yard';
+  private sportsYardGroup = new THREE.Group();
+  private sportsYardMap: ArenaMapInstance | null = null;
+  private customMap: CustomMapInstance | null = null;
   private currentNightMode = false;
 
   // Lifecycle & loop
@@ -491,7 +494,13 @@ export class BackstabberEngine {
     this.buildLighting();
     this.buildSkyAndClouds();
     this.buildNightSkyCelestials();
-    this.loadMap('sports_yard');
+    this.sportsYardMap = createSportsYardScene({
+      maxAnisotropy: this.maxAnisotropy,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.sportsYardGroup.add(this.sportsYardMap.root);
+    this.scene.add(this.sportsYardGroup);
+    this.sportsYardMap.setNightMode(this.currentNightMode);
     this.buildRedZoneMarker();
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
@@ -506,25 +515,37 @@ export class BackstabberEngine {
   }
 
   /**
-   * Swaps the active arena map cleanly, disposing the previous map's GPU resources
-   * and syncing the current Day/Night state to the newly loaded map.
+   * Swaps between the built-in Sports Yard map and any custom plugin map,
+   * disposing the previous custom map's GPU resources and syncing Day/Night state.
    */
   public loadMap(mapId: ArenaMapId): void {
-    if (this.activeMap?.id === mapId) return;
+    if (this.activeMapId === mapId) return;
 
-    if (this.activeMap) {
-      this.scene.remove(this.activeMap.root);
-      this.activeMap.dispose();
-      this.activeMap = null;
+    if (this.customMap) {
+      this.scene.remove(this.customMap.root);
+      this.customMap.dispose();
+      this.customMap = null;
     }
 
-    const nextMap = createMapScene(mapId, {
+    this.activeMapId = mapId;
+
+    if (mapId === 'sports_yard') {
+      this.sportsYardGroup.visible = true;
+      this.sportsYardMap?.setNightMode(this.currentNightMode);
+      return;
+    }
+
+    this.sportsYardGroup.visible = false;
+    this.sportsYardMap?.setNightMode(false);
+    const nextMap = createCustomMapScene(mapId, {
       maxAnisotropy: this.maxAnisotropy,
       isSoftwareGl: this.isSoftwareGl,
     });
-    this.activeMap = nextMap;
-    this.scene.add(nextMap.root);
-    nextMap.setNightMode(this.currentNightMode);
+    this.customMap = nextMap;
+    if (nextMap) {
+      this.scene.add(nextMap.root);
+      nextMap.setNightMode(this.currentNightMode);
+    }
   }
 
   private buildLighting(): void {
@@ -818,8 +839,11 @@ export class BackstabberEngine {
       this.redZoneNightLight.visible = false;
     }
 
-    // Forward Day / Night toggle to the currently loaded arena map
-    this.activeMap?.setNightMode(enabled);
+    // Forward Day / Night toggle to Sports Yard (when active) and any loaded custom map
+    if (this.activeMapId === 'sports_yard') {
+      this.sportsYardMap?.setNightMode(enabled);
+    }
+    this.customMap?.setNightMode(enabled);
 
     // Refresh avatar 5-digit backplate contrast for all active players & decoys
     for (const vis of this.remotePlayers.values()) {
@@ -2084,7 +2108,10 @@ export class BackstabberEngine {
       _raycaster.near = 0.1;
       _raycaster.far = dist - 0.2;
 
-      const wallMeshes = this.activeMap?.wallMeshes;
+      const wallMeshes =
+        this.activeMapId === 'sports_yard'
+          ? this.sportsYardMap?.wallMeshes
+          : this.customMap?.wallMeshes;
       const hits = wallMeshes && wallMeshes.length > 0 ? _raycaster.intersectObjects(wallMeshes, false) : [];
       if (hits.length === 0) {
         const proximity = Math.max(
@@ -2128,7 +2155,10 @@ export class BackstabberEngine {
     const timeSec = nowPerf / 1000;
 
     this.updateEnvironmentMotion(dt, timeSec);
-    this.activeMap?.update?.(dt);
+    if (this.activeMapId === 'sports_yard') {
+      this.sportsYardMap?.update?.(dt);
+    }
+    this.customMap?.update?.(dt);
 
     if (this.activePlaying) {
       this.updateLocalController(dt, nowPerf, nowEpoch);
@@ -2184,10 +2214,17 @@ export class BackstabberEngine {
     }
     this.confettiParticles = [];
 
-    if (this.activeMap) {
-      this.scene.remove(this.activeMap.root);
-      this.activeMap.dispose();
-      this.activeMap = null;
+    if (this.customMap) {
+      this.scene.remove(this.customMap.root);
+      this.customMap.dispose();
+      this.customMap = null;
+    }
+
+    if (this.sportsYardMap) {
+      this.sportsYardGroup.remove(this.sportsYardMap.root);
+      this.scene.remove(this.sportsYardGroup);
+      this.sportsYardMap.dispose();
+      this.sportsYardMap = null;
     }
 
     this.sharedConfettiGeo.dispose();
