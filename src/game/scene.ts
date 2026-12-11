@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  ARENA_WALLS,
   forwardFromRotY,
   isOccludedBySmoke,
   normalizeAngle,
@@ -13,6 +12,10 @@ import type { DecoySnapshot, GameEvent, PlayerSnapshot, RoomSnapshot, SmokeSnaps
 import { SpatialAudioEngine } from './audio.ts';
 import { createAgentAvatar } from './avatars.ts';
 import type { AgentAvatar } from './avatars.ts';
+import { createMapScene } from './maps/index.ts';
+import type { ArenaMapId, ArenaMapInstance } from './maps/types.ts';
+
+export type { ArenaMapId, ArenaMapInstance } from './maps/types.ts';
 
 // Pre-allocated scratch math objects (zero GC in render loop)
 const _rayOrigin = new THREE.Vector3();
@@ -68,12 +71,6 @@ interface CloudCluster {
   speed: number;
   baseY: number;
   bobOffset: number;
-}
-
-interface FlutterBanner {
-  mesh: THREE.Mesh;
-  baseRotY: number;
-  phase: number;
 }
 
 interface RedZoneSpark {
@@ -156,8 +153,8 @@ function createSkyDomeTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Deep midnight-blue stadium night sky dome gradient (#050b1c top to #14264f horizon)
- * with subtle soft curved twilight bands near the horizon.
+ * Deep midnight-navy stadium night sky dome gradient (#040a1a zenith to #13264d horizon)
+ * with faint curved twilight bands near the horizon.
  */
 function createNightSkyDomeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -166,17 +163,17 @@ function createNightSkyDomeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#050b1c');
-  grad.addColorStop(0.24, '#09132e');
-  grad.addColorStop(0.42, '#102046');
-  grad.addColorStop(0.5, '#14264f');
-  grad.addColorStop(0.57, '#112042');
-  grad.addColorStop(0.7, '#0b142c');
-  grad.addColorStop(1.0, '#060c1b');
+  grad.addColorStop(0.0, '#040a1a');
+  grad.addColorStop(0.24, '#08122b');
+  grad.addColorStop(0.42, '#0e1e42');
+  grad.addColorStop(0.5, '#13264d');
+  grad.addColorStop(0.58, '#102042');
+  grad.addColorStop(0.72, '#0a142c');
+  grad.addColorStop(1.0, '#050b1a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // Subtle soft curved twilight atmospheric ribbons near the horizon
+  // Faint curved twilight atmospheric ribbons near the horizon
   const drawTwilightBand = (baseY: number, amp: number, thickness: number, alpha: number, hex: string) => {
     ctx.save();
     ctx.beginPath();
@@ -190,22 +187,14 @@ function createNightSkyDomeTexture(): THREE.CanvasTexture {
     ctx.globalAlpha = alpha;
     ctx.lineWidth = thickness;
     ctx.lineCap = 'round';
-    ctx.filter = 'blur(8px)';
+    ctx.filter = 'blur(9px)';
     ctx.stroke();
     ctx.restore();
   };
 
-  drawTwilightBand(228, 12, 26, 0.22, '#2d4b8c');
-  drawTwilightBand(246, 9, 18, 0.24, '#3e62ab');
-  drawTwilightBand(210, 14, 22, 0.14, '#243c73');
-
-  // Subtle moonlit horizon haze
-  const moonGlow = ctx.createRadialGradient(740, 142, 10, 740, 142, 210);
-  moonGlow.addColorStop(0.0, 'rgba(255, 241, 168, 0.22)');
-  moonGlow.addColorStop(0.35, 'rgba(120, 162, 232, 0.14)');
-  moonGlow.addColorStop(1.0, 'rgba(20, 38, 79, 0)');
-  ctx.fillStyle = moonGlow;
-  ctx.fillRect(0, 0, 1024, 512);
+  drawTwilightBand(228, 11, 24, 0.16, '#2a4888');
+  drawTwilightBand(246, 8, 16, 0.18, '#3a5ea6');
+  drawTwilightBand(210, 13, 20, 0.11, '#20386e');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -214,8 +203,8 @@ function createNightSkyDomeTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Reusable lightweight radial-gradient soft glow halo texture (bright white-gold center
- * fading smoothly to transparent edges) for additive THREE.Sprite halos.
+ * Reusable lightweight radial-gradient warm golden glow halo texture (#ffd98a -> transparent)
+ * for additive THREE.Sprite halos on floodlights, moon, string bulbs, and subtle dots.
  */
 function createSoftGlowHaloTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -223,11 +212,11 @@ function createSoftGlowHaloTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
   const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
-  grad.addColorStop(0.0, 'rgba(255, 255, 245, 1.0)');
-  grad.addColorStop(0.22, 'rgba(255, 244, 198, 0.78)');
-  grad.addColorStop(0.52, 'rgba(255, 214, 118, 0.28)');
-  grad.addColorStop(0.8, 'rgba(255, 194, 82, 0.08)');
-  grad.addColorStop(1.0, 'rgba(255, 180, 60, 0)');
+  grad.addColorStop(0.0, 'rgba(255, 249, 224, 1.0)');
+  grad.addColorStop(0.24, 'rgba(255, 224, 150, 0.82)');
+  grad.addColorStop(0.54, 'rgba(255, 200, 108, 0.28)');
+  grad.addColorStop(0.8, 'rgba(255, 182, 82, 0.07)');
+  grad.addColorStop(1.0, 'rgba(255, 170, 60, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
@@ -237,7 +226,7 @@ function createSoftGlowHaloTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Crisp 4-point cartoon sparkle star sprite texture (#fff7d6) for hero night-sky stars.
+ * Delicate 4-point sparkle star texture (#fff6d6) for subtle night-sky accent stars.
  */
 function createSparkleStarTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -246,467 +235,26 @@ function createSparkleStarTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 128);
 
-  // Soft warm core glow
-  const core = ctx.createRadialGradient(64, 64, 1, 64, 64, 34);
+  const core = ctx.createRadialGradient(64, 64, 1, 64, 64, 26);
   core.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  core.addColorStop(0.35, 'rgba(255, 247, 214, 0.65)');
-  core.addColorStop(1.0, 'rgba(255, 247, 214, 0)');
+  core.addColorStop(0.35, 'rgba(255, 246, 214, 0.62)');
+  core.addColorStop(1.0, 'rgba(255, 246, 214, 0)');
   ctx.fillStyle = core;
   ctx.fillRect(0, 0, 128, 128);
 
-  // Crisp 4-point tapered diamond sparkle rays
-  ctx.fillStyle = '#fff7d6';
+  ctx.fillStyle = '#fff6d6';
   ctx.beginPath();
-  ctx.moveTo(64, 6);
-  ctx.quadraticCurveTo(68, 56, 122, 64);
-  ctx.quadraticCurveTo(68, 72, 64, 122);
-  ctx.quadraticCurveTo(60, 72, 6, 64);
-  ctx.quadraticCurveTo(60, 56, 64, 6);
+  ctx.moveTo(64, 14);
+  ctx.quadraticCurveTo(67, 59, 114, 64);
+  ctx.quadraticCurveTo(67, 69, 64, 114);
+  ctx.quadraticCurveTo(61, 69, 14, 64);
+  ctx.quadraticCurveTo(61, 59, 64, 14);
   ctx.closePath();
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Soft vertical gradient alpha map for stadium floodlight light-beam cones.
- */
-function createFloodlightConeAlphaTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#ffffff');
-  grad.addColorStop(0.18, '#d4d4d4');
-  grad.addColorStop(0.58, '#525252');
-  grad.addColorStop(1.0, '#000000');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 32, 256);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Sunlit mowed park grass surround outside the sports court.
- */
-function createParkGrassTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#58C472';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Alternating cheerful mowed lawn stripes
-  ctx.fillStyle = '#64CE7D';
-  ctx.fillRect(0, 0, 256, 512);
-
-  // Subtle organic turf grain
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-  for (let i = 0; i < 240; i++) {
-    const x = (i * 73) % 512;
-    const y = (i * 139) % 512;
-    ctx.fillRect(x, y, 4, 8);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 22);
-  tex.anisotropy = Math.max(1, maxAnisotropy);
-  return tex;
-}
-
-/**
- * Clean light cream / off-white matte sports-court tiled grid texture.
- */
-function createSportsCourtTileTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Warm light cream sports-court base
-  ctx.fillStyle = '#F7F4EA';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle alternating matte court tile squares
-  ctx.fillStyle = '#EFECE0';
-  ctx.fillRect(8, 8, 240, 240);
-  ctx.fillRect(264, 264, 240, 240);
-
-  ctx.fillStyle = '#FAF8F0';
-  ctx.fillRect(264, 8, 240, 240);
-  ctx.fillRect(8, 264, 240, 240);
-
-  // Crisp subtle tile seams
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(2, 2, 252, 252);
-  ctx.strokeRect(258, 2, 252, 252);
-  ctx.strokeRect(2, 258, 252, 252);
-  ctx.strokeRect(258, 258, 252, 252);
-
-  // Main court tile border & tiny pastel corner dots
-  ctx.strokeStyle = 'rgba(100, 116, 139, 0.24)';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(2, 2, 508, 508);
-
-  ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-  ctx.beginPath();
-  ctx.arc(0, 0, 9, 0, Math.PI * 2);
-  ctx.arc(512, 0, 9, 0, Math.PI * 2);
-  ctx.arc(0, 512, 9, 0, Math.PI * 2);
-  ctx.arc(512, 512, 9, 0, Math.PI * 2);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(11, 11);
-  tex.anisotropy = Math.max(1, maxAnisotropy);
-  return tex;
-}
-
-/**
- * Full-court 1024x1024 colorful athletic track & sports boundary decal overlay
- * (pastel teal, sunshine yellow, and sky blue boundary lines & center court rings).
- */
-function createCourtMarkingsTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 1024, 1024);
-
-  const drawRoundedBorder = (inset: number, radius: number, color: string, width: number) => {
-    const x = inset;
-    const y = inset;
-    const w = 1024 - inset * 2;
-    const h = 1024 - inset * 2;
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + w - radius, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-    ctx.lineTo(x + w, y + h - radius);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    ctx.lineTo(x + radius, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.stroke();
-  };
-
-  // Multi-lane outer track boundary markings (sky blue, sunshine yellow, pastel teal)
-  drawRoundedBorder(32, 48, '#38BDF8', 14);
-  drawRoundedBorder(56, 40, '#FACC15', 11);
-  drawRoundedBorder(78, 34, '#2DD4BF', 10);
-
-  // Inner mid-court sports track boundary
-  drawRoundedBorder(184, 30, 'rgba(45, 212, 191, 0.52)', 8);
-
-  // Clean cross-court sprint lane guides (interrupted around center circle)
-  ctx.lineWidth = 9;
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-  ctx.setLineDash([24, 18]);
-  ctx.beginPath();
-  ctx.moveTo(512, 92);
-  ctx.lineTo(512, 412);
-  ctx.moveTo(512, 612);
-  ctx.lineTo(512, 932);
-  ctx.moveTo(92, 512);
-  ctx.lineTo(412, 512);
-  ctx.moveTo(612, 512);
-  ctx.lineTo(932, 512);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Center court circular track markings (pastel teal + sunshine yellow + sky blue)
-  ctx.beginPath();
-  ctx.arc(512, 512, 114, 0, Math.PI * 2);
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 10;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(512, 512, 94, 0, Math.PI * 2);
-  ctx.strokeStyle = '#FACC15';
-  ctx.lineWidth = 8;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(512, 512, 74, 0, Math.PI * 2);
-  ctx.strokeStyle = '#2DD4BF';
-  ctx.lineWidth = 7;
-  ctx.stroke();
-
-  // Playful corner sports zone quarter-arcs
-  const corners: Array<[number, number, number, number, string]> = [
-    [82, 82, 0, Math.PI * 0.5, '#38BDF8'],
-    [942, 82, Math.PI * 0.5, Math.PI, '#FACC15'],
-    [942, 942, Math.PI, Math.PI * 1.5, '#2DD4BF'],
-    [82, 942, Math.PI * 1.5, Math.PI * 2, '#FB923C'],
-  ];
-  for (const [cx, cy, s, e, col] of corners) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 88, s, e);
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 9;
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.max(1, maxAnisotropy);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Cheerful matte pastel sports-barrier texture with sport-stripes, track chevrons, and target rings.
- */
-function createSportsBarrierTexture(
-  baseHex: string,
-  stripeHex: string,
-  accentHex: string,
-  pattern: 'stripes' | 'target' | 'chevrons',
-  maxAnisotropy: number,
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Matte pastel sports foam/vinyl body
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle soft foam-mat panel quilting seams
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(14, 14, 484, 484);
-
-  // Bold white & accent horizontal sport racing stripes
-  ctx.fillStyle = stripeHex;
-  ctx.fillRect(0, 74, 512, 34);
-  ctx.fillRect(0, 412, 512, 26);
-
-  ctx.fillStyle = accentHex;
-  ctx.fillRect(0, 114, 512, 16);
-  ctx.fillRect(0, 392, 512, 14);
-
-  if (pattern === 'target') {
-    // Clean geometric sports target rings centered on pillars
-    const cx = 256;
-    const cy = 262;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 98, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 68, 0, Math.PI * 2);
-    ctx.fillStyle = accentHex;
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFDF7';
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-    ctx.fillStyle = baseHex;
-    ctx.fill();
-  } else if (pattern === 'chevrons') {
-    // Crisp energetic track chevron arrows
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 22;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (let x = 76; x <= 436; x += 120) {
-      ctx.beginPath();
-      ctx.moveTo(x - 36, 206);
-      ctx.lineTo(x + 14, 256);
-      ctx.lineTo(x - 36, 306);
-      ctx.stroke();
-    }
-    ctx.restore();
-  } else {
-    // Diagonal playful sports-mat diagonal bands
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 152, 512, 214);
-    ctx.clip();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-    for (let x = -256; x < 768; x += 88) {
-      ctx.beginPath();
-      ctx.moveTo(x, 366);
-      ctx.lineTo(x + 42, 366);
-      ctx.lineTo(x + 146, 152);
-      ctx.lineTo(x + 104, 152);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = Math.max(1, maxAnisotropy);
-  return tex;
-}
-
-/**
- * Dedicated emissive mask for sports barriers so ONLY the white chevron stripes (>>>),
- * circular target rings (O), and yellow diagonal stripes glow with a soft bloom halo in Night mode,
- * while the surrounding colored wall stays richly shaded (and zero glow in Day mode).
- */
-function createSportsBarrierEmissiveTexture(
-  pattern: 'stripes' | 'target' | 'chevrons',
-  maxAnisotropy: number,
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, 512, 512);
-
-  if (pattern === 'target') {
-    // ONLY the white circular target rings (O) glow with layered soft bloom halo
-    const cx = 256;
-    const cy = 262;
-    ctx.save();
-    // Pass 1: wide soft bloom halo
-    ctx.shadowColor = '#FFFFFF';
-    ctx.shadowBlur = 34;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.lineWidth = 30;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 83, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.lineWidth = 22;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 27, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Pass 2: razor-bright luminous core
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 24;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 83, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.lineWidth = 17;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 27, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  } else if (pattern === 'chevrons') {
-    // ONLY the white chevron arrows (>>>) glow with layered soft bloom halo
-    const strokeChevrons = (width: number, blur: number, style: string) => {
-      ctx.save();
-      ctx.shadowColor = '#FFFFFF';
-      ctx.shadowBlur = blur;
-      ctx.strokeStyle = style;
-      ctx.lineWidth = width;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let x = 76; x <= 436; x += 120) {
-        ctx.beginPath();
-        ctx.moveTo(x - 36, 206);
-        ctx.lineTo(x + 14, 256);
-        ctx.lineTo(x - 36, 306);
-        ctx.stroke();
-      }
-      ctx.restore();
-    };
-    strokeChevrons(30, 34, 'rgba(255, 255, 255, 0.9)');
-    strokeChevrons(22, 10, '#FFFFFF');
-  } else {
-    // ONLY the diagonal center stripes glow on yellow blocks with soft bloom halo
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 152, 512, 214);
-    ctx.clip();
-    const fillStripes = (blur: number, style: string) => {
-      ctx.shadowColor = '#FFFFFF';
-      ctx.shadowBlur = blur;
-      ctx.fillStyle = style;
-      for (let x = -256; x < 768; x += 88) {
-        ctx.beginPath();
-        ctx.moveTo(x + 4, 366);
-        ctx.lineTo(x + 38, 366);
-        ctx.lineTo(x + 142, 152);
-        ctx.lineTo(x + 108, 152);
-        ctx.closePath();
-        ctx.fill();
-      }
-    };
-    fillStripes(30, 'rgba(255, 255, 255, 0.78)');
-    fillStripes(10, 'rgba(255, 255, 255, 0.95)');
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = Math.max(1, maxAnisotropy);
-  return tex;
-}
-
-/**
- * See-through diamond sports-yard chain-link / mesh fence texture.
- */
-function createMeshFenceTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 256, 256);
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-  ctx.lineWidth = 4;
-  const step = 32;
-  for (let i = -256; i <= 512; i += step) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + 256, 256);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(i + 256, 0);
-    ctx.lineTo(i, 256);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 2);
-  tex.anisotropy = Math.max(1, maxAnisotropy);
   return tex;
 }
 
@@ -779,8 +327,11 @@ export class BackstabberEngine {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private wallMeshes: THREE.Mesh[] = [];
   private maxAnisotropy: number;
+
+  // Modular Map Stage Manager state
+  private activeMap: ArenaMapInstance | null = null;
+  private currentNightMode = false;
 
   // Lifecycle & loop
   private disposed = false;
@@ -826,12 +377,10 @@ export class BackstabberEngine {
   private smokePaletteMats: THREE.MeshStandardMaterial[] = [];
   private arenaDisposables: Array<{ dispose: () => void }> = [];
 
-  // Animated environment accents
+  // Animated global sky accents
   private clouds: CloudCluster[] = [];
-  private flutterBanners: FlutterBanner[] = [];
 
-  // Day / Night ("Midnight Stadium") theme references
-  private nightMode = false;
+  // Global Day / Night sky & celestial references
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
   private bounceFill!: THREE.DirectionalLight;
@@ -839,22 +388,10 @@ export class BackstabberEngine {
   private nightSkyTex!: THREE.CanvasTexture;
   private skyMat!: THREE.MeshBasicMaterial;
   private cloudMat!: THREE.MeshStandardMaterial;
-  private floorMat!: THREE.MeshStandardMaterial;
-  private grassMat!: THREE.MeshStandardMaterial;
-  private markingsMat!: THREE.MeshBasicMaterial;
-  private nightEmissiveBarriers: Array<{
-    mat: THREE.MeshStandardMaterial;
-    nightIntensity: number;
-    nightColorHex: number;
-  }> = [];
-  private nightBumperMats: Array<{ mat: THREE.MeshStandardMaterial; emissiveHex: number }> = [];
-  private nightGroup: THREE.Group | null = null;
-  private nightFloodLights: THREE.PointLight[] = [];
+  private nightSkyGroup: THREE.Group | null = null;
   private nightStarsPrimaryMat: THREE.PointsMaterial | null = null;
   private nightStarsSecondaryMat: THREE.PointsMaterial | null = null;
   private nightStarsSparkleMat: THREE.PointsMaterial | null = null;
-  private nightStringHaloEvenMat: THREE.SpriteMaterial | null = null;
-  private nightStringHaloOddMat: THREE.SpriteMaterial | null = null;
   private redZoneNightLight: THREE.PointLight | null = null;
 
   // First-person gloved viewmodel & comic dash lines (attached to camera)
@@ -953,9 +490,8 @@ export class BackstabberEngine {
 
     this.buildLighting();
     this.buildSkyAndClouds();
-    this.buildArena();
-    this.buildFestivalPerimeter();
-    this.buildNightProps();
+    this.buildNightSkyCelestials();
+    this.loadMap('sports_yard');
     this.buildRedZoneMarker();
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
@@ -967,6 +503,28 @@ export class BackstabberEngine {
     this.bindEvents();
     this.lastFrameTime = performance.now();
     this.tick();
+  }
+
+  /**
+   * Swaps the active arena map cleanly, disposing the previous map's GPU resources
+   * and syncing the current Day/Night state to the newly loaded map.
+   */
+  public loadMap(mapId: ArenaMapId): void {
+    if (this.activeMap?.id === mapId) return;
+
+    if (this.activeMap) {
+      this.scene.remove(this.activeMap.root);
+      this.activeMap.dispose();
+      this.activeMap = null;
+    }
+
+    const nextMap = createMapScene(mapId, {
+      maxAnisotropy: this.maxAnisotropy,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.activeMap = nextMap;
+    this.scene.add(nextMap.root);
+    nextMap.setNightMode(this.currentNightMode);
   }
 
   private buildLighting(): void {
@@ -1071,491 +629,22 @@ export class BackstabberEngine {
     }
   }
 
-  private buildArena(): void {
-    const size = GAME_CONSTANTS.ARENA_HALF * 2;
-
-    // 1. Sunlit Park Grass Ground Extending Beyond Playable Court (zero floating void)
-    const grassTex = createParkGrassTexture(this.maxAnisotropy);
-    const grassGeo = new THREE.PlaneGeometry(280, 280);
-    this.grassMat = new THREE.MeshStandardMaterial({
-      map: grassTex,
-      roughness: 0.95,
-      metalness: 0.0,
-    });
-    const grassMat = this.grassMat;
-    const grassPlane = new THREE.Mesh(grassGeo, grassMat);
-    grassPlane.rotation.x = -Math.PI / 2;
-    grassPlane.position.y = -0.06;
-    grassPlane.receiveShadow = true;
-    this.scene.add(grassPlane);
-    this.arenaDisposables.push(grassTex, grassGeo, grassMat);
-
-    // 2. Clean Light Cream / Off-White Matte Sports-Court Tiled Grid Floor
-    const floorTex = createSportsCourtTileTexture(this.maxAnisotropy);
-    const floorGeo = new THREE.PlaneGeometry(size, size);
-    this.floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.9,
-      metalness: 0.0,
-    });
-    const floorMat = this.floorMat;
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    this.scene.add(floor);
-    this.arenaDisposables.push(floorTex, floorGeo, floorMat);
-
-    // 3. Bold Colorful Track Boundary Markings Overlay (pastel teal, yellow, sky blue)
-    const markingsTex = createCourtMarkingsTexture(this.maxAnisotropy);
-    const markingsGeo = new THREE.PlaneGeometry(size, size);
-    this.markingsMat = new THREE.MeshBasicMaterial({
-      map: markingsTex,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const markingsMat = this.markingsMat;
-    const markingsMesh = new THREE.Mesh(markingsGeo, markingsMat);
-    markingsMesh.rotation.x = -Math.PI / 2;
-    markingsMesh.position.y = 0.012;
-    markingsMesh.renderOrder = 1;
-    this.scene.add(markingsMesh);
-    this.arenaDisposables.push(markingsTex, markingsGeo, markingsMat);
-
-    // 4. Cheerful Matte Pastel Sports-Recreation Barrier Materials (with Night-mode glowing markings)
-    const skyBarrierTex = createSportsBarrierTexture('#56CCF2', '#FFFDF7', '#0284C7', 'target', this.maxAnisotropy);
-    const mintBarrierTex = createSportsBarrierTexture('#5CE092', '#FFFDF7', '#10B981', 'chevrons', this.maxAnisotropy);
-    const yellowBarrierTex = createSportsBarrierTexture('#FDE047', '#FFFDF7', '#F59E0B', 'stripes', this.maxAnisotropy);
-    const coralBarrierTex = createSportsBarrierTexture('#FF9B6A', '#FFFDF7', '#F97316', 'chevrons', this.maxAnisotropy);
-    const dasherTex = createSportsBarrierTexture('#F4F6FA', '#38BDF8', '#FACC15', 'stripes', this.maxAnisotropy);
-    const fenceTex = createMeshFenceTexture(this.maxAnisotropy);
-
-    const targetEmissiveTex = createSportsBarrierEmissiveTexture('target', this.maxAnisotropy);
-    const chevronEmissiveTex = createSportsBarrierEmissiveTexture('chevrons', this.maxAnisotropy);
-    const stripesEmissiveTex = createSportsBarrierEmissiveTexture('stripes', this.maxAnisotropy);
-
-    const pastelMats = [
-      new THREE.MeshStandardMaterial({
-        map: skyBarrierTex,
-        emissive: new THREE.Color(0x88f5ff), // Luminous ice-cyan glow on blue target rings at night
-        emissiveMap: targetEmissiveTex,
-        emissiveIntensity: 0,
-        roughness: 0.86,
-        metalness: 0.02,
-      }),
-      new THREE.MeshStandardMaterial({
-        map: mintBarrierTex,
-        emissive: new THREE.Color(0xa6ffd4), // Luminous mint-white glow on green chevrons at night
-        emissiveMap: chevronEmissiveTex,
-        emissiveIntensity: 0,
-        roughness: 0.86,
-        metalness: 0.02,
-      }),
-      new THREE.MeshStandardMaterial({
-        map: yellowBarrierTex,
-        emissive: new THREE.Color(0xffe994), // Warm glowing amber-white on yellow stripes at night
-        emissiveMap: stripesEmissiveTex,
-        emissiveIntensity: 0,
-        roughness: 0.86,
-        metalness: 0.02,
-      }),
-      new THREE.MeshStandardMaterial({
-        map: coralBarrierTex,
-        emissive: new THREE.Color(0xffd699), // Warm glowing amber-white on orange chevrons at night
-        emissiveMap: chevronEmissiveTex,
-        emissiveIntensity: 0,
-        roughness: 0.86,
-        metalness: 0.02,
-      }),
-    ];
-    this.nightEmissiveBarriers.push(
-      { mat: pastelMats[0], nightIntensity: 1.65, nightColorHex: 0xa8e8ff },
-      { mat: pastelMats[1], nightIntensity: 1.72, nightColorHex: 0xa4ffd0 },
-      { mat: pastelMats[2], nightIntensity: 1.48, nightColorHex: 0xffe878 },
-      { mat: pastelMats[3], nightIntensity: 1.72, nightColorHex: 0xffba85 },
-    );
-
-    const pastelCapColors = [0x38bdf8, 0x34d399, 0xfacc15, 0xfb923c];
-    const pastelBumperMats = pastelCapColors.map((col) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: col,
-        emissive: new THREE.Color(col),
-        emissiveIntensity: 0,
-        roughness: 0.72,
-        metalness: 0.04,
-      });
-      this.nightBumperMats.push({ mat, emissiveHex: col });
-      return mat;
-    });
-
-    const cushionWhiteMat = new THREE.MeshStandardMaterial({
-      color: 0xfffdf7,
-      roughness: 0.82,
-      metalness: 0.02,
-    });
-    const rubberBaseMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.88,
-      metalness: 0.04,
-    });
-    const dasherMat = new THREE.MeshStandardMaterial({
-      map: dasherTex,
-      roughness: 0.82,
-      metalness: 0.02,
-    });
-    const fenceMat = new THREE.MeshStandardMaterial({
-      map: fenceTex,
-      transparent: true,
-      alphaTest: 0.15,
-      side: THREE.DoubleSide,
-      roughness: 0.4,
-      metalness: 0.5,
-    });
-    const steelPostMat = new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9,
-      roughness: 0.34,
-      metalness: 0.62,
-    });
-
-    this.arenaDisposables.push(
-      skyBarrierTex,
-      mintBarrierTex,
-      yellowBarrierTex,
-      coralBarrierTex,
-      dasherTex,
-      fenceTex,
-      targetEmissiveTex,
-      chevronEmissiveTex,
-      stripesEmissiveTex,
-      ...pastelMats,
-      ...pastelBumperMats,
-      cushionWhiteMat,
-      rubberBaseMat,
-      dasherMat,
-      fenceMat,
-      steelPostMat,
-    );
-
-    // Deterministic vibrant pastel color-blocking per obstacle id
-    const paletteIndexForWall = (id: string, kind: string, idx: number): number => {
-      if (kind === 'pillar') {
-        if (id.includes('nw')) return 0; // Sky blue
-        if (id.includes('ne')) return 3; // Coral orange
-        if (id.includes('sw')) return 1; // Mint green
-        return 2; // Sunshine yellow
-      }
-      if (kind === 'cover') {
-        if (id.includes('nw')) return 1; // Mint green L-mat
-        if (id.includes('ne')) return 2; // Sunshine yellow L-mat
-        if (id.includes('sw')) return 3; // Coral orange L-mat
-        return 0; // Sky blue L-mat
-      }
-      return idx % 4;
-    };
-
-    // Build all arena walls, pillars, L-shaped mats, and corridor barriers at EXACT ARENA_WALLS bounds
-    for (let i = 0; i < ARENA_WALLS.length; i++) {
-      const w = ARENA_WALLS[i];
-      const width = w.maxX - w.minX;
-      const depth = w.maxZ - w.minZ;
-      const cx = (w.minX + w.maxX) / 2;
-      const cz = (w.minZ + w.maxZ) / 2;
-
-      if (w.kind === 'perimeter') {
-        // Cheerful low rebound sports dasher board + see-through athletic mesh fencing above
-        const boardH = 2.05;
-        const boardGeo = new THREE.BoxGeometry(width, boardH, depth);
-        const boardMesh = new THREE.Mesh(boardGeo, dasherMat);
-        boardMesh.position.set(cx, boardH / 2, cz);
-        boardMesh.receiveShadow = true;
-        this.scene.add(boardMesh);
-        this.wallMeshes.push(boardMesh);
-        this.arenaDisposables.push(boardGeo);
-
-        // Colorful padded top rail on dasher board
-        const railGeo = new THREE.BoxGeometry(width + 0.08, 0.16, depth + 0.08);
-        const railMat = w.accent === 'cyan' ? pastelBumperMats[0] : pastelBumperMats[3];
-        const railMesh = new THREE.Mesh(railGeo, railMat);
-        railMesh.position.set(cx, boardH + 0.08, cz);
-        this.scene.add(railMesh);
-        this.arenaDisposables.push(railGeo);
-
-        // Open chain-link / mesh fence panel above the dasher board so players see the sky & bleachers
-        const fenceH = Math.max(1.8, w.height - boardH);
-        const isHorizontal = width > depth;
-        const fenceLength = isHorizontal ? width : depth;
-        const fenceGeo = new THREE.PlaneGeometry(fenceLength, fenceH);
-        const fenceMesh = new THREE.Mesh(fenceGeo, fenceMat);
-        fenceMesh.position.set(cx, boardH + 0.16 + fenceH / 2, cz);
-        if (!isHorizontal) {
-          fenceMesh.rotation.y = Math.PI / 2;
-        }
-        this.scene.add(fenceMesh);
-        this.arenaDisposables.push(fenceGeo);
-
-        // Top steel fence crossbar
-        const topBarGeo = new THREE.BoxGeometry(
-          isHorizontal ? width : 0.12,
-          0.12,
-          isHorizontal ? 0.12 : depth,
-        );
-        const topBar = new THREE.Mesh(topBarGeo, steelPostMat);
-        topBar.position.set(cx, boardH + 0.16 + fenceH, cz);
-        this.scene.add(topBar);
-        this.arenaDisposables.push(topBarGeo);
-
-        // Evenly spaced painted stadium fence posts along perimeter
-        const postGeo = new THREE.CylinderGeometry(0.085, 0.085, boardH + fenceH + 0.35, 8);
-        this.arenaDisposables.push(postGeo);
-        const postCount = 9;
-        for (let p = 0; p <= postCount; p++) {
-          const t = p / postCount - 0.5;
-          const px = isHorizontal ? cx + t * (width - 1.2) : cx;
-          const pz = isHorizontal ? cz : cz + t * (depth - 1.2);
-          const post = new THREE.Mesh(postGeo, steelPostMat);
-          post.position.set(px, (boardH + fenceH + 0.35) / 2, pz);
-          this.scene.add(post);
-        }
-        continue;
-      }
-
-      // Interior Pillars, L-Shaped Sports Mats & Flanking Corridor Barriers
-      const pIdx = paletteIndexForWall(w.id, w.kind, i);
-      const bodyMat = pastelMats[pIdx];
-      const trimMat = pastelBumperMats[pIdx];
-
-      // Core hitbox-exact matte sports barrier (registered in wallMeshes for rear-danger raycasts)
-      const coreGeo = new THREE.BoxGeometry(width, w.height, depth);
-      const coreMesh = new THREE.Mesh(coreGeo, bodyMat);
-      coreMesh.position.set(cx, w.height / 2, cz);
-      coreMesh.castShadow = !this.isSoftwareGl;
-      coreMesh.receiveShadow = true;
-      this.scene.add(coreMesh);
-      this.wallMeshes.push(coreMesh);
-      this.arenaDisposables.push(coreGeo);
-
-      // Smooth rounded vertical corner bolsters flush with the barrier corners for bulky padded silhouette
-      const cornerR = Math.min(0.18, Math.min(width, depth) * 0.16);
-      const cornerGeo = new THREE.CylinderGeometry(cornerR, cornerR, w.height, 10);
-      this.arenaDisposables.push(cornerGeo);
-      const offsets: Array<[number, number]> = [
-        [-width / 2 + cornerR * 0.72, -depth / 2 + cornerR * 0.72],
-        [width / 2 - cornerR * 0.72, -depth / 2 + cornerR * 0.72],
-        [-width / 2 + cornerR * 0.72, depth / 2 - cornerR * 0.72],
-        [width / 2 - cornerR * 0.72, depth / 2 - cornerR * 0.72],
-      ];
-      for (const [ox, oz] of offsets) {
-        const bolster = new THREE.Mesh(cornerGeo, trimMat);
-        bolster.position.set(cx + ox, w.height / 2, cz + oz);
-        bolster.castShadow = !this.isSoftwareGl;
-        this.scene.add(bolster);
-      }
-
-      // Bulky cushioned off-white sports-mat top pad + pastel collar accent
-      const capGeo = new THREE.BoxGeometry(width + 0.06, 0.2, depth + 0.06);
-      const cap = new THREE.Mesh(capGeo, cushionWhiteMat);
-      cap.position.set(cx, w.height + 0.08, cz);
-      cap.castShadow = !this.isSoftwareGl;
-      cap.receiveShadow = true;
-      this.scene.add(cap);
-      this.arenaDisposables.push(capGeo);
-
-      // Clean rounded top accent rail
-      const accentCapGeo = new THREE.BoxGeometry(Math.max(0.2, width - 0.18), 0.1, Math.max(0.2, depth - 0.18));
-      const accentCap = new THREE.Mesh(accentCapGeo, trimMat);
-      accentCap.position.set(cx, w.height + 0.21, cz);
-      this.scene.add(accentCap);
-      this.arenaDisposables.push(accentCapGeo);
-
-      // Soft dark-slate rubber bumper skirting grounded cleanly at y = 0.07
-      const baseGeo = new THREE.BoxGeometry(width + 0.04, 0.14, depth + 0.04);
-      const baseSkirt = new THREE.Mesh(baseGeo, rubberBaseMat);
-      baseSkirt.position.set(cx, 0.07, cz);
-      this.scene.add(baseSkirt);
-      this.arenaDisposables.push(baseGeo);
-    }
-  }
-
   /**
-   * Builds festive outdoor sports-yard bleachers, corner banner poles, and fluttering bunting flags
-   * strictly outside the playable arena perimeter (|x| > 22.8 or |z| > 22.8).
+   * Builds global night-sky celestial objects (prominent pale-gold crescent moon + clean starfield)
+   * shared across arena maps and toggled cleanly with Night Mode.
    */
-  private buildFestivalPerimeter(): void {
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.38,
-      metalness: 0.65,
-    });
-    const benchColors = [0xff6b81, 0x38bdf8, 0xfacc15, 0x4ade80];
-    const benchMats = benchColors.map(
-      (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68, metalness: 0.04 }),
-    );
-    const poleMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.35,
-      metalness: 0.55,
-    });
-    const pennantColors = [0xff5978, 0xfacc15, 0x38bdf8, 0x4ade80, 0xfb923c, 0xa78bfa];
-    const pennantMats = pennantColors.map(
-      (hex) =>
-        new THREE.MeshStandardMaterial({
-          color: hex,
-          roughness: 0.72,
-          metalness: 0.0,
-          side: THREE.DoubleSide,
-        }),
-    );
+  private buildNightSkyCelestials(): void {
+    const nightSkyGroup = new THREE.Group();
+    nightSkyGroup.visible = false;
 
-    this.arenaDisposables.push(frameMat, poleMat, ...benchMats, ...pennantMats);
-
-    // 1. 3D Multi-Tier Stadium Bleachers on all 4 sides outside the fence
-    const bleacherLen = 22;
-    const tiers = 4;
-    const buildBleacherBank = (x: number, z: number, rotY: number) => {
-      const bank = new THREE.Group();
-      bank.position.set(x, 0, z);
-      bank.rotation.y = rotY;
-
-      for (let t = 0; t < tiers; t++) {
-        const y = 0.55 + t * 0.72;
-        const zOff = t * 0.92;
-
-        // Colorful stadium seat plank
-        const plankGeo = new THREE.BoxGeometry(bleacherLen, 0.14, 0.62);
-        const plank = new THREE.Mesh(plankGeo, benchMats[t % benchMats.length]);
-        plank.position.set(0, y, zOff);
-        plank.castShadow = !this.isSoftwareGl;
-        plank.receiveShadow = true;
-        bank.add(plank);
-        this.arenaDisposables.push(plankGeo);
-
-        // Metal foot deck
-        const deckGeo = new THREE.BoxGeometry(bleacherLen, 0.08, 0.45);
-        const deck = new THREE.Mesh(deckGeo, frameMat);
-        deck.position.set(0, y - 0.24, zOff - 0.16);
-        bank.add(deck);
-        this.arenaDisposables.push(deckGeo);
-      }
-
-      // Metallic angled support struts
-      const strutGeo = new THREE.BoxGeometry(0.18, 3.1, 0.18);
-      this.arenaDisposables.push(strutGeo);
-      for (let sx = -bleacherLen / 2 + 1.5; sx <= bleacherLen / 2 - 1.5; sx += 4.75) {
-        const backPost = new THREE.Mesh(strutGeo, frameMat);
-        backPost.position.set(sx, 1.55, (tiers - 1) * 0.92 + 0.2);
-        bank.add(backPost);
-
-        const midPost = new THREE.Mesh(strutGeo, frameMat);
-        midPost.scale.y = 0.55;
-        midPost.position.set(sx, 0.85, 1.35);
-        bank.add(midPost);
-      }
-
-      this.scene.add(bank);
-    };
-
-    buildBleacherBank(0, -25.8, Math.PI);
-    buildBleacherBank(0, 25.8, 0);
-    buildBleacherBank(-25.8, 0, -Math.PI / 2);
-    buildBleacherBank(25.8, 0, Math.PI / 2);
-
-    // 2. Tall Festival Corner Banner Poles & Fluttering Vertical Banners
-    const poleGeo = new THREE.CylinderGeometry(0.11, 0.14, 8.2, 10);
-    const finialGeo = new THREE.SphereGeometry(0.24, 10, 8);
-    const bannerGeo = new THREE.PlaneGeometry(1.15, 3.2);
-    bannerGeo.translate(0.62, 0, 0);
-    this.arenaDisposables.push(poleGeo, finialGeo, bannerGeo);
-
-    const poleCoords: Array<[number, number, number]> = [
-      [-23.4, -23.4, 0],
-      [23.4, -23.4, 1],
-      [23.4, 23.4, 2],
-      [-23.4, 23.4, 3],
-      [-13.5, -23.6, 4],
-      [13.5, -23.6, 5],
-      [-13.5, 23.6, 2],
-      [13.5, 23.6, 0],
-      [-23.6, -13.5, 3],
-      [-23.6, 13.5, 1],
-      [23.6, -13.5, 5],
-      [23.6, 13.5, 4],
-    ];
-
-    for (let i = 0; i < poleCoords.length; i++) {
-      const [px, pz, colIdx] = poleCoords[i];
-      const pole = new THREE.Mesh(poleGeo, poleMat);
-      pole.position.set(px, 4.1, pz);
-      this.scene.add(pole);
-
-      const finial = new THREE.Mesh(finialGeo, pennantMats[colIdx % pennantMats.length]);
-      finial.position.set(px, 8.3, pz);
-      this.scene.add(finial);
-
-      const banner = new THREE.Mesh(bannerGeo, pennantMats[colIdx % pennantMats.length]);
-      const baseRotY = Math.atan2(-px, -pz) + Math.PI * 0.25;
-      banner.position.set(px, 6.3, pz);
-      banner.rotation.y = baseRotY;
-      this.scene.add(banner);
-      this.flutterBanners.push({ mesh: banner, baseRotY, phase: i * 0.85 });
-    }
-
-    // 3. Celebratory Triangular Pennant Flag Garlands strung around all 4 perimeter fences
-    const triShape = new THREE.Shape();
-    triShape.moveTo(-0.32, 0);
-    triShape.lineTo(0.32, 0);
-    triShape.lineTo(0, -0.68);
-    triShape.closePath();
-    const pennantGeo = new THREE.ShapeGeometry(triShape);
-    this.arenaDisposables.push(pennantGeo);
-
-    const addGarlandSpan = (x1: number, z1: number, x2: number, z2: number, yTop: number) => {
-      const count = 22;
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const rotY = Math.atan2(dx, dz) + Math.PI / 2;
-      for (let k = 1; k < count; k++) {
-        const t = k / count;
-        const sag = Math.sin(t * Math.PI) * 0.7;
-        const flag = new THREE.Mesh(pennantGeo, pennantMats[k % pennantMats.length]);
-        flag.position.set(x1 + dx * t, yTop - sag, z1 + dz * t);
-        flag.rotation.y = rotY;
-        this.scene.add(flag);
-        this.flutterBanners.push({ mesh: flag, baseRotY: rotY, phase: k * 0.55 + x1 * 0.1 });
-      }
-    };
-
-    const edge = GAME_CONSTANTS.ARENA_HALF + 0.65;
-    addGarlandSpan(-edge, -edge, edge, -edge, 5.4);
-    addGarlandSpan(edge, -edge, edge, edge, 5.4);
-    addGarlandSpan(edge, edge, -edge, edge, 5.4);
-    addGarlandSpan(-edge, edge, -edge, -edge, 5.4);
-  }
-
-  /**
-   * Builds all Midnight Stadium night-only props inside `nightGroup` (hidden in Day mode):
-   * - Reusable soft additive Sprite glow halo texture
-   * - Large glowing cartoon crescent moon (#fff1a8) + warm Sprite halo in upper center-right sky
-   * - Mixed crisp dot starfield + 4-point cartoon sparkle stars (#fff7d6)
-   * - 8 tall stadium floodlight towers (4 corners + 4 side midpoints) with warm bulb grids,
-   *   large Sprite halos, wide translucent ConeGeometry light beams, and warm corner glow pools
-   * - Curving catenary festival string lights draped along the full inside perimeter fence
-   *   with golden-amber bulbs (#ffd875) and twinkling additive glow sprites
-   */
-  private buildNightProps(): void {
-    const nightGroup = new THREE.Group();
-    nightGroup.visible = false;
-
-    // Reusable soft radial-gradient glow texture shared by all additive night glow sprites
     const softGlowTex = createSoftGlowHaloTexture();
     const sparkleStarTex = createSparkleStarTexture();
     this.arenaDisposables.push(softGlowTex, sparkleStarTex);
 
-    // 1. Large Prominent Glowing Cartoon Crescent Moon (#fff1a8) in upper center-right sky
-    const outerR = 7.8;
-    const innerR = 6.4;
-    const innerDx = 3.6;
+    // 1. Prominent Glowing Pale-Gold Crescent Moon (#fff2a6) high above far horizon
+    const outerR = 7.6;
+    const innerR = 6.2;
+    const innerDx = 3.5;
     const ix = (outerR * outerR - innerR * innerR + innerDx * innerDx) / (2 * innerDx);
     const iy = Math.sqrt(Math.max(0.01, outerR * outerR - ix * ix));
     const outerTipAngle = Math.atan2(iy, ix);
@@ -1568,52 +657,52 @@ export class BackstabberEngine {
     crescentShape.closePath();
 
     const moonGeo = new THREE.ExtrudeGeometry(crescentShape, {
-      depth: 0.9,
+      depth: 0.85,
       bevelEnabled: true,
-      bevelThickness: 0.3,
-      bevelSize: 0.22,
+      bevelThickness: 0.28,
+      bevelSize: 0.2,
       bevelSegments: 2,
     });
     moonGeo.center();
 
     const moonMat = new THREE.MeshStandardMaterial({
-      color: 0xfff1a8,
-      emissive: 0xfff1a8,
-      emissiveIntensity: 1.6,
-      roughness: 0.3,
+      color: 0xfff2a6,
+      emissive: 0xfff2a6,
+      emissiveIntensity: 1.55,
+      roughness: 0.28,
       metalness: 0.0,
       fog: false,
       toneMapped: false,
     });
     const moonMesh = new THREE.Mesh(moonGeo, moonMat);
-    moonMesh.rotation.z = 0.4;
+    moonMesh.rotation.z = 0.42;
 
     const moonHaloMat = new THREE.SpriteMaterial({
       map: softGlowTex,
-      color: 0xfff1a8,
+      color: 0xffe49c,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.65,
       depthWrite: false,
       fog: false,
       blending: THREE.AdditiveBlending,
     });
     const moonHaloSprite = new THREE.Sprite(moonHaloMat);
-    moonHaloSprite.scale.set(38, 38, 1);
+    moonHaloSprite.scale.set(34, 34, 1);
     moonHaloSprite.position.set(0, 0, -1.6);
 
     const moonHolder = new THREE.Group();
     moonHolder.add(moonMesh, moonHaloSprite);
-    // Prominently positioned above center-right horizon from arena center
-    moonHolder.position.set(38, 42, -74);
+    moonHolder.position.set(30, 38, -78);
     moonHolder.lookAt(0, 8, 0);
-    nightGroup.add(moonHolder);
+    nightSkyGroup.add(moonHolder);
     this.arenaDisposables.push(moonGeo, moonMat, moonHaloMat);
 
-    // 2. Upgraded Starfield: crisp tiny white/gold dots + brighter 4-point cartoon sparkle stars
+    // 2. Clean, Uncluttered Starfield: subtle tiny dots + delicate 4-point sparkle stars
     const buildStarLayer = (
       count: number,
       seedOffset: number,
       size: number,
+      baseOpacity: number,
       mapTex: THREE.Texture,
       paletteHex: number[],
     ) => {
@@ -1624,8 +713,8 @@ export class BackstabberEngine {
         const u = ((i + seedOffset) * 0.61803398875) % 1;
         const v = (i + 0.5) / count;
         const theta = u * Math.PI * 2;
-        const phi = Math.acos(0.16 + v * 0.82); // Keep stars clearly above horizon
-        const radius = 142 + ((i * 31) % 32);
+        const phi = Math.acos(0.2 + v * 0.78);
+        const radius = 146 + ((i * 29) % 28);
         positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
         positions[i * 3 + 1] = radius * Math.cos(phi);
         positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
@@ -1644,326 +733,60 @@ export class BackstabberEngine {
         map: mapTex,
         vertexColors: true,
         transparent: true,
-        opacity: 0.92,
+        opacity: baseOpacity,
         depthWrite: false,
         fog: false,
         blending: THREE.AdditiveBlending,
       });
       const points = new THREE.Points(geo, mat);
       points.frustumCulled = false;
-      nightGroup.add(points);
+      nightSkyGroup.add(points);
       this.arenaDisposables.push(geo, mat);
       return mat;
     };
 
-    this.nightStarsPrimaryMat = buildStarLayer(260, 17, 2.0, softGlowTex, [0xffffff, 0xe2efff, 0xfff7d6]);
-    this.nightStarsSecondaryMat = buildStarLayer(180, 91, 1.4, softGlowTex, [0xffffff, 0xdbeafe, 0xfff2be]);
-    this.nightStarsSparkleMat = buildStarLayer(72, 151, 5.4, sparkleStarTex, [0xfff7d6, 0xffffff, 0xfff1a8]);
+    this.nightStarsPrimaryMat = buildStarLayer(145, 19, 1.35, 0.78, softGlowTex, [0xffffff, 0xdceaff, 0xfff6d6]);
+    this.nightStarsSecondaryMat = buildStarLayer(95, 83, 1.0, 0.62, softGlowTex, [0xffffff, 0xcbdfff]);
+    this.nightStarsSparkleMat = buildStarLayer(24, 151, 3.6, 0.85, sparkleStarTex, [0xfff6d6, 0xffffff]);
 
-    // 3. 8 Tall Stadium Floodlight Towers (4 corners + 4 side midpoints) with Beams & Sprite Halos
-    const towerSteelMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.42,
-      metalness: 0.68,
-    });
-    const towerAccentMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.36,
-      metalness: 0.55,
-    });
-    const towerConcreteMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      roughness: 0.86,
-      metalness: 0.05,
-    });
-    const hoodDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.45,
-      metalness: 0.55,
-    });
-    const floodBulbMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6cc,
-      toneMapped: false,
-    });
-    const coneAlphaTex = createFloodlightConeAlphaTexture();
-    const lightConeMat = new THREE.MeshBasicMaterial({
-      color: 0xffe29a,
-      alphaMap: coneAlphaTex,
-      transparent: true,
-      opacity: 0.12,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-    });
-    const floodHaloSpriteMat = new THREE.SpriteMaterial({
-      map: softGlowTex,
-      color: 0xfff2ba,
-      transparent: true,
-      opacity: 0.76,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      fog: false,
-    });
-
-    const pedestalGeo = new THREE.CylinderGeometry(0.68, 0.88, 1.25, 10);
-    const mastGeo = new THREE.CylinderGeometry(0.24, 0.42, 16.0, 10);
-    const collarGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.24, 10);
-    const crossArmGeo = new THREE.BoxGeometry(4.6, 0.26, 0.28);
-    const headHousingGeo = new THREE.BoxGeometry(4.4, 2.1, 0.52);
-    const hoodVisorGeo = new THREE.BoxGeometry(4.52, 0.12, 0.88);
-    const bulbCellGeo = new THREE.BoxGeometry(0.78, 0.66, 0.14);
-    const coneHeight = 24.5;
-    const coneGeo = new THREE.ConeGeometry(8.6, coneHeight, 22, 1, true);
-
-    this.arenaDisposables.push(
-      towerSteelMat,
-      towerAccentMat,
-      towerConcreteMat,
-      hoodDarkMat,
-      floodBulbMat,
-      coneAlphaTex,
-      lightConeMat,
-      floodHaloSpriteMat,
-      pedestalGeo,
-      mastGeo,
-      collarGeo,
-      crossArmGeo,
-      headHousingGeo,
-      hoodVisorGeo,
-      bulbCellGeo,
-      coneGeo,
-    );
-
-    const cornerCoord = GAME_CONSTANTS.ARENA_HALF + 3.6; // 25.6 — cleanly outside fence & poles
-    const sideCoord = GAME_CONSTANTS.ARENA_HALF + 7.8; // 29.8 — towering cleanly behind bleachers
-    const towerSpecs: Array<{ x: number; z: number; mastYBoost: number; hasPointLight: boolean }> = [
-      { x: -cornerCoord, z: -cornerCoord, mastYBoost: 0, hasPointLight: true },
-      { x: cornerCoord, z: -cornerCoord, mastYBoost: 0, hasPointLight: true },
-      { x: cornerCoord, z: cornerCoord, mastYBoost: 0, hasPointLight: true },
-      { x: -cornerCoord, z: cornerCoord, mastYBoost: 0, hasPointLight: true },
-      { x: 0, z: -sideCoord, mastYBoost: 1.5, hasPointLight: false },
-      { x: 0, z: sideCoord, mastYBoost: 1.5, hasPointLight: false },
-      { x: -sideCoord, z: 0, mastYBoost: 1.5, hasPointLight: false },
-      { x: sideCoord, z: 0, mastYBoost: 1.5, hasPointLight: false },
-    ];
-
-    for (const spec of towerSpecs) {
-      const { x: tx, z: tz, mastYBoost, hasPointLight } = spec;
-      const tower = new THREE.Group();
-      tower.position.set(tx, 0, tz);
-      // Face +Z of tower directly toward arena center (0, 0)
-      tower.rotation.y = Math.atan2(-tx, -tz);
-
-      const pedestal = new THREE.Mesh(pedestalGeo, towerConcreteMat);
-      pedestal.position.y = 0.625;
-      tower.add(pedestal);
-
-      const mast = new THREE.Mesh(mastGeo, towerSteelMat);
-      mast.scale.y = (16.0 + mastYBoost) / 16.0;
-      mast.position.y = 0.8 + (16.0 + mastYBoost) / 2;
-      tower.add(mast);
-
-      for (const cy of [4.4, 9.0, 13.6]) {
-        const collar = new THREE.Mesh(collarGeo, towerAccentMat);
-        collar.position.y = cy;
-        tower.add(collar);
-      }
-
-      const topY = 16.5 + mastYBoost;
-      const crossArm = new THREE.Mesh(crossArmGeo, towerAccentMat);
-      crossArm.position.set(0, topY - 0.65, 0.1);
-      tower.add(crossArm);
-
-      // Angled floodlight lamp bank tilted downward into the arena
-      const headGroup = new THREE.Group();
-      headGroup.position.set(0, topY, 0.35);
-      headGroup.rotation.x = 0.52;
-
-      const housing = new THREE.Mesh(headHousingGeo, hoodDarkMat);
-      headGroup.add(housing);
-
-      const topVisor = new THREE.Mesh(hoodVisorGeo, towerAccentMat);
-      topVisor.position.set(0, 1.05, 0.34);
-      headGroup.add(topVisor);
-
-      // 4 x 2 grid of bright warm-white glowing floodlight bulbs (#fff6cc)
-      for (let col = 0; col < 4; col++) {
-        for (let row = 0; row < 2; row++) {
-          const bx = -1.44 + col * 0.96;
-          const by = -0.45 + row * 0.9;
-          const bulb = new THREE.Mesh(bulbCellGeo, floodBulbMat);
-          bulb.position.set(bx, by, 0.28);
-          headGroup.add(bulb);
-        }
-      }
-
-      // Big soft warm additive glow sprite covering the lamp face
-      const haloSprite = new THREE.Sprite(floodHaloSpriteMat);
-      haloSprite.scale.set(13.5, 13.5, 1);
-      haloSprite.position.set(0, 0, 0.55);
-      haloSprite.renderOrder = 5;
-      headGroup.add(haloSprite);
-
-      // Wide translucent additive light-beam cone angled downward into the arena
-      const lightCone = new THREE.Mesh(coneGeo, lightConeMat);
-      lightCone.rotation.x = -Math.PI / 2; // Apex (+Y) at lamp face, wide base (-Y) projecting along +Z
-      lightCone.position.set(0, 0, 0.35 + coneHeight / 2);
-      lightCone.renderOrder = 4;
-      headGroup.add(lightCone);
-
-      tower.add(headGroup);
-      nightGroup.add(tower);
-
-      if (hasPointLight) {
-        // Soft warm corner floodlight glow pool near the perimeter fence
-        const fillLight = new THREE.PointLight(0xffdf9a, 24, 42, 1.35);
-        fillLight.position.set(tx * 0.75, 10.8, tz * 0.75);
-        fillLight.visible = false;
-        nightGroup.add(fillLight);
-        this.nightFloodLights.push(fillLight);
-      }
-    }
-
-    // 4. Curving Catenary Festival String Lights along the Full Inside Perimeter Fence
-    const innerEdge = GAME_CONSTANTS.ARENA_HALF - 0.14;
-    const spans: Array<[number, number, number, number]> = [
-      [-innerEdge, -innerEdge, innerEdge, -innerEdge],
-      [innerEdge, -innerEdge, innerEdge, innerEdge],
-      [innerEdge, innerEdge, -innerEdge, innerEdge],
-      [-innerEdge, innerEdge, -innerEdge, -innerEdge],
-    ];
-    const swagsPerSide = 3;
-    const bulbsPerSwag = 7;
-    const bulbsPerSpan = swagsPerSide * bulbsPerSwag;
-    const totalBulbs = spans.length * bulbsPerSpan;
-
-    const bulbGeo = new THREE.SphereGeometry(0.15, 10, 8);
-    const bulbMat = new THREE.MeshBasicMaterial({
-      color: 0xffd875,
-      toneMapped: false,
-    });
-    const bulbsInstanced = new THREE.InstancedMesh(bulbGeo, bulbMat, totalBulbs);
-
-    this.nightStringHaloEvenMat = new THREE.SpriteMaterial({
-      map: softGlowTex,
-      color: 0xffd875,
-      transparent: true,
-      opacity: 0.68,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.nightStringHaloOddMat = new THREE.SpriteMaterial({
-      map: softGlowTex,
-      color: 0xffe28a,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-
-    const wireMat = new THREE.LineBasicMaterial({ color: 0x1e293b });
-    const dummy = new THREE.Object3D();
-    let bulbIdx = 0;
-
-    for (const [x1, z1, x2, z2] of spans) {
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const wirePoints: THREE.Vector3[] = [];
-      const wireSteps = swagsPerSide * 16;
-
-      for (let s = 0; s <= wireSteps; s++) {
-        const t = s / wireSteps;
-        const swagPhase = (t * swagsPerSide) % 1;
-        const sag = Math.sin(swagPhase * Math.PI) * 0.72;
-        wirePoints.push(new THREE.Vector3(x1 + dx * t, 5.45 - sag, z1 + dz * t));
-      }
-      const wireGeo = new THREE.BufferGeometry().setFromPoints(wirePoints);
-      const wireLine = new THREE.Line(wireGeo, wireMat);
-      nightGroup.add(wireLine);
-      this.arenaDisposables.push(wireGeo);
-
-      for (let swag = 0; swag < swagsPerSide; swag++) {
-        for (let b = 1; b <= bulbsPerSwag; b++) {
-          const localT = b / (bulbsPerSwag + 1);
-          const globalT = (swag + localT) / swagsPerSide;
-          const sag = Math.sin(localT * Math.PI) * 0.72;
-          const bx = x1 + dx * globalT;
-          const by = 5.45 - sag - 0.14;
-          const bz = z1 + dz * globalT;
-
-          dummy.position.set(bx, by, bz);
-          dummy.scale.setScalar(1);
-          dummy.updateMatrix();
-          bulbsInstanced.setMatrixAt(bulbIdx, dummy.matrix);
-
-          const haloSprite = new THREE.Sprite(
-            bulbIdx % 2 === 0 ? this.nightStringHaloEvenMat : this.nightStringHaloOddMat,
-          );
-          haloSprite.position.set(bx, by, bz);
-          haloSprite.scale.set(1.15, 1.15, 1);
-          haloSprite.renderOrder = 3;
-          nightGroup.add(haloSprite);
-
-          bulbIdx++;
-        }
-      }
-    }
-
-    bulbsInstanced.instanceMatrix.needsUpdate = true;
-    bulbsInstanced.computeBoundingSphere();
-    nightGroup.add(bulbsInstanced);
-
-    this.arenaDisposables.push(
-      bulbGeo,
-      bulbMat,
-      this.nightStringHaloEvenMat,
-      this.nightStringHaloOddMat,
-      wireMat,
-    );
-    this.scene.add(nightGroup);
-    this.nightGroup = nightGroup;
+    this.scene.add(nightSkyGroup);
+    this.nightSkyGroup = nightSkyGroup;
   }
 
   /**
-   * Cleanly toggles between the sunlit daytime sports-yard and the Midnight Stadium night theme
-   * without touching any arena geometry, hitboxes, or gameplay state.
+   * Cleanly toggles global sky/lighting and forwards Night Mode to the active map
+   * without touching any gameplay state or hitboxes.
    */
   setNightMode(enabled: boolean): void {
-    this.nightMode = enabled;
+    this.currentNightMode = enabled;
 
     if (enabled) {
-      // Deep midnight-blue sky dome, twilight fog, and soft lit moonlit periwinkle-blue clouds
-      this.scene.background = new THREE.Color(0x050b1c);
-      this.scene.fog = new THREE.FogExp2(0x0c1736, 0.012);
+      // Deep midnight-navy sky dome, twilight fog, and soft sculpted blue-grey moonlit clouds
+      this.scene.background = new THREE.Color(0x040a1a);
+      this.scene.fog = new THREE.FogExp2(0x0b1634, 0.012);
       this.skyMat.map = this.nightSkyTex;
       this.skyMat.needsUpdate = true;
 
-      this.cloudMat.color.setHex(0x5d7ab0);
-      this.cloudMat.emissive.setHex(0x24365c);
-      this.cloudMat.emissiveIntensity = 0.72;
+      this.cloudMat.color.setHex(0x5672a6);
+      this.cloudMat.emissive.setHex(0x223458);
+      this.cloudMat.emissiveIntensity = 0.68;
 
-      // Deepen night floor & park grass to cool twilight slate-blue for crisp shadow contrast
-      this.floorMat.color.setHex(0x6c84ae);
-      this.grassMat.color.setHex(0x37594e);
-      this.markingsMat.color.setHex(0xbce8ff);
+      // Rich warm-vs-cool stadium lighting: cool blue moonlight + twilight hemisphere
+      this.hemiLight.color.setHex(0x2a4580);
+      this.hemiLight.groundColor.setHex(0x1a2645);
+      this.hemiLight.intensity = 0.55;
 
-      // High-contrast night lighting: cool moonlight + twilight hemisphere + subtle warm fill
-      this.hemiLight.color.setHex(0x4c74cc);
-      this.hemiLight.groundColor.setHex(0x16223e);
-      this.hemiLight.intensity = 0.52;
+      this.sunLight.color.setHex(0x7da8ff);
+      this.sunLight.intensity = 0.78;
+      this.sunLight.position.set(20, 34, -28);
 
-      this.sunLight.color.setHex(0xc2daff);
-      this.sunLight.intensity = 0.76;
-      this.sunLight.position.set(22, 34, -28);
+      this.bounceFill.color.setHex(0xffe0a8);
+      this.bounceFill.intensity = 0.24;
 
-      this.bounceFill.color.setHex(0xffe6b8);
-      this.bounceFill.intensity = 0.28;
-
-      this.scene.environmentIntensity = 0.16;
+      this.scene.environmentIntensity = 0.24;
       this.renderer.toneMappingExposure = 1.04;
     } else {
-      // Restore exact original sunlit daytime sky, fog, clouds, floor, and lighting
+      // Restore exact original sunlit daytime sky, fog, clouds, and lighting
       this.scene.background = new THREE.Color(0x87cefa);
       this.scene.fog = new THREE.FogExp2(0xd2f1ff, 0.012);
       this.skyMat.map = this.daySkyTex;
@@ -1972,10 +795,6 @@ export class BackstabberEngine {
       this.cloudMat.color.setHex(0xffffff);
       this.cloudMat.emissive.setHex(0xe6f6ff);
       this.cloudMat.emissiveIntensity = 0.42;
-
-      this.floorMat.color.setHex(0xffffff);
-      this.grassMat.color.setHex(0xffffff);
-      this.markingsMat.color.setHex(0xffffff);
 
       this.hemiLight.color.setHex(0xffffff);
       this.hemiLight.groundColor.setHex(0x55aaff);
@@ -1992,25 +811,15 @@ export class BackstabberEngine {
       this.renderer.toneMappingExposure = 1.0;
     }
 
-    // Toggle glowing chevrons (>>>) & circular target rings (O) + vibrant saturated night block colors
-    for (const item of this.nightEmissiveBarriers) {
-      item.mat.emissiveIntensity = enabled ? item.nightIntensity : 0;
-      item.mat.color.setHex(enabled ? item.nightColorHex : 0xffffff);
-    }
-    for (const bumper of this.nightBumperMats) {
-      bumper.mat.emissiveIntensity = enabled ? 0.14 : 0;
-    }
-
-    // Show/hide night-only props, beams, halos, moon & corner floodlights
-    if (this.nightGroup) {
-      this.nightGroup.visible = enabled;
-    }
-    for (const light of this.nightFloodLights) {
-      light.visible = enabled;
+    if (this.nightSkyGroup) {
+      this.nightSkyGroup.visible = enabled;
     }
     if (this.redZoneNightLight && !enabled) {
       this.redZoneNightLight.visible = false;
     }
+
+    // Forward Day / Night toggle to the currently loaded arena map
+    this.activeMap?.setNightMode(enabled);
 
     // Refresh avatar 5-digit backplate contrast for all active players & decoys
     for (const vis of this.remotePlayers.values()) {
@@ -2022,7 +831,7 @@ export class BackstabberEngine {
   }
 
   private applyAvatarNightContrast(avatar: AgentAvatar): void {
-    const boost = this.nightMode ? 1.18 : 1.0;
+    const boost = this.currentNightMode ? 1.18 : 1.0;
     avatar.backPlateMat.color.setRGB(boost, boost, boost);
   }
 
@@ -3125,15 +1934,15 @@ export class BackstabberEngine {
     this.redZoneSparksMat.color.setHex(sparkColor);
 
     const pulse = Math.sin(timeSec * 5.2);
-    const nightBoost = this.nightMode ? 0.14 : 0;
+    const nightBoost = this.currentNightMode ? 0.14 : 0;
     this.redZoneOuterRingMat.opacity = Math.min(1, 0.86 + pulse * 0.12 + nightBoost * 0.6);
     this.redZoneInnerRingMat.opacity = Math.min(1, 0.82 - pulse * 0.1 + nightBoost * 0.6);
     this.redZoneBeamMat.opacity = Math.min(0.92, (isSafe ? 0.48 : 0.6) + pulse * 0.12 + nightBoost);
-    this.redZoneSparksMat.opacity = this.nightMode ? 1.0 : 0.92;
+    this.redZoneSparksMat.opacity = this.currentNightMode ? 1.0 : 0.92;
 
     if (this.redZoneNightLight) {
-      this.redZoneNightLight.visible = this.nightMode;
-      if (this.nightMode) {
+      this.redZoneNightLight.visible = this.currentNightMode;
+      if (this.currentNightMode) {
         this.redZoneNightLight.color.setHex(beamColor);
         this.redZoneNightLight.intensity = 7.5 + pulse * 1.4;
       }
@@ -3177,24 +1986,14 @@ export class BackstabberEngine {
       c.group.rotation.y = -c.angle;
     }
 
-    // Gentle breezy flutter on festival banners & pennant garlands
-    for (let i = 0; i < this.flutterBanners.length; i++) {
-      const b = this.flutterBanners[i];
-      b.mesh.rotation.y = b.baseRotY + Math.sin(timeSec * 3.2 + b.phase) * 0.16;
-    }
-
-    // Gentle twinkling starlight & festival string-light halos when Night Mode is active
-    if (this.nightMode) {
+    // Gentle twinkling starlight when Night Mode is active
+    if (this.currentNightMode) {
       if (this.nightStarsPrimaryMat && this.nightStarsSecondaryMat) {
         this.nightStarsPrimaryMat.opacity = 0.82 + Math.sin(timeSec * 2.1) * 0.14;
         this.nightStarsSecondaryMat.opacity = 0.72 + Math.cos(timeSec * 2.9 + 1.2) * 0.2;
       }
       if (this.nightStarsSparkleMat) {
         this.nightStarsSparkleMat.opacity = 0.8 + Math.sin(timeSec * 3.4 + 0.6) * 0.18;
-      }
-      if (this.nightStringHaloEvenMat && this.nightStringHaloOddMat) {
-        this.nightStringHaloEvenMat.opacity = 0.64 + Math.sin(timeSec * 2.6) * 0.1;
-        this.nightStringHaloOddMat.opacity = 0.64 + Math.cos(timeSec * 2.6) * 0.1;
       }
     }
   }
@@ -3285,7 +2084,8 @@ export class BackstabberEngine {
       _raycaster.near = 0.1;
       _raycaster.far = dist - 0.2;
 
-      const hits = _raycaster.intersectObjects(this.wallMeshes, false);
+      const wallMeshes = this.activeMap?.wallMeshes;
+      const hits = wallMeshes && wallMeshes.length > 0 ? _raycaster.intersectObjects(wallMeshes, false) : [];
       if (hits.length === 0) {
         const proximity = Math.max(
           0.18,
@@ -3328,6 +2128,7 @@ export class BackstabberEngine {
     const timeSec = nowPerf / 1000;
 
     this.updateEnvironmentMotion(dt, timeSec);
+    this.activeMap?.update?.(dt);
 
     if (this.activePlaying) {
       this.updateLocalController(dt, nowPerf, nowEpoch);
@@ -3382,6 +2183,12 @@ export class BackstabberEngine {
       (p.mesh.material as THREE.Material).dispose();
     }
     this.confettiParticles = [];
+
+    if (this.activeMap) {
+      this.scene.remove(this.activeMap.root);
+      this.activeMap.dispose();
+      this.activeMap = null;
+    }
 
     this.sharedConfettiGeo.dispose();
     this.sharedStarGeo.dispose();

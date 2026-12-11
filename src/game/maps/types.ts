@@ -1,0 +1,17 @@
+import type * as THREE from 'three';
+
+export type ArenaMapId = 'sports_yard';
+
+export interface MapSceneOptions {
+  maxAnisotropy?: number;
+  isSoftwareGl?: boolean;
+}
+
+export interface ArenaMapInstance {
+  id: ArenaMapId;
+  root: THREE.Group;
+  wallMeshes?: THREE.Mesh[];
+  setNightMode(enabled: boolean): void;
+  update?(dt: number): void;
+  dispose(): void;
+}
