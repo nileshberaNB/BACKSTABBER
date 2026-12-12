@@ -12,7 +12,15 @@ export interface AgentAvatar {
   accentColor: string;
   isDecoy: boolean;
   updateCode: (code: string) => void;
-  setWalkCycle: (phase: number, speedFactor: number, stunned: boolean, timeSec: number) => void;
+  setWalkCycle: (
+    phase: number,
+    speedNorm: number,
+    stunned: boolean,
+    timeSec: number,
+    turnRate?: number,
+    fwdNorm?: number,
+    strafeNorm?: number,
+  ) => void;
   dispose: () => void;
 }
 
@@ -388,7 +396,7 @@ export function createAgentAvatar(
   }
 
   // 2. Chunky Articulated Legs with Athletic Shorts & Cute Sneakers (grounded cleanly at y = 0)
-  const buildLeg = (xOffset: number): THREE.Group => {
+  const buildLeg = (xOffset: number): { hip: THREE.Group; knee: THREE.Group } => {
     const pivot = new THREE.Group();
     pivot.position.set(xOffset, 0.68, 0);
 
@@ -409,52 +417,61 @@ export function createAgentAvatar(
     shortStripe.position.set(xOffset > 0 ? 0.105 : -0.105, -0.14, 0);
     pivot.add(shortStripe);
 
+    // Articulated knee sub-pivot for natural stride bend
+    const kneePivot = new THREE.Group();
+    kneePivot.position.set(0, -0.28, 0);
+    pivot.add(kneePivot);
+
     // Calf + crisp white athletic crew sock
     const calf = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.082, 0.078, 0.16, 10)),
       skinMat,
     );
-    calf.position.y = -0.35;
+    calf.position.y = -0.07;
     calf.castShadow = !isDecoy;
-    pivot.add(calf);
+    kneePivot.add(calf);
 
     const sock = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.086, 0.084, 0.16, 10)),
       soleMat,
     );
-    sock.position.y = -0.49;
-    pivot.add(sock);
+    sock.position.y = -0.21;
+    kneePivot.add(sock);
 
     // Chunky athletic sneaker: white rubber sole + colored upper + rounded toe cap
     const sole = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.22, 0.075, 0.34)),
       soleMat,
     );
-    sole.position.set(0, -0.64, -0.05);
+    sole.position.set(0, -0.36, -0.05);
     sole.castShadow = !isDecoy;
-    pivot.add(sole);
+    kneePivot.add(sole);
 
     const sneakerBody = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.2, 0.11, 0.28)),
       sneakerUpperMat,
     );
-    sneakerBody.position.set(0, -0.565, -0.04);
+    sneakerBody.position.set(0, -0.285, -0.04);
     sneakerBody.castShadow = !isDecoy;
-    pivot.add(sneakerBody);
+    kneePivot.add(sneakerBody);
 
     const toeCap = new THREE.Mesh(
       trackGeo(new THREE.SphereGeometry(0.098, 10, 8)),
       soleMat,
     );
     toeCap.scale.set(1.0, 0.62, 0.9);
-    toeCap.position.set(0, -0.585, -0.16);
-    pivot.add(toeCap);
+    toeCap.position.set(0, -0.305, -0.16);
+    kneePivot.add(toeCap);
 
-    return pivot;
+    return { hip: pivot, knee: kneePivot };
   };
 
-  const leftLeg = buildLeg(-0.155);
-  const rightLeg = buildLeg(0.155);
+  const leftLegRig = buildLeg(-0.155);
+  const rightLegRig = buildLeg(0.155);
+  const leftLeg = leftLegRig.hip;
+  const rightLeg = rightLegRig.hip;
+  const leftKnee = leftLegRig.knee;
+  const rightKnee = rightLegRig.knee;
   bodyGroup.add(leftLeg, rightLeg);
 
   // 3. Pelvis / Shorts Waistband
@@ -525,10 +542,10 @@ export function createAgentAvatar(
   pocket.position.set(0, -0.14, -0.215);
   torsoGroup.add(pocket);
 
-  // 5. Chunky Rounded Arms with Hoodie Sleeves & Sport Gloves
-  const buildArm = (xOffset: number): THREE.Group => {
+  // 5. Chunky Articulated Arms with Hoodie Sleeves, Elbow Bend & Sport Gloves
+  const buildArm = (xOffset: number): { shoulder: THREE.Group; elbow: THREE.Group } => {
     const pivot = new THREE.Group();
-    pivot.position.set(xOffset, 1.32, 0);
+    pivot.position.set(xOffset, 0.22, 0);
 
     const shoulderCap = new THREE.Mesh(
       trackGeo(new THREE.SphereGeometry(0.115, 10, 10)),
@@ -537,41 +554,58 @@ export function createAgentAvatar(
     shoulderCap.castShadow = !isDecoy;
     pivot.add(shoulderCap);
 
-    const sleeve = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.095, 0.28, 6, 10)),
+    const upperSleeve = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.095, 0.14, 6, 10)),
       hoodieMat,
     );
-    sleeve.position.y = -0.2;
-    sleeve.castShadow = !isDecoy;
-    pivot.add(sleeve);
+    upperSleeve.position.y = -0.11;
+    upperSleeve.castShadow = !isDecoy;
+    pivot.add(upperSleeve);
+
+    // Articulated elbow sub-pivot for natural athletic pump & follow-through
+    const elbowPivot = new THREE.Group();
+    elbowPivot.position.set(0, -0.22, 0);
+    pivot.add(elbowPivot);
+
+    const lowerSleeve = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.09, 0.12, 6, 10)),
+      hoodieMat,
+    );
+    lowerSleeve.position.y = -0.08;
+    lowerSleeve.castShadow = !isDecoy;
+    elbowPivot.add(lowerSleeve);
 
     // Crisp white athletic wristband / cuff
     const cuff = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.096, 0.09, 0.07, 10)),
       whiteTrimMat,
     );
-    cuff.position.y = -0.37;
-    pivot.add(cuff);
+    cuff.position.y = -0.15;
+    elbowPivot.add(cuff);
 
     // Cute rounded gloved hand
     const glove = new THREE.Mesh(
       trackGeo(new THREE.SphereGeometry(0.095, 10, 10)),
       sneakerUpperMat,
     );
-    glove.position.set(0, -0.46, -0.01);
-    pivot.add(glove);
+    glove.position.set(0, -0.24, -0.01);
+    elbowPivot.add(glove);
 
-    return pivot;
+    return { shoulder: pivot, elbow: elbowPivot };
   };
 
-  const leftArm = buildArm(-0.37);
-  const rightArm = buildArm(0.37);
-  bodyGroup.add(leftArm, rightArm);
+  const leftArmRig = buildArm(-0.37);
+  const rightArmRig = buildArm(0.37);
+  const leftArm = leftArmRig.shoulder;
+  const rightArm = rightArmRig.shoulder;
+  const leftElbow = leftArmRig.elbow;
+  const rightElbow = rightArmRig.elbow;
+  torsoGroup.add(leftArm, rightArm);
 
   // 6. Cute Rounded Head, Expressive Face & Sports Headwear (Backward Cap OR Athletic Visor)
   const headGroup = new THREE.Group();
-  headGroup.position.y = 1.66;
-  bodyGroup.add(headGroup);
+  headGroup.position.y = 0.56;
+  torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.245, 18, 14)),
@@ -749,6 +783,9 @@ export function createAgentAvatar(
   torsoGroup.add(backPlateMesh);
 
   let currentCode = initialCode;
+  const idlePhaseOffset = Math.random() * Math.PI * 2;
+  let prevTimeSec = -1;
+  let smoothTurnRate = 0;
 
   return {
     group,
@@ -767,35 +804,191 @@ export function createAgentAvatar(
       drawBackCodeCanvas(codeCanvas, code, accentColor, isDecoy);
       backPlateTex.needsUpdate = true;
     },
-    setWalkCycle(phase: number, speedFactor: number, stunned: boolean, timeSec: number) {
-      const moveFactor = Math.min(1, Math.max(0, speedFactor));
-      const amp = moveFactor * 0.62;
+    setWalkCycle(
+      phase: number,
+      speedNorm: number,
+      stunned: boolean,
+      timeSec: number,
+      turnRate = 0,
+      fwdNorm = speedNorm,
+      strafeNorm = 0,
+    ) {
+      const dt =
+        prevTimeSec >= 0 ? THREE.MathUtils.clamp(timeSec - prevTimeSec, 0.001, 0.1) : 0.016;
+      prevTimeSec = timeSec;
+      smoothTurnRate = THREE.MathUtils.damp(smoothTurnRate, turnRate, 11, dt);
 
-      // Bouncy athletic stride synced to movement speed
-      leftLeg.rotation.x = Math.sin(phase) * amp;
-      rightLeg.rotation.x = -Math.sin(phase) * amp;
-      leftArm.rotation.x = -Math.sin(phase) * amp * 0.82;
-      rightArm.rotation.x = Math.sin(phase) * amp * 0.82;
+      // 1. Directional velocity decomposition & smooth Idle-to-Run blending
+      const rawDirLen = Math.hypot(fwdNorm, strafeNorm);
+      const moveMag = Math.min(1.25, rawDirLen);
+      const dirLen = Math.max(0.001, rawDirLen);
+      const fwdRatio = fwdNorm / dirLen;
+      const strafeRatio = strafeNorm / dirLen;
+      const fwdWeight = Math.abs(fwdRatio);
+      const strafeWeight = Math.abs(strafeRatio);
 
-      // Outward cute playful arm posture
-      leftArm.rotation.z = 0.14 + moveFactor * 0.08;
-      rightArm.rotation.z = -0.14 - moveFactor * 0.08;
+      const clampedSpeed = THREE.MathUtils.clamp(Math.max(speedNorm, moveMag), 0, 1.3);
+      const rawRun = THREE.MathUtils.clamp((clampedSpeed - 0.06) / 0.48, 0, 1);
+      const runWeight = rawRun * rawRun * (3 - 2 * rawRun);
+      const idleWeight = 1 - runWeight;
+      const strideAmp = runWeight * THREE.MathUtils.clamp(0.5 + moveMag * 0.52, 0.5, 1.18);
+      const fwdStrideScale = fwdRatio >= 0 ? 1.0 : 0.72;
+      const fwdAmp = strideAmp * fwdWeight * fwdStrideScale;
+      const strafeAmp = runWeight * strafeWeight * Math.min(1.15, 0.45 + moveMag * 0.6);
 
-      // Playful vertical stride hop + gentle idle breathing/bouncing
-      const walkBounce = Math.abs(Math.sin(phase)) * 0.068 * moveFactor;
-      const idleWeight = 1 - moveFactor;
-      const idleBreath = (Math.sin(timeSec * 3.4) * 0.5 + 0.5) * 0.032 * idleWeight;
-      bodyGroup.position.y = walkBounce + idleBreath;
+      const t = timeSec + idlePhaseOffset;
+      const s = Math.sin(phase);
+      const c = Math.cos(phase);
+      const sStrafe = Math.sin(phase * 1.28);
 
-      // Subtle squash-and-stretch breathing on torso + cheerful head bob
-      const breathScale = 1 + Math.sin(timeSec * 3.4) * 0.02 * idleWeight;
-      torsoGroup.scale.set(1 / Math.sqrt(breathScale), breathScale, 1 / Math.sqrt(breathScale));
-      torsoGroup.rotation.z = Math.sin(phase) * 0.048 * moveFactor;
-      headGroup.rotation.z = Math.sin(timeSec * 2.1) * 0.04 * idleWeight - Math.sin(phase) * 0.03 * moveFactor;
+      // 2. Organic Idle breathing, weight shift & relaxed look-around
+      const breath = Math.sin(t * 2.4);
+      const idleBreathY = (breath * 0.5 + 0.5) * 0.024 * idleWeight;
+      const idleSway = Math.sin(t * 1.3) * 0.011 * idleWeight;
+      const idleTorsoYaw = Math.sin(t * 0.82) * 0.036 * idleWeight;
+      const idleHeadYaw =
+        (Math.sin(t * 1.1) * 0.085 + Math.sin(t * 0.46) * 0.04) * idleWeight;
+
+      // Subtle chest breathing expansion on hoodie (keeps backplate crisp and undistorted)
+      const chestBreath = 1 + breath * 0.025 * idleWeight;
+      const invBreath = 1 / Math.sqrt(chestBreath);
+      hoodieBody.scale.set(1.12 * invBreath, 1.0 * chestBreath, 0.84 * (1 + breath * 0.018 * idleWeight));
+
+      // 3. Directional bounce, upright/subtle torso pitch, counter-twist & clamped banking
+      const fwdBounce = Math.abs(s) * 0.09 * fwdWeight;
+      const strafeBounce = Math.abs(sStrafe) * 0.046 * strafeWeight;
+      const walkBounce =
+        (fwdBounce + strafeBounce) * runWeight * Math.min(1.12, 0.72 + moveMag * 0.32);
+      bodyGroup.position.y = walkBounce + idleBreathY;
+      bodyGroup.rotation.z = 0;
+
+      // Subtle forward (-Z) sprint lean (~0.07 rad max) & very light backpedal pitch (~0.03 rad)
+      const torsoPitch = THREE.MathUtils.clamp(
+        fwdRatio >= 0
+          ? -0.07 * fwdRatio * moveMag * runWeight
+          : 0.03 * Math.abs(fwdRatio) * moveMag * runWeight,
+        -0.08,
+        0.035,
+      );
+
+      // Keep upper torso & 5-digit backplate upright and crisp (hard-clamped to +-0.055 rad)
+      const torsoTwist = s * 0.14 * fwdAmp;
+      const turnBank = THREE.MathUtils.clamp(-smoothTurnRate * 0.042, -0.045, 0.045);
+      const strafeBank = THREE.MathUtils.clamp(-strafeRatio * moveMag * 0.024 * runWeight, -0.03, 0.03);
+
+      torsoGroup.rotation.x = torsoPitch;
+      torsoGroup.rotation.y = idleTorsoYaw + torsoTwist;
+      torsoGroup.rotation.z = THREE.MathUtils.clamp(
+        idleSway +
+          s * 0.014 * fwdAmp +
+          turnBank * (0.45 + 0.55 * runWeight) +
+          strafeBank,
+        -0.055,
+        0.055,
+      );
+
+      // Slightly angle hips/legs toward strafe direction while torso & backplate stay straight
+      const hipStrafeYaw = -strafeRatio * 0.2 * strafeAmp;
+      pelvis.position.x = Math.sin(t * 1.3) * 0.014 * idleWeight;
+      pelvis.rotation.y = -s * 0.11 * fwdAmp + hipStrafeYaw;
+      pelvis.rotation.z = THREE.MathUtils.clamp(
+        s * 0.015 * fwdAmp - strafeRatio * 0.012 * strafeAmp,
+        -0.03,
+        0.03,
+      );
+
+      // 4. Directional leg locomotion: front-to-back stride + tight athletic side-shuffle
+      leftLeg.rotation.x = s * 0.78 * fwdAmp;
+      rightLeg.rotation.x = -s * 0.78 * fwdAmp;
+
+      // Crisp athletic side-shuffle capped at ~0.27 rad (no wide rocking waddle)
+      leftLeg.rotation.z = THREE.MathUtils.clamp(
+        (-0.08 - Math.max(0, -sStrafe) * 0.19 + Math.max(0, sStrafe) * 0.06) * strafeAmp,
+        -0.28,
+        0.05,
+      );
+      rightLeg.rotation.z = THREE.MathUtils.clamp(
+        (0.08 + Math.max(0, sStrafe) * 0.19 - Math.max(0, -sStrafe) * 0.06) * strafeAmp,
+        -0.05,
+        0.28,
+      );
+
+      leftLeg.rotation.y = hipStrafeYaw;
+      rightLeg.rotation.y = hipStrafeYaw;
+
+      // Crisp vertical step clearance during side-shuffle
+      leftLeg.position.y = 0.68 + Math.max(0, -sStrafe) * 0.065 * strafeAmp;
+      rightLeg.position.y = 0.68 + Math.max(0, sStrafe) * 0.065 * strafeAmp;
+
+      // Knee flexion synced to forward/reverse swing direction + side-shuffle foot lift
+      const phaseDir = fwdRatio >= 0 ? 1 : -1;
+      const leftFwdKnee =
+        -Math.max(0, -s * 0.65 * phaseDir + c * 0.55 * phaseDir + 0.22) *
+        0.72 *
+        runWeight *
+        fwdWeight *
+        fwdStrideScale;
+      const rightFwdKnee =
+        -Math.max(0, s * 0.65 * phaseDir - c * 0.55 * phaseDir + 0.22) *
+        0.72 *
+        runWeight *
+        fwdWeight *
+        fwdStrideScale;
+      const leftStrafeKnee = -Math.max(0, -sStrafe) * 0.34 * strafeAmp;
+      const rightStrafeKnee = -Math.max(0, sStrafe) * 0.34 * strafeAmp;
+      leftKnee.rotation.x = Math.max(-1.05, leftFwdKnee + leftStrafeKnee);
+      rightKnee.rotation.x = Math.max(-1.05, rightFwdKnee + rightStrafeKnee);
+
+      // 5. Directional athletic arm pump + natural counterbalance arms during strafes
+      const idleArmSway = Math.sin(t * 1.4) * 0.035 * idleWeight;
+      const strafeBalance = strafeWeight * Math.min(1.15, moveMag) * runWeight;
+      leftArm.rotation.x =
+        idleArmSway +
+        (-s * 0.74 + Math.max(0, -s) * 0.14 * (fwdRatio >= 0 ? 1 : 0)) * fwdAmp +
+        sStrafe * 0.34 * strafeBalance;
+      rightArm.rotation.x =
+        -idleArmSway +
+        (s * 0.74 + Math.max(0, s) * 0.14 * (fwdRatio >= 0 ? 1 : 0)) * fwdAmp -
+        sStrafe * 0.34 * strafeBalance;
+
+      // Outward clearance (-Z on left arm, +Z on right arm) with alternating counterbalance micro-swing
+      leftArm.rotation.z =
+        (-0.09 - breath * 0.015) * idleWeight +
+        (-0.12 - s * 0.04) * runWeight * fwdWeight +
+        (-0.19 - sStrafe * 0.075) * strafeBalance;
+      rightArm.rotation.z =
+        (0.09 + breath * 0.015) * idleWeight +
+        (0.12 - s * 0.04) * runWeight * fwdWeight +
+        (0.19 - sStrafe * 0.075) * strafeBalance;
+      leftArm.rotation.y = Math.max(0, -s) * 0.18 * runWeight * fwdWeight + 0.1 * strafeBalance;
+      rightArm.rotation.y = -Math.max(0, s) * 0.18 * runWeight * fwdWeight - 0.1 * strafeBalance;
+
+      leftElbow.rotation.x =
+        0.2 * idleWeight +
+        (0.56 + Math.max(0, -s) * 0.45 - Math.max(0, s) * 0.16) * runWeight * fwdWeight +
+        (0.62 + Math.max(0, sStrafe) * 0.22) * strafeBalance;
+      rightElbow.rotation.x =
+        0.2 * idleWeight +
+        (0.56 + Math.max(0, s) * 0.45 - Math.max(0, -s) * 0.16) * runWeight * fwdWeight +
+        (0.62 + Math.max(0, -sStrafe) * 0.22) * strafeBalance;
+
+      // 6. Head stabilization, subtle stride bob & turn look-ahead
+      const headLead = THREE.MathUtils.clamp(smoothTurnRate * 0.085, -0.22, 0.22);
+      headGroup.rotation.y = idleHeadYaw - torsoTwist * 0.75 + headLead;
+      headGroup.rotation.x =
+        -torsoPitch * 0.72 +
+        Math.sin(phase * 2) * 0.032 * runWeight * fwdWeight +
+        Math.sin(phase * 2.56) * 0.016 * runWeight * strafeWeight +
+        Math.sin(t * 1.2) * 0.018 * idleWeight;
+      headGroup.rotation.z =
+        Math.sin(t * 1.55) * 0.032 * idleWeight -
+        (turnBank + strafeBank) * 0.42 -
+        s * 0.025 * fwdAmp;
 
       if (stunned) {
         // Playful dizzy wobble when stunned by a decoy trap
         group.rotation.z = Math.sin(timeSec * 38) * 0.095;
+        headGroup.rotation.y = Math.sin(timeSec * 16) * 0.22;
       } else {
         group.rotation.z = 0;
       }

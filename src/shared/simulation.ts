@@ -37,6 +37,18 @@ interface BotBrain {
   dashUntil: number;
   dashDirX: number;
   dashDirZ: number;
+  // Smooth velocity & organic steering state
+  velX: number;
+  velZ: number;
+  turnVel: number;
+  curveDir: number;
+  curvePhase: number;
+  curveSwitchAt: number;
+  microPauseUntil: number;
+  nextMicroPauseAt: number;
+  glanceOffset: number;
+  glanceUntil: number;
+  nextGlanceAt: number;
 }
 
 interface InternalPlayer extends PlayerSnapshot {
@@ -270,6 +282,17 @@ export class RoomSimulation {
           dashUntil: 0,
           dashDirX: 0,
           dashDirZ: 0,
+          velX: 0,
+          velZ: 0,
+          turnVel: 0,
+          curveDir: Math.random() < 0.5 ? -1 : 1,
+          curvePhase: Math.random() * Math.PI * 2,
+          curveSwitchAt: now + 2200 + Math.random() * 2400,
+          microPauseUntil: 0,
+          nextMicroPauseAt: now + 5500 + Math.random() * 5000,
+          glanceOffset: 0,
+          glanceUntil: 0,
+          nextGlanceAt: now + 2200 + Math.random() * 2200,
         },
       };
       this.players.set(botId, botPlayer);
@@ -329,6 +352,14 @@ export class RoomSimulation {
         p.bot.turnReactionAt = 0;
         p.bot.threatAngle = null;
         p.bot.dashUntil = 0;
+        p.bot.velX = 0;
+        p.bot.velZ = 0;
+        p.bot.turnVel = 0;
+        p.bot.microPauseUntil = 0;
+        p.bot.nextMicroPauseAt = now + 5500 + Math.random() * 5000;
+        p.bot.glanceOffset = 0;
+        p.bot.glanceUntil = 0;
+        p.bot.nextGlanceAt = now + 2200 + Math.random() * 2200;
       }
     }
   }
@@ -632,6 +663,12 @@ export class RoomSimulation {
           p.bot.targetId = null;
           p.bot.readProgressMs = 0;
           p.bot.threatAngle = null;
+          p.bot.velX = 0;
+          p.bot.velZ = 0;
+          p.bot.turnVel = 0;
+          p.bot.microPauseUntil = 0;
+          p.bot.glanceOffset = 0;
+          p.bot.glanceUntil = 0;
         }
       }
     }
@@ -731,18 +768,84 @@ export class RoomSimulation {
     }
   }
 
+  private steerBotVelocity(
+    bot: InternalPlayer,
+    brain: BotBrain,
+    desiredVx: number,
+    desiredVz: number,
+    accelRate: number,
+    dt: number,
+  ): { collided: boolean } {
+    const alpha = 1 - Math.exp(-accelRate * dt);
+    brain.velX += (desiredVx - brain.velX) * alpha;
+    brain.velZ += (desiredVz - brain.velZ) * alpha;
+
+    const speed = Math.hypot(brain.velX, brain.velZ);
+    const desiredSpeed = Math.hypot(desiredVx, desiredVz);
+    if (desiredSpeed < 0.01 && speed < 0.04) {
+      brain.velX = 0;
+      brain.velZ = 0;
+      return { collided: false };
+    }
+
+    const prevX = bot.x;
+    const prevZ = bot.z;
+    const next = resolveArenaCollision(bot.x + brain.velX * dt, bot.z + brain.velZ * dt);
+    bot.x = next.x;
+    bot.z = next.z;
+
+    if (next.collided && dt > 0.001) {
+      // Align velocity with wall slide so bots glide organically instead of pushing into corners
+      brain.velX = ((next.x - prevX) / dt) * 0.65;
+      brain.velZ = ((next.z - prevZ) / dt) * 0.65;
+    }
+    return { collided: next.collided };
+  }
+
+  private steerBotTurn(
+    bot: InternalPlayer,
+    brain: BotBrain,
+    targetAngle: number,
+    maxTurnSpeed: number,
+    turnResponse: number,
+    dt: number,
+  ): number {
+    const delta = shortestAngleDelta(bot.rotY, targetAngle);
+    const desiredTurnVel = Math.max(-maxTurnSpeed, Math.min(maxTurnSpeed, delta * turnResponse));
+    const turnAlpha = 1 - Math.exp(-13 * dt);
+    brain.turnVel += (desiredTurnVel - brain.turnVel) * turnAlpha;
+
+    let step = brain.turnVel * dt;
+    // Prevent tiny jitter overshoot when nearly aligned
+    if (Math.abs(delta) < 0.08 && Math.abs(step) > Math.abs(delta)) {
+      step = delta;
+      brain.turnVel *= 0.4;
+    }
+    bot.rotY = normalizeAngle(bot.rotY + step);
+    return delta;
+  }
+
   private tickBots(dt: number, now: number): void {
     const allPlayers = Array.from(this.players.values());
 
     for (const bot of allPlayers) {
       if (!bot.isBot || !bot.bot || !bot.alive) continue;
+      const brain = bot.bot;
+
       if (bot.stunnedUntil > now) {
-        bot.bot.readProgressMs = 0;
+        brain.readProgressMs = 0;
+        brain.turnVel *= Math.exp(-10 * dt);
+        this.steerBotVelocity(bot, brain, 0, 0, 10, dt);
         continue;
       }
 
-      const brain = bot.bot;
       const { fx: botFx, fz: botFz } = forwardFromRotY(bot.rotY);
+
+      // Periodically flip gentle patrol/flank curve direction for organic human paths
+      if (now >= brain.curveSwitchAt) {
+        brain.curveDir = -brain.curveDir;
+        brain.curveSwitchAt = now + 2200 + Math.random() * 2600;
+      }
 
       // 1. Rear-threat detection: bots turn around when approached closely from behind!
       let closestBehindThreat: InternalPlayer | null = null;
@@ -796,11 +899,14 @@ export class RoomSimulation {
         brain.threatAngle = null;
       }
 
-      // 2. Active Dash override
+      // 2. Active Dash override (keeps momentum continuity when exiting dash)
       if (now < brain.dashUntil) {
+        const dashSpeed = GAME_CONSTANTS.DASH_SPEED * 0.85;
+        brain.velX = brain.dashDirX * dashSpeed;
+        brain.velZ = brain.dashDirZ * dashSpeed;
         const next = resolveArenaCollision(
-          bot.x + brain.dashDirX * GAME_CONSTANTS.DASH_SPEED * 0.85 * dt,
-          bot.z + brain.dashDirZ * GAME_CONSTANTS.DASH_SPEED * 0.85 * dt,
+          bot.x + brain.velX * dt,
+          bot.z + brain.velZ * dt,
         );
         bot.x = next.x;
         bot.z = next.z;
@@ -836,8 +942,7 @@ export class RoomSimulation {
         const dz = goalZ - bot.z;
         const dist = Math.hypot(dx, dz) || 1;
         const targetAngle = Math.atan2(-dx, -dz);
-        const delta = shortestAngleDelta(bot.rotY, targetAngle);
-        bot.rotY = normalizeAngle(bot.rotY + Math.sign(delta) * Math.min(Math.abs(delta), 6.5 * dt));
+        const delta = this.steerBotTurn(bot, brain, targetAngle, 6.8, 9.5, dt);
 
         // Use Dash if far from center and clear line ahead
         if (
@@ -852,29 +957,36 @@ export class RoomSimulation {
         }
 
         const sprintSpeed = GAME_CONSTANTS.PLAYER_SPEED * 0.96;
-        const next = resolveArenaCollision(
-          bot.x + (dx / dist) * sprintSpeed * dt,
-          bot.z + (dz / dist) * sprintSpeed * dt,
+        this.steerBotVelocity(
+          bot,
+          brain,
+          (dx / dist) * sprintSpeed,
+          (dz / dist) * sprintSpeed,
+          8.5,
+          dt,
         );
-        bot.x = next.x;
-        bot.z = next.z;
         continue;
       }
 
-      // 3. If alerted by a rear threat, spin to face them & backpedal toward wall cover
+      // 3. If alerted by a rear threat, spin smoothly to face them & strafe/backpedal toward cover
       if (brain.threatAngle !== null && now < brain.alertedUntil) {
-        const delta = shortestAngleDelta(bot.rotY, brain.threatAngle);
-        bot.rotY = normalizeAngle(bot.rotY + Math.sign(delta) * Math.min(Math.abs(delta), 6.2 * dt));
+        this.steerBotTurn(bot, brain, brain.threatAngle, 6.4, 9.0, dt);
         const { fx, fz } = forwardFromRotY(bot.rotY);
-        const strafeX = -fz * brain.strafeDir * 0.7 - fx * 0.55;
-        const strafeZ = fx * brain.strafeDir * 0.7 - fz * 0.55;
+        const weave = 0.72 + Math.sin(now * 0.003 + brain.curvePhase) * 0.16;
+        const strafeX = -fz * brain.strafeDir * weave - fx * 0.55;
+        const strafeZ = fx * brain.strafeDir * weave - fz * 0.55;
         const mag = Math.hypot(strafeX, strafeZ) || 1;
-        const next = resolveArenaCollision(
-          bot.x + (strafeX / mag) * 4.4 * dt,
-          bot.z + (strafeZ / mag) * 4.4 * dt,
+        const moveRes = this.steerBotVelocity(
+          bot,
+          brain,
+          (strafeX / mag) * 4.5,
+          (strafeZ / mag) * 4.5,
+          7.5,
+          dt,
         );
-        bot.x = next.x;
-        bot.z = next.z;
+        if (moveRes.collided) {
+          brain.strafeDir = -brain.strafeDir;
+        }
         continue;
       }
 
@@ -938,8 +1050,7 @@ export class RoomSimulation {
       if (bestTarget !== null) {
         const target: Candidate = bestTarget;
         const angleToTarget = Math.atan2(-(target.x - bot.x), -(target.z - bot.z));
-        const delta = shortestAngleDelta(bot.rotY, angleToTarget);
-        bot.rotY = normalizeAngle(bot.rotY + Math.sign(delta) * Math.min(Math.abs(delta), 4.6 * dt));
+        const delta = this.steerBotTurn(bot, brain, angleToTarget, 4.8, 7.6, dt);
 
         // Can the bot read the target's back plate?
         const canReadBack =
@@ -957,12 +1068,25 @@ export class RoomSimulation {
             brain.readProgressMs += dt * 1000;
           }
 
-          // Track smoothly at ideal reading distance (~5.5 units)
-          if (target.dist > 6.5) {
+          // Track smoothly at ideal reading distance (~5.5 units) with gentle human footwork
+          if (target.dist > 6.4) {
             const { fx, fz } = forwardFromRotY(bot.rotY);
-            const next = resolveArenaCollision(bot.x + fx * 4.8 * dt, bot.z + fz * 4.8 * dt);
-            bot.x = next.x;
-            bot.z = next.z;
+            const weave = Math.sin(now * 0.0024 + brain.curvePhase) * 0.22;
+            const approachX = fx - fz * weave;
+            const approachZ = fz + fx * weave;
+            const mag = Math.hypot(approachX, approachZ) || 1;
+            const trackSpeed = Math.min(4.85, 2.8 + (target.dist - 6.4) * 0.65);
+            this.steerBotVelocity(
+              bot,
+              brain,
+              (approachX / mag) * trackSpeed,
+              (approachZ / mag) * trackSpeed,
+              6.5,
+              dt,
+            );
+          } else {
+            // Smoothly decelerate into a steady reading stance
+            this.steerBotVelocity(bot, brain, 0, 0, 7.0, dt);
           }
 
           if (brain.readProgressMs >= brain.readRequiredMs) {
@@ -973,7 +1097,7 @@ export class RoomSimulation {
           continue;
         }
 
-        // Target is facing bot -> try to flank around or deploy Decoy!
+        // Target is facing bot -> try to flank around in an organic curved arc or deploy Decoy!
         brain.readProgressMs = Math.max(0, brain.readProgressMs - dt * 900);
         if (bot.decoyReadyAt <= now && target.dist < 11 && Math.random() < 0.015) {
           this.useDecoy(bot.id, now);
@@ -981,27 +1105,33 @@ export class RoomSimulation {
 
         if (now > brain.strafeSwitchAt) {
           brain.strafeDir = -brain.strafeDir;
-          brain.strafeSwitchAt = now + 1400 + Math.random() * 1400;
+          brain.strafeSwitchAt = now + 1500 + Math.random() * 1500;
         }
 
-        // Move laterally to flank behind the target
+        // Smooth curved lateral flank arc instead of robotic straight-line zig-zag
         const { fx, fz } = forwardFromRotY(angleToTarget);
-        const flankX = -fz * brain.strafeDir * 0.85 + fx * (target.dist > 7 ? 0.55 : -0.15);
-        const flankZ = fx * brain.strafeDir * 0.85 + fz * (target.dist > 7 ? 0.55 : -0.15);
+        const arcPulse = 0.85 + Math.sin(now * 0.0022 + brain.curvePhase) * 0.2;
+        const radialWeight = target.dist > 7.2 ? 0.52 : target.dist < 4.2 ? -0.28 : 0.08;
+        const flankX = -fz * brain.strafeDir * arcPulse + fx * radialWeight;
+        const flankZ = fx * brain.strafeDir * arcPulse + fz * radialWeight;
         const mag = Math.hypot(flankX, flankZ) || 1;
-        const next = resolveArenaCollision(
-          bot.x + (flankX / mag) * 4.9 * dt,
-          bot.z + (flankZ / mag) * 4.9 * dt,
+        const flankSpeed = 4.75 + Math.sin(now * 0.0019 + brain.curvePhase) * 0.28;
+        const moveRes = this.steerBotVelocity(
+          bot,
+          brain,
+          (flankX / mag) * flankSpeed,
+          (flankZ / mag) * flankSpeed,
+          6.0,
+          dt,
         );
-        bot.x = next.x;
-        bot.z = next.z;
-        if (next.collided) {
+        if (moveRes.collided) {
           brain.strafeDir = -brain.strafeDir;
+          brain.strafeSwitchAt = now + 900 + Math.random() * 900;
         }
         continue;
       }
 
-      // 5. Stealth Patrol & Wall-Hugging behavior
+      // 5. Stealth Patrol & Wall-Hugging behavior with smooth acceleration, gentle curves & corner glances
       brain.readProgressMs = 0;
       brain.targetId = null;
       const wp = PATROL_WAYPOINTS[brain.waypointIdx % PATROL_WAYPOINTS.length];
@@ -1009,13 +1139,15 @@ export class RoomSimulation {
       const dz = wp.z - bot.z;
       const dist = Math.hypot(dx, dz);
 
-      if (dist < 1.1) {
+      if (dist < 1.25) {
+        // Smooth deceleration to a natural stop at waypoint
+        this.steerBotVelocity(bot, brain, 0, 0, 7.5, dt);
+
         if (now < brain.pauseUntil) {
-          // Wall-hug corner watch: scan left/right while keeping back to wall
+          // Wall-hug corner watch: scan left/right smoothly while keeping back to wall
           const baseRot = wp.wallHugRotY ?? bot.rotY;
-          const scanTarget = normalizeAngle(baseRot + Math.sin(now * 0.0022) * 0.55);
-          const dRot = shortestAngleDelta(bot.rotY, scanTarget);
-          bot.rotY = normalizeAngle(bot.rotY + Math.sign(dRot) * Math.min(Math.abs(dRot), 2.4 * dt));
+          const scanTarget = normalizeAngle(baseRot + Math.sin(now * 0.0021 + brain.curvePhase) * 0.58);
+          this.steerBotTurn(bot, brain, scanTarget, 2.5, 4.8, dt);
         } else {
           // Pick next connected waypoint with preference for LOS neighbors
           const candidates: number[] = [];
@@ -1030,22 +1162,69 @@ export class RoomSimulation {
             candidates.length > 0
               ? candidates[Math.floor(Math.random() * candidates.length)]
               : Math.floor(Math.random() * PATROL_WAYPOINTS.length);
-          brain.pauseUntil = now + (PATROL_WAYPOINTS[brain.waypointIdx].wallHugRotY !== undefined ? 1300 : 350);
+          brain.pauseUntil = now + (PATROL_WAYPOINTS[brain.waypointIdx].wallHugRotY !== undefined ? 1300 : 380);
+          brain.curveDir = Math.random() < 0.5 ? -1 : 1;
         }
       } else {
-        const targetAngle = Math.atan2(-dx, -dz);
-        const delta = shortestAngleDelta(bot.rotY, targetAngle);
-        bot.rotY = normalizeAngle(bot.rotY + Math.sign(delta) * Math.min(Math.abs(delta), 3.8 * dt));
+        // Occasional brief human-like corner-check hesitation while patrolling open lanes
+        if (now >= brain.nextMicroPauseAt && dist > 3.2) {
+          brain.microPauseUntil = now + 280 + Math.random() * 260;
+          brain.nextMicroPauseAt = now + 6500 + Math.random() * 5500;
+          brain.glanceOffset = (Math.random() < 0.5 ? -1 : 1) * (0.28 + Math.random() * 0.22);
+          brain.glanceUntil = brain.microPauseUntil + 220;
+        }
 
-        const speed = 4.55;
-        const nx = bot.x + (dx / dist) * speed * dt;
-        const nz = bot.z + (dz / dist) * speed * dt;
-        const next = resolveArenaCollision(nx, nz);
-        bot.x = next.x;
-        bot.z = next.z;
+        if (now < brain.microPauseUntil) {
+          const baseAngle = Math.atan2(-dx, -dz);
+          this.steerBotTurn(bot, brain, normalizeAngle(baseAngle + brain.glanceOffset), 3.2, 5.5, dt);
+          this.steerBotVelocity(bot, brain, 0, 0, 8.0, dt);
+          continue;
+        }
 
-        if (next.collided) {
-          // Pick an unobstructed waypoint immediately
+        // Subtle periodic glances left/right while jogging corridors
+        if (now >= brain.nextGlanceAt) {
+          brain.glanceOffset = (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.16);
+          brain.glanceUntil = now + 550 + Math.random() * 450;
+          brain.nextGlanceAt = now + 2600 + Math.random() * 2800;
+        }
+        const activeGlance = now < brain.glanceUntil ? brain.glanceOffset : 0;
+
+        // Gentle curved approach arc that tapers cleanly to zero near the waypoint
+        const dirX = dx / dist;
+        const dirZ = dz / dist;
+        const perpX = -dirZ;
+        const perpZ = dirX;
+        const curveWeight =
+          Math.min(0.28, Math.max(0, (dist - 2.2) * 0.06)) *
+          Math.sin(now * 0.0014 + brain.curvePhase) *
+          brain.curveDir;
+        const steerX = dirX + perpX * curveWeight;
+        const steerZ = dirZ + perpZ * curveWeight;
+        const steerMag = Math.hypot(steerX, steerZ) || 1;
+        const moveDirX = steerX / steerMag;
+        const moveDirZ = steerZ / steerMag;
+
+        const travelAngle = Math.atan2(-moveDirX, -moveDirZ);
+        const lookAngle = normalizeAngle(travelAngle + activeGlance);
+        const turnDelta = this.steerBotTurn(bot, brain, lookAngle, 4.1, 6.2, dt);
+
+        // Natural patrol speed variation + gentle deceleration before sharp turns or arrival
+        const paceVariation = 4.45 + Math.sin(now * 0.0012 + brain.curvePhase) * 0.28;
+        const arrivalScale = Math.min(1, Math.max(0.45, dist / 2.6));
+        const turnSlowdown = Math.max(0.55, 1 - Math.abs(turnDelta) * 0.28);
+        const targetSpeed = paceVariation * arrivalScale * turnSlowdown;
+
+        const moveRes = this.steerBotVelocity(
+          bot,
+          brain,
+          moveDirX * targetSpeed,
+          moveDirZ * targetSpeed,
+          5.8,
+          dt,
+        );
+
+        if (moveRes.collided) {
+          brain.curveDir = -brain.curveDir;
           brain.waypointIdx = (brain.waypointIdx + 1 + Math.floor(Math.random() * 5)) % PATROL_WAYPOINTS.length;
         }
       }

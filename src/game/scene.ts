@@ -39,6 +39,9 @@ interface RemoteVisual {
   curZ: number;
   curRotY: number;
   walkPhase: number;
+  smoothSpeed: number;
+  smoothFwd: number;
+  smoothStrafe: number;
   stepAccum: number;
   stunned: boolean;
   alive: boolean;
@@ -407,6 +410,10 @@ export class BackstabberEngine {
   private hackGestureRight = 0;
   private hackGestureSide = false;
   private cheerGesture = 0;
+  private handSwayX = 0;
+  private handSwayY = 0;
+  private smoothHandWalk = 0;
+  private smoothHandStrafe = 0;
   private dashLinesGroup: THREE.Group | null = null;
   private dashLineMats: THREE.MeshBasicMaterial[] = [];
   private dashLineIntensity = 0;
@@ -1199,6 +1206,8 @@ export class BackstabberEngine {
       -1.25,
       Math.min(1.25, this.localPitch - e.movementY * mouseSensitivity * sensitivity),
     );
+    this.handSwayX = THREE.MathUtils.clamp(this.handSwayX - e.movementX * 0.00028, -0.055, 0.055);
+    this.handSwayY = THREE.MathUtils.clamp(this.handSwayY + e.movementY * 0.00022, -0.04, 0.04);
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -1452,6 +1461,9 @@ export class BackstabberEngine {
         curZ: p.z,
         curRotY: p.rotY,
         walkPhase: Math.random() * Math.PI * 2,
+        smoothSpeed: 0,
+        smoothFwd: 0,
+        smoothStrafe: 0,
         stepAccum: 0,
         stunned: p.stunnedUntil > Date.now(),
         alive: p.alive,
@@ -1463,6 +1475,9 @@ export class BackstabberEngine {
         vis.curX = p.x;
         vis.curZ = p.z;
         vis.curRotY = p.rotY;
+        vis.smoothSpeed = 0;
+        vis.smoothFwd = 0;
+        vis.smoothStrafe = 0;
       }
       vis.targetX = p.x;
       vis.targetY = p.y;
@@ -1494,6 +1509,9 @@ export class BackstabberEngine {
         curZ: d.z,
         curRotY: d.rotY,
         walkPhase: 0,
+        smoothSpeed: 0,
+        smoothFwd: 0,
+        smoothStrafe: 0,
         stepAccum: 0,
         stunned: false,
         alive: true,
@@ -1785,19 +1803,46 @@ export class BackstabberEngine {
       this.viewmodelGroup.visible = showHands;
 
       if (showHands) {
-        // Decay spring gestures smoothly
+        // Decay spring gestures & mouse-look inertia sway smoothly
         this.dashGesture = THREE.MathUtils.damp(this.dashGesture, 0, 10, dt);
         this.hackGestureLeft = THREE.MathUtils.damp(this.hackGestureLeft, 0, 14, dt);
         this.hackGestureRight = THREE.MathUtils.damp(this.hackGestureRight, 0, 14, dt);
         this.cheerGesture = THREE.MathUtils.damp(this.cheerGesture, 0, 6.5, dt);
+        this.handSwayX = THREE.MathUtils.damp(this.handSwayX, 0, 10, dt);
+        this.handSwayY = THREE.MathUtils.damp(this.handSwayY, 0, 10, dt);
 
-        const walkWeight = isMoving ? 1 : 0;
-        const bobX = Math.cos(this.localWalkBob * 0.5) * 0.022 * walkWeight;
-        const bobY = Math.abs(Math.sin(this.localWalkBob * 0.5)) * 0.028 * walkWeight;
-        const idleBreath = Math.sin(timeSec * 3.1) * 0.008;
+        this.smoothHandWalk = THREE.MathUtils.damp(this.smoothHandWalk, isMoving ? 1 : 0, 11, dt);
+        const rawStrafe = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
+        const rawFwd = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
+        this.smoothHandStrafe = THREE.MathUtils.damp(this.smoothHandStrafe, rawStrafe, 10, dt);
 
-        const strafeShift =
-          (this.keys.has('KeyA') ? 0.028 : 0) + (this.keys.has('KeyD') ? -0.028 : 0);
+        const w = this.smoothHandWalk;
+        const idleW = 1 - w;
+        const stride = this.localWalkBob;
+        const s = Math.sin(stride);
+        const c = Math.cos(stride);
+        const swingDir = rawFwd < 0 ? -0.65 : 1.0;
+
+        // Alternating energetic running arm pump (left/right 180° out-of-phase in Z, Y, and pitch)
+        const leftSwingZ = -s * 0.068 * w * swingDir;
+        const rightSwingZ = s * 0.068 * w * swingDir;
+        const leftSwingY = (s * 0.032 + Math.abs(c) * 0.015) * w;
+        const rightSwingY = (-s * 0.032 + Math.abs(c) * 0.015) * w;
+        const swingArcX = s * 0.02 * w;
+        const leftSwingPitch = s * 0.16 * w * swingDir;
+        const rightSwingPitch = -s * 0.16 * w * swingDir;
+        const swingYaw = -s * 0.08 * w * swingDir;
+
+        // Organic idle breathing with gentle phase offset between hands
+        const idleBreathL = Math.sin(timeSec * 2.5) * 0.009 * (0.35 + 0.65 * idleW);
+        const idleBreathR = Math.sin(timeSec * 2.5 + 0.35) * 0.009 * (0.35 + 0.65 * idleW);
+        const idleRoll = Math.sin(timeSec * 1.7) * 0.022 * idleW;
+
+        // Smooth strafe inertia shift & athletic bank tilt
+        const strafeShiftX = -this.smoothHandStrafe * 0.032;
+        const strafeRoll = -this.smoothHandStrafe * 0.11;
+        const strafeDropL = this.smoothHandStrafe * 0.014;
+        const strafeDropR = -this.smoothHandStrafe * 0.014;
 
         // Dash shove burst (pushes both gloved hands energetically forward & slightly inward)
         const shoveZ = -this.dashGesture * 0.14;
@@ -1814,25 +1859,25 @@ export class BackstabberEngine {
         const rightTapY = this.hackGestureRight * 0.045;
 
         this.leftHandGroup.position.set(
-          -0.34 + bobX + strafeShift + shoveIn,
-          -0.31 + bobY + idleBreath + shoveY + leftTapY + cheerLift,
-          -0.52 + shoveZ + leftTapZ,
+          -0.34 + swingArcX + strafeShiftX + this.handSwayX + shoveIn,
+          -0.31 + leftSwingY + idleBreathL + strafeDropL + this.handSwayY + shoveY + leftTapY + cheerLift,
+          -0.52 + leftSwingZ + shoveZ + leftTapZ,
         );
         this.leftHandGroup.rotation.set(
-          0.18 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0,
-          0.24 - this.dashGesture * 0.22,
-          -0.14 + this.currentRoll * 1.4 - this.dashGesture * 0.18,
+          0.18 + leftSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0,
+          0.24 + swingYaw + this.handSwayX * 1.8 - this.dashGesture * 0.22,
+          -0.14 + idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 - this.dashGesture * 0.18,
         );
 
         this.rightHandGroup.position.set(
-          0.34 + bobX + strafeShift - shoveIn,
-          -0.31 + (walkWeight ? Math.abs(Math.cos(this.localWalkBob * 0.5)) * 0.028 : 0) + idleBreath + shoveY + rightTapY + cheerLift,
-          -0.52 + shoveZ + rightTapZ,
+          0.34 + swingArcX + strafeShiftX + this.handSwayX - shoveIn,
+          -0.31 + rightSwingY + idleBreathR + strafeDropR + this.handSwayY + shoveY + rightTapY + cheerLift,
+          -0.52 + rightSwingZ + shoveZ + rightTapZ,
         );
         this.rightHandGroup.rotation.set(
-          0.18 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0,
-          -0.24 + this.dashGesture * 0.22,
-          0.14 + this.currentRoll * 1.4 + this.dashGesture * 0.18,
+          0.18 + rightSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0,
+          -0.24 + swingYaw + this.handSwayX * 1.8 + this.dashGesture * 0.22,
+          0.14 - idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 + this.dashGesture * 0.18,
         );
       }
     }
@@ -1867,6 +1912,7 @@ export class BackstabberEngine {
 
       const prevX = vis.curX;
       const prevZ = vis.curZ;
+      const prevRotY = vis.curRotY;
 
       vis.curX += (vis.targetX - vis.curX) * posAlpha;
       vis.curY += (vis.targetY - vis.curY) * posAlpha;
@@ -1878,11 +1924,27 @@ export class BackstabberEngine {
       vis.avatar.group.position.set(vis.curX, vis.curY, vis.curZ);
       vis.avatar.group.rotation.y = vis.curRotY;
 
-      const frameDist = Math.hypot(vis.curX - prevX, vis.curZ - prevZ);
+      const dx = vis.curX - prevX;
+      const dz = vis.curZ - prevZ;
+      const frameDist = Math.hypot(dx, dz);
       const speedEst = dt > 0.0001 ? frameDist / dt : 0;
+      vis.smoothSpeed = THREE.MathUtils.damp(vis.smoothSpeed, speedEst, 10, dt);
+
+      const { fx, fz } = forwardFromRotY(vis.curRotY);
+      const rx = -fz;
+      const rz = fx;
+      const rawFwd = dt > 0.0001 ? (dx * fx + dz * fz) / dt : 0;
+      const rawStrafe = dt > 0.0001 ? (dx * rx + dz * rz) / dt : 0;
+      vis.smoothFwd = THREE.MathUtils.damp(vis.smoothFwd, rawFwd, 12, dt);
+      vis.smoothStrafe = THREE.MathUtils.damp(vis.smoothStrafe, rawStrafe, 12, dt);
+
+      const frameRotDelta = shortestAngleDelta(prevRotY, vis.curRotY);
+      const turnRate = frameRotDelta / Math.max(dt, 0.016);
 
       if (frameDist > 0.002) {
-        vis.walkPhase += frameDist * 3.2;
+        const isBackpedaling =
+          vis.smoothFwd < -0.25 && Math.abs(vis.smoothFwd) >= Math.abs(vis.smoothStrafe);
+        vis.walkPhase += (isBackpedaling ? -1 : 1) * frameDist * 3.2;
         vis.stepAccum += frameDist;
         if (vis.stepAccum >= 1.75) {
           vis.stepAccum = 0;
@@ -1891,7 +1953,15 @@ export class BackstabberEngine {
       }
 
       this.audio.updateEntityPosition(id, vis.curX, vis.curY + 0.3, vis.curZ);
-      vis.avatar.setWalkCycle(vis.walkPhase, speedEst / 5.2, vis.stunned, timeSec);
+      vis.avatar.setWalkCycle(
+        vis.walkPhase,
+        vis.smoothSpeed / 5.2,
+        vis.stunned,
+        timeSec,
+        turnRate,
+        vis.smoothFwd / 5.2,
+        vis.smoothStrafe / 5.2,
+      );
     }
   }
 
