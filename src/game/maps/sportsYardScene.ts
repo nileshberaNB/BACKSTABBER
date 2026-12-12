@@ -33,38 +33,26 @@ function createSoftGlowHaloTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Ultra-soft 2D feathered golden light-shaft texture whose alpha fades smoothly to 0
- * along BOTH left/right edges AND halfway down (zero hard edges or ground-reaching cones).
+ * Smooth volumetric floodlight beam gradient texture (256x256):
+ * bright warm-white at the lamp face (y = 0) fading smoothly to transparent at the bottom (y = 1).
  */
-function createSoftLightShaftTexture(): THREE.CanvasTexture {
-  const w = 16;
-  const h = 256;
+function createFloodlightBeamTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(w, h);
-  const data = img.data;
 
-  for (let y = 0; y < h; y++) {
-    const v = y / (h - 1); // 0 = cone tip near floodlight bulb, 1 = wide open end
-    const tipFade = Math.min(1, v / 0.12);
-    const lenFade = v < 0.92 ? Math.pow(1 - v / 0.92, 2.2) : 0;
-    const alpha = Math.max(0, Math.min(1, tipFade * lenFade));
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, 'rgba(255, 248, 224, 0.85)');
+  grad.addColorStop(0.22, 'rgba(255, 242, 205, 0.38)');
+  grad.addColorStop(0.55, 'rgba(255, 234, 185, 0.08)');
+  grad.addColorStop(1.0, 'rgba(255, 225, 160, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
 
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      data[idx] = 255;
-      data[idx + 1] = 255;
-      data[idx + 2] = 255;
-      data[idx + 3] = Math.round(alpha * 255);
-    }
-  }
-
-  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   return tex;
@@ -633,10 +621,10 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }),
   ];
   nightEmissiveBarriers.push(
-    { mat: pastelMats[0], nightIntensity: 2.6, nightColorHex: 0xffffff },
-    { mat: pastelMats[1], nightIntensity: 2.6, nightColorHex: 0xffffff },
-    { mat: pastelMats[2], nightIntensity: 2.6, nightColorHex: 0xffffff },
-    { mat: pastelMats[3], nightIntensity: 2.6, nightColorHex: 0xffffff },
+    { mat: pastelMats[0], nightIntensity: 2.4, nightColorHex: 0xffffff },
+    { mat: pastelMats[1], nightIntensity: 2.4, nightColorHex: 0xffffff },
+    { mat: pastelMats[2], nightIntensity: 2.4, nightColorHex: 0xffffff },
+    { mat: pastelMats[3], nightIntensity: 2.4, nightColorHex: 0xffffff },
   );
 
   const pastelCapColors = [0x38bdf8, 0x34d399, 0xfacc15, 0xfb923c];
@@ -946,9 +934,9 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   nightGroup.visible = false;
 
   const softGlowTex = createSoftGlowHaloTexture();
-  const lightShaftTex = createSoftLightShaftTexture();
+  const beamTex = createFloodlightBeamTexture();
   const groundPoolTex = createGroundLightPoolTexture();
-  ownedTextures.push(softGlowTex, lightShaftTex, groundPoolTex);
+  ownedTextures.push(softGlowTex, beamTex, groundPoolTex);
 
   const towerSteelMat = new THREE.MeshStandardMaterial({
     color: 0x334155,
@@ -984,14 +972,15 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     fog: false,
   });
   const lightBeamMat = new THREE.MeshBasicMaterial({
-    color: 0xffe29a,
-    map: lightShaftTex,
+    color: 0xffe8b5,
+    map: beamTex,
     transparent: true,
-    opacity: 0.12,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    opacity: 0.18,
     blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
     fog: false,
+    toneMapped: false,
   });
 
   const pedestalGeo = new THREE.CylinderGeometry(0.68, 0.88, 1.25, 10);
@@ -1001,8 +990,11 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const headHousingGeo = new THREE.BoxGeometry(4.4, 2.1, 0.52);
   const hoodVisorGeo = new THREE.BoxGeometry(4.52, 0.12, 0.88);
   const bulbCellGeo = new THREE.BoxGeometry(0.78, 0.66, 0.14);
-  const beamLength = 13.5;
-  const beamConeGeo = new THREE.ConeGeometry(5.6, beamLength, 24, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(1.6, 10.5, 22, 32, 1, true);
+  beamGeo.translate(0, -11, 0); // narrow top at local (0, 0, 0), flaring down along -Y
+  const beamDownAxis = new THREE.Vector3(0, -1, 0);
+  const nightFloodBeams: THREE.Mesh[] = [];
+  const nightFloorPools: THREE.Mesh[] = [];
 
   const cornerCoord = GAME_CONSTANTS.ARENA_HALF + 3.6; // 25.6
   const sideCoord = GAME_CONSTANTS.ARENA_HALF + 7.8; // 29.8
@@ -1016,37 +1008,37 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       x: -cornerCoord,
       z: -cornerCoord,
       mastYBoost: 0,
-      pointLight: { x: -17.5, y: 11.2, z: -17.5, intensity: 110, distance: 54 },
+      pointLight: { x: -17.5, y: 11.2, z: -17.5, intensity: 66, distance: 54 },
     },
     {
       x: cornerCoord,
       z: -cornerCoord,
       mastYBoost: 0,
-      pointLight: { x: 17.5, y: 11.2, z: -17.5, intensity: 110, distance: 54 },
+      pointLight: { x: 17.5, y: 11.2, z: -17.5, intensity: 66, distance: 54 },
     },
     {
       x: cornerCoord,
       z: cornerCoord,
       mastYBoost: 0,
-      pointLight: { x: 17.5, y: 11.2, z: 17.5, intensity: 110, distance: 54 },
+      pointLight: { x: 17.5, y: 11.2, z: 17.5, intensity: 66, distance: 54 },
     },
     {
       x: -cornerCoord,
       z: cornerCoord,
       mastYBoost: 0,
-      pointLight: { x: -17.5, y: 11.2, z: 17.5, intensity: 110, distance: 54 },
+      pointLight: { x: -17.5, y: 11.2, z: 17.5, intensity: 66, distance: 54 },
     },
     {
       x: 0,
       z: -sideCoord,
       mastYBoost: 1.5,
-      pointLight: { x: 0, y: 11.5, z: -18.5, intensity: 85, distance: 46 },
+      pointLight: { x: 0, y: 11.5, z: -18.5, intensity: 51, distance: 46 },
     },
     {
       x: 0,
       z: sideCoord,
       mastYBoost: 1.5,
-      pointLight: { x: 0, y: 11.5, z: 18.5, intensity: 85, distance: 46 },
+      pointLight: { x: 0, y: 11.5, z: 18.5, intensity: 51, distance: 46 },
     },
     { x: -sideCoord, z: 0, mastYBoost: 1.5 },
     { x: sideCoord, z: 0, mastYBoost: 1.5 },
@@ -1105,14 +1097,25 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     haloSprite.renderOrder = 5;
     headGroup.add(haloSprite);
 
-    const beamCone = new THREE.Mesh(beamConeGeo, lightBeamMat);
-    beamCone.rotation.x = -Math.PI / 2;
-    beamCone.position.set(0, 0, 0.35 + beamLength / 2);
-    beamCone.renderOrder = 4;
-    headGroup.add(beamCone);
-
     tower.add(headGroup);
     nightGroup.add(tower);
+
+    // Volumetric light beam aimed from this pole's glowing lamp face inward onto the court (all 8 poles)
+    const invTowerLen = 1 / Math.hypot(tx, tz);
+    const inX = -tx * invTowerLen;
+    const inZ = -tz * invTowerLen;
+    const lampPos = new THREE.Vector3(tx + inX * 0.6, topY - 0.13, tz + inZ * 0.6);
+    const aimTarget = new THREE.Vector3(tx * 0.5, 0, tz * 0.5);
+    const beamDir = aimTarget.clone().sub(lampPos).normalize();
+
+    const beamMesh = new THREE.Mesh(beamGeo, lightBeamMat);
+    beamMesh.position.copy(lampPos);
+    beamMesh.quaternion.setFromUnitVectors(beamDownAxis, beamDir);
+    beamMesh.renderOrder = 4;
+    beamMesh.frustumCulled = false;
+    beamMesh.visible = false;
+    nightGroup.add(beamMesh);
+    nightFloodBeams.push(beamMesh);
 
     if (pointLight) {
       const fillLight = new THREE.PointLight(0xffcf82, pointLight.intensity, pointLight.distance, 1.45);
@@ -1124,41 +1127,33 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   }
 
   // Soft warm central overhead stadium fill light (#ffe0a8)
-  const centerWarmFill = new THREE.PointLight(0xffe0a8, 48, 48, 1.45);
+  const centerWarmFill = new THREE.PointLight(0xffe0a8, 28, 48, 1.45);
   centerWarmFill.position.set(0, 14.5, 0);
   centerWarmFill.visible = false;
   nightGroup.add(centerWarmFill);
   nightFloodLights.push(centerWarmFill);
 
-  // Subtle Additive Warm Golden Ground Light-Pool Decals on the court floor
+  // Subtle Additive Warm Golden Ground Light-Pool Decals on the court floor (all 8 floodlight aim targets)
   const poolGeo = new THREE.PlaneGeometry(19.5, 19.5);
   const poolMat = new THREE.MeshBasicMaterial({
     map: groundPoolTex,
     color: 0xffd580,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.14,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  const poolCoords: Array<[number, number]> = [
-    [-14.5, -14.5],
-    [14.5, -14.5],
-    [14.5, 14.5],
-    [-14.5, 14.5],
-    [0, -15.5],
-    [0, 15.5],
-    [-15.5, 0],
-    [15.5, 0],
-  ];
-  for (const [px, pz] of poolCoords) {
+  for (const spec of towerSpecs) {
     const pool = new THREE.Mesh(poolGeo, poolMat);
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(px, 0.018, pz);
+    pool.position.set(spec.x * 0.5, 0.018, spec.z * 0.5);
     pool.renderOrder = 2;
+    pool.visible = false;
     nightGroup.add(pool);
+    nightFloorPools.push(pool);
   }
 
   // Clearly Visible Draped Festival String Lights slightly INSIDE/ABOVE the perimeter fence
@@ -1258,7 +1253,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     nightMode = enabled;
 
     if (enabled) {
-      floorMat.color.setHex(0x7c92b3);
+      floorMat.color.setHex(0x8ea8cc);
       floorMat.emissiveIntensity = 0;
       floorMat.roughness = 0.36;
       floorMat.metalness = 0.08;
@@ -1295,6 +1290,12 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     nightGroup.visible = enabled;
     for (const light of nightFloodLights) {
       light.visible = enabled;
+    }
+    for (const beam of nightFloodBeams) {
+      beam.visible = enabled;
+    }
+    for (const pool of nightFloorPools) {
+      pool.visible = enabled;
     }
   };
 
@@ -1378,6 +1379,8 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     nightEmissiveBarriers.length = 0;
     nightBumperMats.length = 0;
     nightFloodLights.length = 0;
+    nightFloodBeams.length = 0;
+    nightFloorPools.length = 0;
     ownedTextures.length = 0;
   };
 

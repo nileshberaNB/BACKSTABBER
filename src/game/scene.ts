@@ -794,20 +794,20 @@ export class BackstabberEngine {
       this.cloudMat.emissive.setHex(0x3a5da8);
       this.cloudMat.emissiveIntensity = 0.92;
 
-      // High-contrast stadium night lighting: deep twilight hemisphere + cool moonlight + subtle warm bounce
-      this.hemiLight.color.setHex(0x1f366b);
-      this.hemiLight.groundColor.setHex(0x0f1933);
-      this.hemiLight.intensity = 0.26;
+      // High-contrast stadium night lighting: balanced twilight hemisphere + cool moonlight + subtle warm bounce
+      this.hemiLight.color.setHex(0x28437d);
+      this.hemiLight.groundColor.setHex(0x162445);
+      this.hemiLight.intensity = 0.42;
 
-      this.sunLight.color.setHex(0x6d98f0);
-      this.sunLight.intensity = 0.38;
+      this.sunLight.color.setHex(0x7ca6f7);
+      this.sunLight.intensity = 0.58;
       this.sunLight.position.set(20, 34, -28);
 
-      this.bounceFill.color.setHex(0xffd89c);
-      this.bounceFill.intensity = 0.1;
+      this.bounceFill.color.setHex(0xffe0a8);
+      this.bounceFill.intensity = 0.18;
 
-      this.scene.environmentIntensity = 0.1;
-      this.renderer.toneMappingExposure = 0.94;
+      this.scene.environmentIntensity = 0.18;
+      this.renderer.toneMappingExposure = 1.0;
     } else {
       // Restore exact original sunlit daytime sky, fog, clouds, and lighting
       this.scene.background = new THREE.Color(0x87cefa);
