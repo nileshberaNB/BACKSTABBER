@@ -111,7 +111,8 @@ function detectSoftwareGl(): boolean {
 }
 
 /**
- * Vast sunny daytime sky dome gradient with crisp azure zenith and breezy pastel horizon.
+ * Clean sunny park daytime sky dome gradient: crisp azure zenith into bright pastel sky-blue
+ * and a soft park-green-tinted horizon.
  */
 function createSkyDomeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -120,31 +121,31 @@ function createSkyDomeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#1D8CF8');
-  grad.addColorStop(0.28, '#3FB4FF');
-  grad.addColorStop(0.46, '#8CD7FF');
-  grad.addColorStop(0.54, '#D2F1FF');
-  grad.addColorStop(0.62, '#B5E8C8');
-  grad.addColorStop(1.0, '#6BC47D');
+  grad.addColorStop(0.0, '#2288F0');
+  grad.addColorStop(0.26, '#54B8FF');
+  grad.addColorStop(0.45, '#9EE0FF');
+  grad.addColorStop(0.53, '#D8F0FF');
+  grad.addColorStop(0.61, '#BEE8C8');
+  grad.addColorStop(1.0, '#72C680');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // Soft warm sunlit glow disc in upper sky
-  const sunGrad = ctx.createRadialGradient(230, 138, 12, 230, 138, 170);
-  sunGrad.addColorStop(0.0, 'rgba(255, 253, 230, 0.95)');
-  sunGrad.addColorStop(0.22, 'rgba(255, 248, 200, 0.55)');
-  sunGrad.addColorStop(0.6, 'rgba(255, 245, 210, 0.14)');
-  sunGrad.addColorStop(1.0, 'rgba(255, 245, 210, 0)');
+  // Warm golden-afternoon sun glow disc in the crisp blue sky
+  const sunGrad = ctx.createRadialGradient(240, 165, 12, 240, 165, 175);
+  sunGrad.addColorStop(0.0, 'rgba(255, 252, 232, 0.95)');
+  sunGrad.addColorStop(0.24, 'rgba(255, 244, 200, 0.54)');
+  sunGrad.addColorStop(0.6, 'rgba(255, 242, 208, 0.14)');
+  sunGrad.addColorStop(1.0, 'rgba(255, 242, 208, 0)');
   ctx.fillStyle = sunGrad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // Soft high-altitude wispy painted clouds along the distant horizon
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  // Soft white wispy clouds along the distant horizon
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
   for (let i = 0; i < 16; i++) {
     const cx = (i * 67 + 40) % 1024;
-    const cy = 228 + Math.sin(i * 1.9) * 26;
-    const rx = 55 + (i % 4) * 22;
-    const ry = 12 + (i % 3) * 6;
+    const cy = 224 + Math.sin(i * 1.9) * 24;
+    const rx = 56 + (i % 4) * 22;
+    const ry = 11 + (i % 3) * 5;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -459,8 +460,8 @@ export class BackstabberEngine {
     container.appendChild(canvas);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x87cefa);
-    this.scene.fog = new THREE.FogExp2(0xd2f1ff, 0.012);
+    this.scene.background = new THREE.Color(0x6ec3ff);
+    this.scene.fog = new THREE.FogExp2(0xd8f0ff, 0.0075);
 
     this.camera = new THREE.PerspectiveCamera(
       75,
@@ -557,15 +558,15 @@ export class BackstabberEngine {
   }
 
   private buildLighting(): void {
-    // Warm sunlit sky + crisp sky-blue ground bounce ambient fill
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x55aaff, 0.9);
+    // Sunny park sky + fresh sunlit grass/sky ground bounce ambient fill
+    const hemi = new THREE.HemisphereLight(0xfff8ec, 0x62a878, 0.82);
     hemi.position.set(0, 50, 0);
     this.scene.add(hemi);
     this.hemiLight = hemi;
 
-    // Crisp natural sunlight casting soft drop-shadows across the sports court
-    const sunLight = new THREE.DirectionalLight(0xfff5e0, 1.5);
-    sunLight.position.set(24, 38, 18);
+    // Warm golden-afternoon angled sunlight casting crisp diagonal shadows across the sports court
+    const sunLight = new THREE.DirectionalLight(0xffe8c2, 1.65);
+    sunLight.position.set(34, 24, 22);
     if (!this.isSoftwareGl) {
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
@@ -582,9 +583,9 @@ export class BackstabberEngine {
     this.scene.add(sunLight);
     this.sunLight = sunLight;
 
-    // Gentle warm sky-bounce fill light from opposite direction so shadows stay cheerful and pastel
-    const bounceFill = new THREE.DirectionalLight(0xffe9c7, 0.35);
-    bounceFill.position.set(-22, 16, -20);
+    // Cool sky fill light from opposite angle for crisp warm/cool shadow contrast
+    const bounceFill = new THREE.DirectionalLight(0xb8e0ff, 0.3);
+    bounceFill.position.set(-24, 14, -20);
     this.scene.add(bounceFill);
     this.bounceFill = bounceFill;
   }
@@ -608,8 +609,8 @@ export class BackstabberEngine {
     // Soft, fluffy 3D procedural cloud clusters drifting gently overhead
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0xe6f6ff,
-      emissiveIntensity: 0.42,
+      emissive: 0xeaf6ff,
+      emissiveIntensity: 0.4,
       roughness: 0.96,
       metalness: 0.0,
       fog: false,
@@ -816,26 +817,27 @@ export class BackstabberEngine {
       this.scene.environmentIntensity = 0.18;
       this.renderer.toneMappingExposure = 1.0;
     } else {
-      // Restore exact original sunlit daytime sky, fog, clouds, and lighting
-      this.scene.background = new THREE.Color(0x87cefa);
-      this.scene.fog = new THREE.FogExp2(0xd2f1ff, 0.012);
+      // Fresh sunny park sky, crisp sky-blue horizon fog, sunlit clouds, and warm golden-afternoon sunlight
+      this.scene.background = new THREE.Color(0x6ec3ff);
+      this.scene.fog = new THREE.FogExp2(0xd8f0ff, 0.0075);
       this.skyMat.map = this.daySkyTex;
       this.skyMat.needsUpdate = true;
 
       this.cloudMat.color.setHex(0xffffff);
-      this.cloudMat.emissive.setHex(0xe6f6ff);
-      this.cloudMat.emissiveIntensity = 0.42;
+      this.cloudMat.emissive.setHex(0xeaf6ff);
+      this.cloudMat.emissiveIntensity = 0.4;
 
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0x55aaff);
-      this.hemiLight.intensity = 0.9;
+      this.hemiLight.color.setHex(0xfff8ec);
+      this.hemiLight.groundColor.setHex(0x62a878);
+      this.hemiLight.intensity = 0.82;
 
-      this.sunLight.color.setHex(0xfff5e0);
-      this.sunLight.intensity = 1.5;
-      this.sunLight.position.set(24, 38, 18);
+      this.sunLight.color.setHex(0xffe8c2);
+      this.sunLight.intensity = 1.65;
+      this.sunLight.position.set(34, 24, 22);
 
-      this.bounceFill.color.setHex(0xffe9c7);
-      this.bounceFill.intensity = 0.35;
+      this.bounceFill.color.setHex(0xb8e0ff);
+      this.bounceFill.intensity = 0.3;
+      this.bounceFill.position.set(-24, 14, -20);
 
       this.scene.environmentIntensity = 0.42;
       this.renderer.toneMappingExposure = 1.0;

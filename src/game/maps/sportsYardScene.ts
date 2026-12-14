@@ -530,12 +530,13 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   grassPlane.receiveShadow = true;
   root.add(grassPlane);
 
-  // Clean Light Cream / Off-White Matte Sports-Court Tiled Grid Floor
+  // Original Matte Square Sports-Court Tiled Grid Floor (consistent in both Day & Night Mode)
   const floorTex = createSportsCourtTileTexture(maxAnisotropy);
   ownedTextures.push(floorTex);
   const floorGeo = new THREE.PlaneGeometry(size, size);
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
+    color: 0xe8e4d8,
     roughness: 0.9,
     metalness: 0.0,
   });
@@ -958,6 +959,11 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     roughness: 0.45,
     metalness: 0.55,
   });
+  const unlitLampFaceMat = new THREE.MeshStandardMaterial({
+    color: 0x151e2e,
+    roughness: 0.36,
+    metalness: 0.45,
+  });
   const floodBulbMat = new THREE.MeshBasicMaterial({
     color: 0xfff6cc,
     toneMapped: false,
@@ -989,10 +995,12 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const crossArmGeo = new THREE.BoxGeometry(4.6, 0.26, 0.28);
   const headHousingGeo = new THREE.BoxGeometry(4.4, 2.1, 0.52);
   const hoodVisorGeo = new THREE.BoxGeometry(4.52, 0.12, 0.88);
+  const unlitCellGeo = new THREE.BoxGeometry(0.76, 0.64, 0.08);
   const bulbCellGeo = new THREE.BoxGeometry(0.78, 0.66, 0.14);
   const beamGeo = new THREE.CylinderGeometry(1.6, 10.5, 22, 32, 1, true);
   beamGeo.translate(0, -11, 0); // narrow top at local (0, 0, 0), flaring down along -Y
   const beamDownAxis = new THREE.Vector3(0, -1, 0);
+  const nightTowerGlowGroups: THREE.Group[] = [];
   const nightFloodBeams: THREE.Mesh[] = [];
   const nightFloorPools: THREE.Mesh[] = [];
 
@@ -1081,13 +1089,22 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     topVisor.position.set(0, 1.05, 0.34);
     headGroup.add(topVisor);
 
+    // Night-only glowing bulbs & additive halo (hidden in Day Mode so towers look naturally unlit)
+    const nightHeadGlow = new THREE.Group();
+    nightHeadGlow.visible = false;
+
     for (let col = 0; col < 4; col++) {
       for (let row = 0; row < 2; row++) {
         const bx = -1.44 + col * 0.96;
         const by = -0.45 + row * 0.9;
+
+        const unlitCell = new THREE.Mesh(unlitCellGeo, unlitLampFaceMat);
+        unlitCell.position.set(bx, by, 0.25);
+        headGroup.add(unlitCell);
+
         const bulb = new THREE.Mesh(bulbCellGeo, floodBulbMat);
         bulb.position.set(bx, by, 0.28);
-        headGroup.add(bulb);
+        nightHeadGlow.add(bulb);
       }
     }
 
@@ -1095,10 +1112,14 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     haloSprite.scale.set(11.4, 11.4, 1);
     haloSprite.position.set(0, 0, 0.48);
     haloSprite.renderOrder = 5;
-    headGroup.add(haloSprite);
+    nightHeadGlow.add(haloSprite);
+
+    headGroup.add(nightHeadGlow);
+    nightTowerGlowGroups.push(nightHeadGlow);
 
     tower.add(headGroup);
-    nightGroup.add(tower);
+    // Physical stadium floodlight tower stays visible in both Day (unlit) and Night (lit)
+    root.add(tower);
 
     // Volumetric light beam aimed from this pole's glowing lamp face inward onto the court (all 8 poles)
     const invTowerLen = 1 / Math.hypot(tx, tz);
@@ -1247,6 +1268,199 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   root.add(nightGroup);
 
   // ---------------------------------------------------------------------------
+  // 3b. Decorative Park Perimeter: Low-Poly Park Trees & Trimmed Hedges (Day & Night, Zero Collision)
+  // ---------------------------------------------------------------------------
+  const parkPerimeterGroup = new THREE.Group();
+  parkPerimeterGroup.name = 'sports_yard:park_perimeter';
+
+  const parkTrunkDayHex = 0x7c5836;
+  const parkTrunkNightHex = 0x3b2c22;
+  const parkTreeDayHexes = [0x52b75b, 0x68c762, 0x3fa34d];
+  const parkTreeNightHexes = [0x264a38, 0x2c523d, 0x1f3d2e];
+  const parkHedgeDayHex = 0x49a852;
+  const parkHedgeNightHex = 0x224432;
+  const hedgeCurbDayHex = 0xd6d3cb;
+  const hedgeCurbNightHex = 0x4e5c70;
+
+  const parkTrunkMat = new THREE.MeshStandardMaterial({
+    color: parkTrunkDayHex,
+    roughness: 0.92,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const parkTreeMats = parkTreeDayHexes.map(
+    (hex) =>
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        roughness: 0.88,
+        metalness: 0.0,
+        flatShading: true,
+      }),
+  );
+  const parkHedgeMat = new THREE.MeshStandardMaterial({
+    color: parkHedgeDayHex,
+    roughness: 0.9,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const hedgeCurbMat = new THREE.MeshStandardMaterial({
+    color: hedgeCurbDayHex,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+
+  // Stylized Low-Poly Park Trees (22 trees in a natural ring outside bleachers & floodlight poles)
+  const treeBaseY = -0.06;
+  const treeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 1.0, 7);
+  const treeBranchGeo = new THREE.CylinderGeometry(0.11, 0.16, 1.0, 6);
+  const treeCrownIcoGeo = new THREE.IcosahedronGeometry(1.55, 0);
+  const treeCrownDodecGeo = new THREE.DodecahedronGeometry(1.42, 0);
+
+  const treeSpecs: Array<{
+    x: number;
+    z: number;
+    height: number;
+    col: number;
+    rot: number;
+    crownScale: number;
+  }> = [
+    // North park grove
+    { x: -24, z: -36, height: 6.4, col: 0, rot: 0.3, crownScale: 1.12 },
+    { x: -12, z: -41, height: 5.5, col: 1, rot: 1.1, crownScale: 1.0 },
+    { x: 11, z: -39, height: 7.1, col: 2, rot: 2.2, crownScale: 1.18 },
+    { x: 25, z: -37, height: 5.8, col: 0, rot: 0.8, crownScale: 1.04 },
+    { x: 0, z: -49, height: 7.4, col: 1, rot: 1.7, crownScale: 1.22 },
+    // East park grove
+    { x: 37, z: -24, height: 6.6, col: 2, rot: 2.6, crownScale: 1.14 },
+    { x: 41, z: -10, height: 5.2, col: 0, rot: 0.5, crownScale: 0.96 },
+    { x: 39, z: 12, height: 6.9, col: 1, rot: 1.9, crownScale: 1.16 },
+    { x: 36, z: 26, height: 5.6, col: 2, rot: 2.9, crownScale: 1.02 },
+    { x: 49, z: 2, height: 7.3, col: 0, rot: 1.3, crownScale: 1.2 },
+    // South park grove
+    { x: 23, z: 37, height: 6.2, col: 1, rot: 0.7, crownScale: 1.1 },
+    { x: 10, z: 42, height: 4.9, col: 2, rot: 2.0, crownScale: 0.94 },
+    { x: -11, z: 39, height: 6.8, col: 0, rot: 1.4, crownScale: 1.15 },
+    { x: -24, z: 36, height: 5.7, col: 1, rot: 2.7, crownScale: 1.05 },
+    { x: -2, z: 50, height: 7.5, col: 2, rot: 0.4, crownScale: 1.24 },
+    // West park grove
+    { x: -37, z: 23, height: 6.3, col: 0, rot: 1.8, crownScale: 1.12 },
+    { x: -42, z: 9, height: 5.1, col: 1, rot: 0.9, crownScale: 0.95 },
+    { x: -39, z: -12, height: 7.0, col: 2, rot: 2.5, crownScale: 1.18 },
+    { x: -36, z: -25, height: 5.4, col: 0, rot: 1.2, crownScale: 1.0 },
+    { x: -50, z: -2, height: 7.2, col: 1, rot: 2.1, crownScale: 1.2 },
+    // Outer diagonal accent trees for fuller park skyline
+    { x: -35, z: -38, height: 6.7, col: 2, rot: 0.6, crownScale: 1.16 },
+    { x: 36, z: 38, height: 6.5, col: 0, rot: 1.5, crownScale: 1.14 },
+  ];
+
+  for (let i = 0; i < treeSpecs.length; i++) {
+    const t = treeSpecs[i];
+    const tree = new THREE.Group();
+    tree.position.set(t.x, treeBaseY, t.z);
+    tree.rotation.y = t.rot;
+
+    const trunkH = t.height * 0.46;
+    const trunk = new THREE.Mesh(treeTrunkGeo, parkTrunkMat);
+    trunk.scale.set(1, trunkH, 1);
+    trunk.position.y = trunkH / 2;
+    trunk.castShadow = !isSoftwareGl;
+    trunk.receiveShadow = true;
+    tree.add(trunk);
+
+    // Subtle angled side branch nub
+    const branch = new THREE.Mesh(treeBranchGeo, parkTrunkMat);
+    branch.scale.set(1, trunkH * 0.36, 1);
+    branch.position.set(0.32, trunkH * 0.72, 0.08);
+    branch.rotation.z = -0.68;
+    tree.add(branch);
+
+    const crownMatPrimary = parkTreeMats[t.col % parkTreeMats.length];
+    const crownMatSecondary = parkTreeMats[(t.col + 1) % parkTreeMats.length];
+    const primaryGeo = i % 2 === 0 ? treeCrownIcoGeo : treeCrownDodecGeo;
+    const secondaryGeo = i % 2 === 0 ? treeCrownDodecGeo : treeCrownIcoGeo;
+
+    const mainCrown = new THREE.Mesh(primaryGeo, crownMatPrimary);
+    mainCrown.scale.set(t.crownScale * 1.12, t.crownScale * 0.92, t.crownScale * 1.08);
+    mainCrown.position.set(0, trunkH + t.crownScale * 1.05, 0);
+    mainCrown.castShadow = !isSoftwareGl;
+    mainCrown.receiveShadow = true;
+    tree.add(mainCrown);
+
+    const upperPuff = new THREE.Mesh(secondaryGeo, crownMatSecondary);
+    upperPuff.scale.set(t.crownScale * 0.78, t.crownScale * 0.72, t.crownScale * 0.78);
+    upperPuff.position.set(-0.35 * t.crownScale, trunkH + t.crownScale * 1.85, 0.22 * t.crownScale);
+    upperPuff.rotation.y = 0.8;
+    upperPuff.castShadow = !isSoftwareGl;
+    tree.add(upperPuff);
+
+    const sidePuff = new THREE.Mesh(secondaryGeo, crownMatSecondary);
+    sidePuff.scale.set(t.crownScale * 0.68, t.crownScale * 0.6, t.crownScale * 0.68);
+    sidePuff.position.set(0.75 * t.crownScale, trunkH + t.crownScale * 0.82, -0.25 * t.crownScale);
+    sidePuff.rotation.y = 1.4;
+    tree.add(sidePuff);
+
+    parkPerimeterGroup.add(tree);
+  }
+
+  // Trimmed Low-Poly Hedges arranged neatly along outer corners & sides outside the fence/bleachers
+  const hedgeTuftGeo = new THREE.DodecahedronGeometry(0.62, 0);
+  const buildHedgeRow = (cx: number, cz: number, length: number, rotY: number) => {
+    const hedge = new THREE.Group();
+    hedge.position.set(cx, treeBaseY, cz);
+    hedge.rotation.y = rotY;
+
+    // Low stone border curb
+    const curbGeo = new THREE.BoxGeometry(length + 0.24, 0.16, 1.24);
+    const curb = new THREE.Mesh(curbGeo, hedgeCurbMat);
+    curb.position.y = 0.08;
+    curb.receiveShadow = true;
+    hedge.add(curb);
+
+    // Main trimmed hedge block (height ~1.15)
+    const bodyGeo = new THREE.BoxGeometry(length, 1.04, 1.05);
+    const body = new THREE.Mesh(bodyGeo, parkHedgeMat);
+    body.position.y = 0.14 + 0.52;
+    body.castShadow = !isSoftwareGl;
+    body.receiveShadow = true;
+    hedge.add(body);
+
+    // Subtle faceted top foliage crown puffs along the trimmed hedge so it reads lush & stylized
+    const tuftCount = Math.max(3, Math.round(length / 1.45));
+    for (let k = 0; k < tuftCount; k++) {
+      const frac = tuftCount === 1 ? 0 : k / (tuftCount - 1) - 0.5;
+      const tuft = new THREE.Mesh(hedgeTuftGeo, parkHedgeMat);
+      tuft.scale.set(1.05, 0.42, 0.92);
+      tuft.position.set(frac * (length - 0.9), 1.12 + (k % 2) * 0.04, ((k % 3) - 1) * 0.05);
+      tuft.rotation.y = k * 0.7;
+      hedge.add(tuft);
+    }
+
+    parkPerimeterGroup.add(hedge);
+  };
+
+  // Neat side hedge runs between the bleachers (±11) and corner floodlights (±25.6)
+  buildHedgeRow(-17.8, -26.4, 7.6, 0);
+  buildHedgeRow(17.8, -26.4, 7.6, 0);
+  buildHedgeRow(-17.8, 26.4, 7.6, 0);
+  buildHedgeRow(17.8, 26.4, 7.6, 0);
+  buildHedgeRow(-26.4, -17.8, 7.6, Math.PI / 2);
+  buildHedgeRow(-26.4, 17.8, 7.6, Math.PI / 2);
+  buildHedgeRow(26.4, -17.8, 7.6, Math.PI / 2);
+  buildHedgeRow(26.4, 17.8, 7.6, Math.PI / 2);
+
+  // Outer corner L-hedges framing outside the corner floodlight towers
+  buildHedgeRow(-26.2, -30.2, 6.4, 0);
+  buildHedgeRow(-30.2, -26.2, 6.4, Math.PI / 2);
+  buildHedgeRow(26.2, -30.2, 6.4, 0);
+  buildHedgeRow(30.2, -26.2, 6.4, Math.PI / 2);
+  buildHedgeRow(26.2, 30.2, 6.4, 0);
+  buildHedgeRow(30.2, 26.2, 6.4, Math.PI / 2);
+  buildHedgeRow(-26.2, 30.2, 6.4, 0);
+  buildHedgeRow(-30.2, 26.2, 6.4, Math.PI / 2);
+
+  root.add(parkPerimeterGroup);
+
+  // ---------------------------------------------------------------------------
   // 4. Map Lifecycle Methods (setNightMode, update, dispose)
   // ---------------------------------------------------------------------------
   const setNightMode = (enabled: boolean): void => {
@@ -1262,8 +1476,14 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       dasherMat.color.setHex(0x9fb2cc);
       fenceMat.color.setHex(0xb8c7dc);
       steelPostMat.color.setHex(0xa6b7ce);
+      parkTrunkMat.color.setHex(parkTrunkNightHex);
+      parkHedgeMat.color.setHex(parkHedgeNightHex);
+      hedgeCurbMat.color.setHex(hedgeCurbNightHex);
+      for (let i = 0; i < parkTreeMats.length; i++) {
+        parkTreeMats[i].color.setHex(parkTreeNightHexes[i]);
+      }
     } else {
-      floorMat.color.setHex(0xffffff);
+      floorMat.color.setHex(0xe8e4d8);
       floorMat.emissiveIntensity = 0;
       floorMat.roughness = 0.9;
       floorMat.metalness = 0.0;
@@ -1272,6 +1492,12 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       dasherMat.color.setHex(0xffffff);
       fenceMat.color.setHex(0xffffff);
       steelPostMat.color.setHex(0xf1f5f9);
+      parkTrunkMat.color.setHex(parkTrunkDayHex);
+      parkHedgeMat.color.setHex(parkHedgeDayHex);
+      hedgeCurbMat.color.setHex(hedgeCurbDayHex);
+      for (let i = 0; i < parkTreeMats.length; i++) {
+        parkTreeMats[i].color.setHex(parkTreeDayHexes[i]);
+      }
     }
 
     for (const item of nightEmissiveBarriers) {
@@ -1288,6 +1514,9 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }
 
     nightGroup.visible = enabled;
+    for (const glowGroup of nightTowerGlowGroups) {
+      glowGroup.visible = enabled;
+    }
     for (const light of nightFloodLights) {
       light.visible = enabled;
     }
@@ -1379,6 +1608,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     nightEmissiveBarriers.length = 0;
     nightBumperMats.length = 0;
     nightFloodLights.length = 0;
+    nightTowerGlowGroups.length = 0;
     nightFloodBeams.length = 0;
     nightFloorPools.length = 0;
     ownedTextures.length = 0;
