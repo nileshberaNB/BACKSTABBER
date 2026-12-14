@@ -521,6 +521,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const grassGeo = new THREE.PlaneGeometry(280, 280);
   const grassMat = new THREE.MeshStandardMaterial({
     map: grassTex,
+    color: 0xeaf5e8,
     roughness: 0.95,
     metalness: 0.0,
   });
@@ -536,8 +537,8 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const floorGeo = new THREE.PlaneGeometry(size, size);
   const floorMat = new THREE.MeshStandardMaterial({
     map: floorTex,
-    color: 0xe8e4d8,
-    roughness: 0.9,
+    color: 0xdcd6c8,
+    roughness: 0.92,
     metalness: 0.0,
   });
   const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -1483,11 +1484,11 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
         parkTreeMats[i].color.setHex(parkTreeNightHexes[i]);
       }
     } else {
-      floorMat.color.setHex(0xe8e4d8);
+      floorMat.color.setHex(0xdcd6c8);
       floorMat.emissiveIntensity = 0;
-      floorMat.roughness = 0.9;
+      floorMat.roughness = 0.92;
       floorMat.metalness = 0.0;
-      grassMat.color.setHex(0xffffff);
+      grassMat.color.setHex(0xeaf5e8);
       markingsMat.color.setHex(0xffffff);
       dasherMat.color.setHex(0xffffff);
       fenceMat.color.setHex(0xffffff);

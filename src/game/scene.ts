@@ -121,11 +121,11 @@ function createSkyDomeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#2288F0');
-  grad.addColorStop(0.26, '#54B8FF');
-  grad.addColorStop(0.45, '#9EE0FF');
-  grad.addColorStop(0.53, '#D8F0FF');
-  grad.addColorStop(0.61, '#BEE8C8');
+  grad.addColorStop(0.0, '#1565D8');
+  grad.addColorStop(0.25, '#3E9CF5');
+  grad.addColorStop(0.44, '#9BD5FF');
+  grad.addColorStop(0.52, '#FBE5C2');
+  grad.addColorStop(0.6, '#A8DFB5');
   grad.addColorStop(1.0, '#72C680');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
@@ -445,7 +445,7 @@ export class BackstabberEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -460,8 +460,8 @@ export class BackstabberEngine {
     container.appendChild(canvas);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x6ec3ff);
-    this.scene.fog = new THREE.FogExp2(0xd8f0ff, 0.0075);
+    this.scene.background = new THREE.Color(0x4aa3f0);
+    this.scene.fog = new THREE.FogExp2(0xdceeff, 0.0065);
 
     this.camera = new THREE.PerspectiveCamera(
       75,
@@ -477,7 +477,7 @@ export class BackstabberEngine {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = envTex;
-    this.scene.environmentIntensity = 0.42;
+    this.scene.environmentIntensity = 0.22;
     this.arenaDisposables.push(envTex);
     pmrem.dispose();
 
@@ -558,15 +558,15 @@ export class BackstabberEngine {
   }
 
   private buildLighting(): void {
-    // Sunny park sky + fresh sunlit grass/sky ground bounce ambient fill
-    const hemi = new THREE.HemisphereLight(0xfff8ec, 0x62a878, 0.82);
+    // Low-wash golden-afternoon hemisphere with cool deep shadow bounce
+    const hemi = new THREE.HemisphereLight(0xfff1dc, 0x3b5984, 0.42);
     hemi.position.set(0, 50, 0);
     this.scene.add(hemi);
     this.hemiLight = hemi;
 
-    // Warm golden-afternoon angled sunlight casting crisp diagonal shadows across the sports court
-    const sunLight = new THREE.DirectionalLight(0xffe8c2, 1.65);
-    sunLight.position.set(34, 24, 22);
+    // Punchy low-angle golden-afternoon sunlight casting long, crisp diagonal shadows
+    const sunLight = new THREE.DirectionalLight(0xffdda6, 2.2);
+    sunLight.position.set(38, 19, 24);
     if (!this.isSoftwareGl) {
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
@@ -576,15 +576,15 @@ export class BackstabberEngine {
       sunLight.shadow.camera.right = 28;
       sunLight.shadow.camera.top = 28;
       sunLight.shadow.camera.bottom = -28;
-      sunLight.shadow.radius = 3;
+      sunLight.shadow.radius = 2.2;
       sunLight.shadow.bias = -0.0004;
       sunLight.shadow.normalBias = 0.025;
     }
     this.scene.add(sunLight);
     this.sunLight = sunLight;
 
-    // Cool sky fill light from opposite angle for crisp warm/cool shadow contrast
-    const bounceFill = new THREE.DirectionalLight(0xb8e0ff, 0.3);
+    // Subtle cool sky fill light from opposite angle for deep warm/cool wall contrast
+    const bounceFill = new THREE.DirectionalLight(0x8ec5ff, 0.12);
     bounceFill.position.set(-24, 14, -20);
     this.scene.add(bounceFill);
     this.bounceFill = bounceFill;
@@ -608,9 +608,9 @@ export class BackstabberEngine {
 
     // Soft, fluffy 3D procedural cloud clusters drifting gently overhead
     this.cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xeaf6ff,
-      emissiveIntensity: 0.4,
+      color: 0xfff6e8,
+      emissive: 0xffd9a8,
+      emissiveIntensity: 0.22,
       roughness: 0.96,
       metalness: 0.0,
       fog: false,
@@ -817,30 +817,31 @@ export class BackstabberEngine {
       this.scene.environmentIntensity = 0.18;
       this.renderer.toneMappingExposure = 1.0;
     } else {
-      // Fresh sunny park sky, crisp sky-blue horizon fog, sunlit clouds, and warm golden-afternoon sunlight
-      this.scene.background = new THREE.Color(0x6ec3ff);
-      this.scene.fog = new THREE.FogExp2(0xd8f0ff, 0.0075);
+      // Rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
+      this.scene.background = new THREE.Color(0x4aa3f0);
+      this.scene.fog = new THREE.FogExp2(0xdceeff, 0.0065);
       this.skyMat.map = this.daySkyTex;
       this.skyMat.needsUpdate = true;
 
-      this.cloudMat.color.setHex(0xffffff);
-      this.cloudMat.emissive.setHex(0xeaf6ff);
-      this.cloudMat.emissiveIntensity = 0.4;
+      this.cloudMat.color.setHex(0xfff6e8);
+      this.cloudMat.emissive.setHex(0xffd9a8);
+      this.cloudMat.emissiveIntensity = 0.22;
 
-      this.hemiLight.color.setHex(0xfff8ec);
-      this.hemiLight.groundColor.setHex(0x62a878);
-      this.hemiLight.intensity = 0.82;
+      this.hemiLight.color.setHex(0xfff1dc);
+      this.hemiLight.groundColor.setHex(0x3b5984);
+      this.hemiLight.intensity = 0.42;
 
-      this.sunLight.color.setHex(0xffe8c2);
-      this.sunLight.intensity = 1.65;
-      this.sunLight.position.set(34, 24, 22);
+      this.sunLight.color.setHex(0xffdda6);
+      this.sunLight.intensity = 2.2;
+      this.sunLight.position.set(38, 19, 24);
+      this.sunLight.shadow.radius = 2.2;
 
-      this.bounceFill.color.setHex(0xb8e0ff);
-      this.bounceFill.intensity = 0.3;
+      this.bounceFill.color.setHex(0x8ec5ff);
+      this.bounceFill.intensity = 0.12;
       this.bounceFill.position.set(-24, 14, -20);
 
-      this.scene.environmentIntensity = 0.42;
-      this.renderer.toneMappingExposure = 1.0;
+      this.scene.environmentIntensity = 0.22;
+      this.renderer.toneMappingExposure = 1.04;
     }
 
     if (this.nightSkyGroup) {
