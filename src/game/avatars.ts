@@ -135,6 +135,35 @@ function getContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Compact chunky low-poly 5-point star geometry for the arcade dizzy-stun halo.
+ */
+function createStunStarGeometry(): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  const outerR = 0.095;
+  const innerR = 0.044;
+  const spikes = 5;
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / spikes - Math.PI / 2;
+    const x = Math.cos(angle) * r;
+    const y = Math.sin(angle) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.032,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.008,
+    bevelSegments: 1,
+  });
+  geo.center();
+  return geo;
+}
+
+/**
  * Draws a razor-sharp 512x256 holographic sports-tag ID backplate.
  * Dark-backed high-contrast border with glowing white 5-digit numbers readable at medium range in bright daylight.
  */
@@ -729,6 +758,53 @@ export function createAgentAvatar(
     headGroup.add(hairTop);
   }
 
+  // 6b. Arcade Dizzy Stun Stars Halo (visible only while stunned)
+  const stunStarsGroup = new THREE.Group();
+  stunStarsGroup.position.set(0, 0.6, 0);
+  stunStarsGroup.visible = false;
+  headGroup.add(stunStarsGroup);
+
+  const stunStarMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffe63b,
+      emissive: 0xffd700,
+      emissiveIntensity: 0.5,
+      roughness: 0.2,
+      flatShading: true,
+    }),
+  );
+  const stunStarGeo = trackGeo(createStunStarGeometry());
+  const stunSparkleMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfff49a,
+      toneMapped: false,
+    }),
+  );
+  const stunSparkleGeo = trackGeo(new THREE.OctahedronGeometry(0.028, 0));
+
+  const stunStars: THREE.Mesh[] = [];
+  const stunSparkles: THREE.Mesh[] = [];
+  const starCount = 5;
+  const starRingRadius = 0.38;
+  const sparkleRingRadius = 0.34;
+  for (let i = 0; i < starCount; i++) {
+    const angle = i * ((Math.PI * 2) / starCount);
+    const star = new THREE.Mesh(stunStarGeo, stunStarMat);
+    star.position.set(Math.cos(angle) * starRingRadius, 0, Math.sin(angle) * starRingRadius);
+    stunStarsGroup.add(star);
+    stunStars.push(star);
+
+    const sparkleAngle = (i + 0.5) * ((Math.PI * 2) / starCount);
+    const sparkle = new THREE.Mesh(stunSparkleGeo, stunSparkleMat);
+    sparkle.position.set(
+      Math.cos(sparkleAngle) * sparkleRingRadius,
+      0,
+      Math.sin(sparkleAngle) * sparkleRingRadius,
+    );
+    stunStarsGroup.add(sparkle);
+    stunSparkles.push(sparkle);
+  }
+
   // 7. Sporty Backpack & Single-Sided Glowing Holographic 5-Digit ID Backplate strictly on BACK (+Z)
   const backpack = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(0.56, 0.44, 0.16)),
@@ -985,10 +1061,25 @@ export function createAgentAvatar(
         (turnBank + strafeBank) * 0.42 -
         s * 0.025 * fwdAmp;
 
+      stunStarsGroup.visible = stunned;
       if (stunned) {
-        // Playful dizzy wobble when stunned by a decoy trap
+        // Playful dizzy wobble + spinning arcade yellow stars halo when stunned by a decoy trap
         group.rotation.z = Math.sin(timeSec * 38) * 0.095;
         headGroup.rotation.y = Math.sin(timeSec * 16) * 0.22;
+
+        stunStarsGroup.rotation.y = timeSec * 4.2;
+        stunStarsGroup.rotation.z = Math.sin(timeSec * 3.5) * 0.1;
+        for (let idx = 0; idx < stunStars.length; idx++) {
+          const star = stunStars[idx];
+          star.rotation.y = timeSec * 5.0;
+          star.rotation.x = timeSec * 2.0;
+          star.position.y = Math.sin(timeSec * 8.0 + idx * 1.25) * 0.04;
+
+          const sparkle = stunSparkles[idx];
+          sparkle.position.y = Math.cos(timeSec * 7.2 + idx * 1.25) * 0.045;
+          sparkle.rotation.y = -timeSec * 4.0;
+          sparkle.scale.setScalar(0.75 + Math.sin(timeSec * 10.0 + idx * 1.4) * 0.3);
+        }
       } else {
         group.rotation.z = 0;
       }
@@ -1001,6 +1092,9 @@ export function createAgentAvatar(
     },
     dispose() {
       backPlateTex.dispose();
+      stunStarsGroup.clear();
+      stunStars.length = 0;
+      stunSparkles.length = 0;
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },
