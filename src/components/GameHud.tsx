@@ -263,21 +263,27 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Eliminated / Respawn Overlay */}
       {!localPlayer.alive && (
-        <div className="fixed inset-0 z-20 pointer-events-none bg-sky-900/20 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white px-8 py-6 rounded-[28px] text-center shadow-[0_8px_24px_rgba(14,116,144,0.22)]">
-            <div className="text-2xl font-bold text-rose-600 tracking-wide">
-              {eliminatedBy === 'Red Zone' ? 'Missed the Red Zone' : 'Back Code Compromised'}
-            </div>
-            {eliminatedBy && (
-              <div className="mt-1.5 text-base font-medium text-slate-700">
-                Eliminated by <span className="font-bold text-slate-900">{eliminatedBy}</span>
+        <>
+          <div
+            className="fixed inset-0 z-0 pointer-events-none bg-transparent"
+            style={{ backdropFilter: 'blur(36px)', WebkitBackdropFilter: 'blur(36px)' }}
+          />
+          <div className="fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
+            <div className="bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white px-8 py-6 rounded-[28px] text-center shadow-[0_8px_24px_rgba(14,116,144,0.22)]">
+              <div className="text-2xl font-bold text-rose-600 tracking-wide">
+                {eliminatedBy === 'Red Zone' ? 'Missed the Red Zone' : 'Back Code Compromised'}
               </div>
-            )}
-            <div className="mt-3 text-sm font-semibold text-slate-600 tabular-nums">
-              Respawning with new code in {(respawnRemainingMs / 1000).toFixed(1)}s
+              {eliminatedBy && (
+                <div className="mt-1.5 text-base font-medium text-slate-700">
+                  Eliminated by <span className="font-bold text-slate-900">{eliminatedBy}</span>
+                </div>
+              )}
+              <div className="mt-3 text-sm font-semibold text-slate-600 tabular-nums">
+                Respawning with new code in {(respawnRemainingMs / 1000).toFixed(1)}s
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* Minimal Center Crosshair (unobstructed center sightline) */}
