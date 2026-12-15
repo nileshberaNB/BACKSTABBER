@@ -1578,7 +1578,7 @@ export class BackstabberEngine {
       offsets,
       baseScales,
       createdAt: s.createdAt,
-      expiresAt: s.expiresAt,
+      expiresAt: Math.min(s.expiresAt, s.createdAt + GAME_CONSTANTS.SMOKE_DURATION_MS),
     });
   }
 
@@ -1969,13 +1969,19 @@ export class BackstabberEngine {
   }
 
   private updateSmokes(nowEpoch: number, timeSec: number): void {
+    const totalDurationSec = GAME_CONSTANTS.SMOKE_DURATION_MS / 1000;
+    const fadeDurationSec = 0.9; // Dense for first ~2.6s, smooth dissipation over final ~0.9s
+
     for (const sv of this.smokeVisuals.values()) {
       const ageSec = Math.max(0, (nowEpoch - sv.createdAt) / 1000);
-      const remainSec = Math.max(0, (sv.expiresAt - nowEpoch) / 1000);
+      const remainSec = Math.max(0, Math.min(totalDurationSec, (sv.expiresAt - nowEpoch) / 1000));
       // Playful bouncy bubble pop-in scaling
       const pop = ageSec < 0.45 ? 1 + Math.sin((ageSec / 0.45) * Math.PI) * 0.12 : 1;
       const expand = Math.min(1, 0.25 + ageSec * 1.55) * pop;
-      const fadeOut = remainSec < 1.1 ? remainSec / 1.1 : 1;
+      const fadeLinear = remainSec < fadeDurationSec ? remainSec / fadeDurationSec : 1;
+      const fadeOut = fadeLinear * fadeLinear * (3 - 2 * fadeLinear);
+      const dissipateScale = 0.78 + 0.22 * fadeOut;
+      const dissipateLift = (1 - fadeOut) * 0.35;
 
       for (let i = 0; i < sv.spheres.length; i++) {
         const mesh = sv.spheres[i];
@@ -1983,8 +1989,12 @@ export class BackstabberEngine {
         const swayX = Math.sin(timeSec * 1.15 + i * 1.4) * 0.16;
         const swayY = Math.cos(timeSec * 1.35 + i * 1.1) * 0.1;
         const bubbleSquish = 1 + Math.sin(timeSec * 2.4 + i) * 0.04;
-        mesh.position.set(off.x * expand + swayX, off.y * expand + swayY, off.z * expand);
-        mesh.scale.setScalar(sv.baseScales[i] * expand * bubbleSquish);
+        mesh.position.set(
+          off.x * expand + swayX,
+          off.y * expand + swayY + dissipateLift,
+          off.z * expand,
+        );
+        mesh.scale.setScalar(sv.baseScales[i] * expand * bubbleSquish * dissipateScale);
         const mat = mesh.material as THREE.MeshStandardMaterial;
         mat.opacity = 0.92 * fadeOut;
       }
