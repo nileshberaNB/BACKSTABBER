@@ -134,6 +134,121 @@ function getContactShadowTexture(): THREE.CanvasTexture {
   return cachedShadowTex;
 }
 
+let cachedSpiralEyeTex: THREE.CanvasTexture | null = null;
+let cachedSpiralEyeMat: THREE.MeshBasicMaterial | null = null;
+let cachedWavyMouthTex: THREE.CanvasTexture | null = null;
+let cachedWavyMouthMat: THREE.MeshBasicMaterial | null = null;
+let cachedStunBrowMat: THREE.MeshBasicMaterial | null = null;
+
+/**
+ * Shared 128x128 transparent cartoon spiral eye texture (no white backing) drawn directly on skin.
+ */
+function getSpiralEyeTexture(): THREE.CanvasTexture {
+  if (cachedSpiralEyeTex) return cachedSpiralEyeTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+
+  ctx.strokeStyle = '#1E1B18';
+  ctx.lineWidth = 11;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const cx = 64;
+  const cy = 64;
+  const turns = 2.25;
+  const maxRadius = 49;
+  const steps = 96;
+
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2;
+    const r = 2 + t * maxRadius;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  cachedSpiralEyeTex = new THREE.CanvasTexture(canvas);
+  cachedSpiralEyeTex.colorSpace = THREE.SRGBColorSpace;
+  cachedSpiralEyeTex.needsUpdate = true;
+  return cachedSpiralEyeTex;
+}
+
+function getSpiralEyeMaterial(): THREE.MeshBasicMaterial {
+  if (cachedSpiralEyeMat) return cachedSpiralEyeMat;
+  cachedSpiralEyeMat = new THREE.MeshBasicMaterial({
+    map: getSpiralEyeTexture(),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    side: THREE.DoubleSide,
+  });
+  return cachedSpiralEyeMat;
+}
+
+/**
+ * Shared 128x64 transparent cartoon wavy/squiggly dazed mouth texture.
+ */
+function getWavyMouthTexture(): THREE.CanvasTexture {
+  if (cachedWavyMouthTex) return cachedWavyMouthTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 64);
+
+  ctx.strokeStyle = '#1E1B18';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const padX = 16;
+  const spanX = 128 - padX * 2;
+  const steps = 64;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = padX + t * spanX;
+    const y = 32 + Math.sin(t * Math.PI * 5) * 11;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  cachedWavyMouthTex = new THREE.CanvasTexture(canvas);
+  cachedWavyMouthTex.colorSpace = THREE.SRGBColorSpace;
+  cachedWavyMouthTex.needsUpdate = true;
+  return cachedWavyMouthTex;
+}
+
+function getWavyMouthMaterial(): THREE.MeshBasicMaterial {
+  if (cachedWavyMouthMat) return cachedWavyMouthMat;
+  cachedWavyMouthMat = new THREE.MeshBasicMaterial({
+    map: getWavyMouthTexture(),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    side: THREE.DoubleSide,
+  });
+  return cachedWavyMouthMat;
+}
+
+function getStunBrowMaterial(): THREE.MeshBasicMaterial {
+  if (cachedStunBrowMat) return cachedStunBrowMat;
+  cachedStunBrowMat = new THREE.MeshBasicMaterial({
+    color: 0x1e1b18,
+  });
+  return cachedStunBrowMat;
+}
+
 /**
  * Compact chunky low-poly 5-point star geometry for the arcade dizzy-stun halo.
  */
@@ -680,6 +795,49 @@ export function createAgentAvatar(
   rightBlush.position.set(0.145, -0.045, -0.205);
   headGroup.add(leftBlush, rightBlush);
 
+  // Cartoon dazed/dizzy stun face (spinning spiral eyes, worried brows, wavy mouth) — hidden unless stunned
+  const stunFaceGroup = new THREE.Group();
+  stunFaceGroup.visible = false;
+  headGroup.add(stunFaceGroup);
+
+  const spiralEyeGeo = trackGeo(new THREE.PlaneGeometry(0.092, 0.092));
+  const spiralEyeMat = getSpiralEyeMaterial();
+  const eyeFaceZ = kit.headwearStyle === 'cap' ? -0.25 : -0.242;
+
+  const leftEyePivot = new THREE.Group();
+  leftEyePivot.position.set(-0.088, 0.012, eyeFaceZ);
+  leftEyePivot.rotation.y = Math.atan2(-0.088, eyeFaceZ);
+  const leftSwirlEye = new THREE.Mesh(spiralEyeGeo, spiralEyeMat);
+  leftSwirlEye.renderOrder = 3;
+  leftEyePivot.add(leftSwirlEye);
+
+  const rightEyePivot = new THREE.Group();
+  rightEyePivot.position.set(0.088, 0.012, eyeFaceZ);
+  rightEyePivot.rotation.y = Math.atan2(0.088, eyeFaceZ);
+  const rightSwirlEye = new THREE.Mesh(spiralEyeGeo, spiralEyeMat);
+  rightSwirlEye.renderOrder = 3;
+  rightEyePivot.add(rightSwirlEye);
+
+  // Worried eyebrows angled upward toward the center
+  const browGeo = trackGeo(new THREE.BoxGeometry(0.076, 0.017, 0.012));
+  const browMat = getStunBrowMaterial();
+  const leftBrow = new THREE.Mesh(browGeo, browMat);
+  leftBrow.position.set(-0.088, 0.064, eyeFaceZ - 0.002);
+  leftBrow.rotation.set(0, 0.34, 0.28);
+
+  const rightBrow = new THREE.Mesh(browGeo, browMat);
+  rightBrow.position.set(0.088, 0.064, eyeFaceZ - 0.002);
+  rightBrow.rotation.set(0, -0.34, -0.28);
+
+  // Small wavy/squiggly cartoon mouth on lower face
+  const wavyMouthGeo = trackGeo(new THREE.PlaneGeometry(0.14, 0.07));
+  const wavyMouth = new THREE.Mesh(wavyMouthGeo, getWavyMouthMaterial());
+  wavyMouth.position.set(0, -0.092, -0.239);
+  wavyMouth.rotation.set(-0.32, Math.PI, 0);
+  wavyMouth.renderOrder = 3;
+
+  stunFaceGroup.add(leftEyePivot, rightEyePivot, leftBrow, rightBrow, wavyMouth);
+
   if (kit.headwearStyle === 'cap') {
     // Cute Backward Baseball Cap
     const capCrown = new THREE.Mesh(
@@ -1063,11 +1221,20 @@ export function createAgentAvatar(
         s * 0.025 * fwdAmp;
 
       stunStarsGroup.visible = stunned;
+      leftEye.visible = !stunned;
+      rightEye.visible = !stunned;
+      leftGlint.visible = !stunned;
+      rightGlint.visible = !stunned;
+      stunFaceGroup.visible = stunned;
       group.rotation.z = 0;
       if (stunned) {
         // Apply dizzy wobble to bodyGroup/headGroup only so root-parented stunStarsGroup orbits smoothly
         bodyGroup.rotation.z = Math.sin(timeSec * 38) * 0.095;
         headGroup.rotation.y = Math.sin(timeSec * 16) * 0.22;
+
+        // Spin cartoon spiral eyes cleanly in opposite directions
+        leftSwirlEye.rotation.z = timeSec * 6.5;
+        rightSwirlEye.rotation.z = -timeSec * 6.5;
 
         // Completely flat, level horizontal orbit around helmet-band height
         stunStarsGroup.rotation.x = 0;
@@ -1085,6 +1252,8 @@ export function createAgentAvatar(
       backPlateTex.dispose();
       stunStarsGroup.clear();
       group.remove(stunStarsGroup);
+      stunFaceGroup.clear();
+      headGroup.remove(stunFaceGroup);
       stunStars.length = 0;
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
