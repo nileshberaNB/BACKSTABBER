@@ -758,11 +758,12 @@ export function createAgentAvatar(
     headGroup.add(hairTop);
   }
 
-  // 6b. Arcade Dizzy Stun Stars Halo (visible only while stunned)
+  // 6b. Arcade Dizzy Stun Stars Halo (flat horizontal ring around upper head / helmet band)
   const stunStarsGroup = new THREE.Group();
-  stunStarsGroup.position.set(0, 0.6, 0);
+  stunStarsGroup.position.set(0, 1.74, 0);
+  stunStarsGroup.rotation.set(0, 0, 0);
   stunStarsGroup.visible = false;
-  headGroup.add(stunStarsGroup);
+  group.add(stunStarsGroup);
 
   const stunStarMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -774,35 +775,35 @@ export function createAgentAvatar(
     }),
   );
   const stunStarGeo = trackGeo(createStunStarGeometry());
-  const stunSparkleMat = trackMat(
+
+  const stunStars: THREE.Mesh[] = [];
+  const starCount = 5;
+  const starRingRadius = 0.52;
+
+  // Faint translucent glowing motion ring lying completely flat on the XZ plane
+  const orbitRingGeo = trackGeo(new THREE.TorusGeometry(starRingRadius, 0.012, 8, 32));
+  const orbitRingMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xfff49a,
+      color: 0xfff5bd,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false,
       toneMapped: false,
     }),
   );
-  const stunSparkleGeo = trackGeo(new THREE.OctahedronGeometry(0.028, 0));
+  const orbitRingMesh = new THREE.Mesh(orbitRingGeo, orbitRingMat);
+  orbitRingMesh.rotation.set(Math.PI / 2, 0, 0);
+  stunStarsGroup.add(orbitRingMesh);
 
-  const stunStars: THREE.Mesh[] = [];
-  const stunSparkles: THREE.Mesh[] = [];
-  const starCount = 5;
-  const starRingRadius = 0.38;
-  const sparkleRingRadius = 0.34;
   for (let i = 0; i < starCount; i++) {
     const angle = i * ((Math.PI * 2) / starCount);
+    const sx = Math.cos(angle) * starRingRadius;
+    const sz = Math.sin(angle) * starRingRadius;
     const star = new THREE.Mesh(stunStarGeo, stunStarMat);
-    star.position.set(Math.cos(angle) * starRingRadius, 0, Math.sin(angle) * starRingRadius);
+    star.position.set(sx, 0, sz);
+    star.rotation.set(0, Math.atan2(sx, sz), 0);
     stunStarsGroup.add(star);
     stunStars.push(star);
-
-    const sparkleAngle = (i + 0.5) * ((Math.PI * 2) / starCount);
-    const sparkle = new THREE.Mesh(stunSparkleGeo, stunSparkleMat);
-    sparkle.position.set(
-      Math.cos(sparkleAngle) * sparkleRingRadius,
-      0,
-      Math.sin(sparkleAngle) * sparkleRingRadius,
-    );
-    stunStarsGroup.add(sparkle);
-    stunSparkles.push(sparkle);
   }
 
   // 7. Sporty Backpack & Single-Sided Glowing Holographic 5-Digit ID Backplate strictly on BACK (+Z)
@@ -1062,26 +1063,16 @@ export function createAgentAvatar(
         s * 0.025 * fwdAmp;
 
       stunStarsGroup.visible = stunned;
+      group.rotation.z = 0;
       if (stunned) {
-        // Playful dizzy wobble + spinning arcade yellow stars halo when stunned by a decoy trap
-        group.rotation.z = Math.sin(timeSec * 38) * 0.095;
+        // Apply dizzy wobble to bodyGroup/headGroup only so root-parented stunStarsGroup orbits smoothly
+        bodyGroup.rotation.z = Math.sin(timeSec * 38) * 0.095;
         headGroup.rotation.y = Math.sin(timeSec * 16) * 0.22;
 
-        stunStarsGroup.rotation.y = timeSec * 4.2;
-        stunStarsGroup.rotation.z = Math.sin(timeSec * 3.5) * 0.1;
-        for (let idx = 0; idx < stunStars.length; idx++) {
-          const star = stunStars[idx];
-          star.rotation.y = timeSec * 5.0;
-          star.rotation.x = timeSec * 2.0;
-          star.position.y = Math.sin(timeSec * 8.0 + idx * 1.25) * 0.04;
-
-          const sparkle = stunSparkles[idx];
-          sparkle.position.y = Math.cos(timeSec * 7.2 + idx * 1.25) * 0.045;
-          sparkle.rotation.y = -timeSec * 4.0;
-          sparkle.scale.setScalar(0.75 + Math.sin(timeSec * 10.0 + idx * 1.4) * 0.3);
-        }
-      } else {
-        group.rotation.z = 0;
+        // Completely flat, level horizontal orbit around helmet-band height
+        stunStarsGroup.rotation.x = 0;
+        stunStarsGroup.rotation.z = 0;
+        stunStarsGroup.rotation.y = timeSec * 3.6;
       }
 
       if (isDecoy) {
@@ -1093,8 +1084,8 @@ export function createAgentAvatar(
     dispose() {
       backPlateTex.dispose();
       stunStarsGroup.clear();
+      group.remove(stunStarsGroup);
       stunStars.length = 0;
-      stunSparkles.length = 0;
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },
