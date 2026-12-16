@@ -60,6 +60,7 @@ export default function App() {
   const [dashFxKey, setDashFxKey] = useState(0);
   const [eliminatedBy, setEliminatedBy] = useState<string | null>(null);
   const [decoyReveal, setDecoyReveal] = useState<DecoyRevealBanner | null>(null);
+  const [canPunchDisplace, setCanPunchDisplace] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [uiNow, setUiNow] = useState(() => Date.now());
 
@@ -279,6 +280,31 @@ export default function App() {
           sendWs({ type: 'USE_SMOKE' });
         }
       },
+      onPunchPromptChange: (visible) => {
+        if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return;
+        setCanPunchDisplace(visible);
+      },
+      onPunchTrigger: (targetId) => {
+        if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return;
+        const snap = snapshotRef.current;
+        const myId = localIdRef.current;
+        if (!snap || !myId || snap.phase !== 'playing') return;
+        const me = snap.players.find((p) => p.id === myId);
+        const now = Date.now();
+        if (!me || !me.alive || me.stunnedUntil > now || me.punchReadyAt > now) return;
+
+        if (modeRef.current === 'solo' && soloSimRef.current) {
+          if (soloSimRef.current.usePunch(myId, targetId, now)) {
+            setCanPunchDisplace(false);
+            const nextSnap = soloSimRef.current.getSnapshot(now);
+            setSnapshot(nextSnap);
+            engine.applySnapshot(nextSnap);
+          }
+        } else if (modeRef.current === 'multiplayer') {
+          setCanPunchDisplace(false);
+          sendWs({ type: 'USE_PUNCH', targetId });
+        }
+      },
       onDigitTyped: (digit) => {
         const snap = snapshotRef.current;
         const myId = localIdRef.current;
@@ -376,6 +402,7 @@ export default function App() {
         setHackFeedback('idle');
         setEliminatedBy(null);
         setDecoyReveal(null);
+        setCanPunchDisplace(false);
       }
     }
     prevPhaseRef.current = phase;
@@ -512,6 +539,7 @@ export default function App() {
     hackBufferRef.current = '';
     setEliminatedBy(null);
     setDecoyReveal(null);
+    setCanPunchDisplace(false);
     setError(null);
   }, [closeSocket, stopSoloLoop]);
 
@@ -605,6 +633,7 @@ export default function App() {
           onMouseSensitivityChange={handleMouseSensitivityChange}
           eliminatedBy={eliminatedBy}
           decoyReveal={decoyReveal}
+          canPunchDisplace={canPunchDisplace}
           now={uiNow}
           onRequestLock={() => engineRef.current?.requestPointerLock()}
           onToggleMute={toggleMute}

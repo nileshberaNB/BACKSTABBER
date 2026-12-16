@@ -455,6 +455,64 @@ export class SpatialAudioEngine {
     src.start(t, 0.1, 0.65);
   }
 
+  playPunchDisplace(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    // Punchy low-mid cartoon thump
+    const thump = this.ctx.createOscillator();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(215, t);
+    thump.frequency.exponentialRampToValueAtTime(56, t + 0.16);
+
+    const thumpGain = this.ctx.createGain();
+    thumpGain.gain.setValueAtTime(0.42, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+
+    thump.connect(thumpGain);
+    thumpGain.connect(this.masterGain);
+    thump.start(t);
+    thump.stop(t + 0.19);
+
+    // Crisp comic impact pop
+    const pop = this.ctx.createOscillator();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(380, t);
+    pop.frequency.exponentialRampToValueAtTime(135, t + 0.065);
+
+    const popGain = this.ctx.createGain();
+    popGain.gain.setValueAtTime(0.24, t);
+    popGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+
+    pop.connect(popGain);
+    popGain.connect(this.masterGain);
+    pop.start(t);
+    pop.stop(t + 0.08);
+
+    // Snappy air whoosh
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520, t);
+      bp.frequency.exponentialRampToValueAtTime(1850, t + 0.06);
+      bp.frequency.exponentialRampToValueAtTime(420, t + 0.18);
+      bp.Q.setValueAtTime(1.3, t);
+
+      const whooshGain = this.ctx.createGain();
+      whooshGain.gain.setValueAtTime(0.01, t);
+      whooshGain.gain.exponentialRampToValueAtTime(0.32, t + 0.025);
+      whooshGain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+
+      src.connect(bp);
+      bp.connect(whooshGain);
+      whooshGain.connect(this.masterGain);
+      src.start(t, 0.05, 0.21);
+    }
+  }
+
   playDecoyStun(): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;

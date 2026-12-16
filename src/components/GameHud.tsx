@@ -38,6 +38,7 @@ interface GameHudProps {
   onMouseSensitivityChange: (value: number) => void;
   eliminatedBy: string | null;
   decoyReveal: DecoyRevealBanner | null;
+  canPunchDisplace: boolean;
   now: number;
   onRequestLock: () => void;
   onToggleMute: () => void;
@@ -65,6 +66,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   onMouseSensitivityChange,
   eliminatedBy,
   decoyReveal,
+  canPunchDisplace,
   now,
   onRequestLock,
   onToggleMute,
@@ -553,6 +555,46 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
 
+        {/* Contextual Anti-Wall-Camp Punch Prompt */}
+        {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE &&
+          canPunchDisplace &&
+          localPlayer.alive &&
+          !isStunned && (
+            <div className="bg-gradient-to-b from-white/95 to-sky-100/90 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.22)] rounded-full px-5 py-2.5 flex items-center gap-3">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border-2 border-sky-200 shadow-xs">
+                <svg
+                  className="w-4 h-5 text-slate-700 shrink-0"
+                  viewBox="0 0 18 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="1.5"
+                    y="1.5"
+                    width="15"
+                    height="21"
+                    rx="7.5"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    fill="#F8FAFC"
+                  />
+                  <path
+                    d="M9 1.5H8.5C4.634 1.5 1.5 4.634 1.5 8.5V10.5H9V1.5Z"
+                    fill="#0EA5E9"
+                  />
+                  <line x1="9" y1="1.5" x2="9" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
+                  <line x1="1.5" y1="10.5" x2="16.5" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
+                </svg>
+                <span className="text-xs font-extrabold tracking-wide text-sky-600 leading-none">
+                  LMB
+                </span>
+              </div>
+              <span className="text-base font-bold text-slate-800 tracking-wide whitespace-nowrap">
+                Punch to displace
+              </span>
+            </div>
+          )}
+
         {/* Large Bubbly Frosted Dock Capsule */}
         <div className="flex flex-col sm:flex-row items-center gap-6 px-7 py-4 rounded-[36px] bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
           {/* 5-Digit Live Hack Buffer */}
@@ -664,6 +706,11 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div><span className="font-bold text-sky-600">Q</span> Decoy Clone (12s)</div>
               <div><span className="font-bold text-sky-600">E</span> Smoke Bomb (60s)</div>
               <div><span className="font-bold text-sky-600">Backspace</span> Clear Digit</div>
+              {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE && (
+                <div className="col-span-2">
+                  <span className="font-bold text-sky-600">Left Click</span> Punch (Flank Camper)
+                </div>
+              )}
             </div>
 
             <div className="mt-4 bg-white/80 border-2 border-white rounded-2xl px-4 py-3 text-left shadow-xs">

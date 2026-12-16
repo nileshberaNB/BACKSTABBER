@@ -28,6 +28,13 @@ export const GAME_CONSTANTS = {
   RED_ZONE_DURATION_MS: 7_000,
   RED_ZONE_RADIUS: 2.3,
   RED_ZONE_RESPAWN_DELAY_MS: 15_000,
+  ENABLE_PUNCH_DISPLACE: true,
+  PUNCH_RANGE: 2.6,
+  PUNCH_WALL_DIST: 1.6,
+  PUNCH_COOLDOWN_MS: 6500,
+  PUNCH_KNOCKBACK_MS: 480,
+  PUNCH_KNOCKBACK_SPEED: 12.5,
+  PUNCH_ARC_HEIGHT: 1.15,
 } as const;
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
@@ -50,6 +57,8 @@ export interface PlayerSnapshot {
   dashReadyAt: number;
   decoyReadyAt: number;
   smokeReadyAt: number;
+  punchReadyAt: number;
+  knockbackUntil: number;
 }
 
 export interface DecoySnapshot {
@@ -156,6 +165,16 @@ export type GameEvent =
       x: number;
       y: number;
       z: number;
+    }
+  | {
+      type: 'PUNCH_DISPLACE';
+      attackerId: string;
+      victimId: string;
+      x: number;
+      y: number;
+      z: number;
+      dirX: number;
+      dirZ: number;
     };
 
 export type ClientMessage =
@@ -169,7 +188,8 @@ export type ClientMessage =
   | { type: 'TYPE_CODE'; code: string }
   | { type: 'USE_DASH' }
   | { type: 'USE_DECOY' }
-  | { type: 'USE_SMOKE' };
+  | { type: 'USE_SMOKE' }
+  | { type: 'USE_PUNCH'; targetId: string };
 
 export type ServerMessage =
   | { type: 'JOINED_ROOM'; playerId: string; snapshot: RoomSnapshot }

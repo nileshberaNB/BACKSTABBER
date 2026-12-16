@@ -259,6 +259,20 @@ function handleMessage(session: ClientSession, raw: string): void {
       }
       break;
     }
+
+    case 'USE_PUNCH': {
+      if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return;
+      if (!session.roomCode) return;
+      const room = rooms.get(session.roomCode);
+      if (!room) return;
+      if (room.sim.usePunch(session.playerId, String(msg.targetId ?? ''), now)) {
+        broadcastRoom(room, {
+          type: 'ROOM_SNAPSHOT',
+          snapshot: room.sim.getSnapshot(now),
+        });
+      }
+      break;
+    }
   }
 }
 

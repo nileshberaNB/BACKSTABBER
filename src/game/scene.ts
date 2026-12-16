@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  evaluatePunchTarget,
   forwardFromRotY,
   isOccludedBySmoke,
   normalizeAngle,
   resolveArenaCollision,
+  resolvePlayerSeparation,
   shortestAngleDelta,
 } from '../shared/arena.ts';
 import { GAME_CONSTANTS } from '../shared/types.ts';
@@ -91,6 +93,8 @@ export interface EngineCallbacks {
   onDashTrigger: () => void;
   onDecoyTrigger: () => void;
   onSmokeTrigger: () => void;
+  onPunchTrigger?: (targetId: string) => void;
+  onPunchPromptChange?: (visible: boolean) => void;
   onDigitTyped: (digit: string) => void;
   onBackspace: () => void;
   onMuteToggle: () => void;
@@ -370,6 +374,18 @@ export class BackstabberEngine {
   private dashEndTime = 0;
   private dashDirX = 0;
   private dashDirZ = 0;
+
+  // Contextual side-flank "Punch to displace" state & local knockback arc
+  private localPunchReadyAt = 0;
+  private activePunchTargetId: string | null = null;
+  private activePunchHookHand: -1 | 1 = 1;
+  private lastReportedPunchVisible = false;
+  private punchGesture = 0;
+  private punchHandSide: -1 | 1 = 1;
+  private knockbackStartPerf = 0;
+  private knockbackEndPerf = 0;
+  private knockbackDirX = 0;
+  private knockbackDirZ = 0;
 
   // Input keys
   private keys = new Set<string>();
@@ -1159,6 +1175,7 @@ export class BackstabberEngine {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('mousedown', this.handleMouseDown);
     window.addEventListener('blur', this.handleWindowBlur);
     document.addEventListener('mousemove', this.handleMouseMove);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
@@ -1211,6 +1228,36 @@ export class BackstabberEngine {
     );
     this.handSwayX = THREE.MathUtils.clamp(this.handSwayX - e.movementX * 0.00028, -0.055, 0.055);
     this.handSwayY = THREE.MathUtils.clamp(this.handSwayY + e.movementY * 0.00022, -0.04, 0.04);
+  };
+
+  private handleMouseDown = (e: MouseEvent): void => {
+    if (
+      !GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE ||
+      e.button !== 0 ||
+      !this.pointerLocked ||
+      !this.activePlaying ||
+      !this.localAlive ||
+      !this.activePunchTargetId
+    ) {
+      return;
+    }
+    const nowEpoch = Date.now();
+    const nowPerf = performance.now();
+    if (
+      nowEpoch < this.localPunchReadyAt ||
+      this.localStunnedUntil > nowEpoch ||
+      nowPerf < this.knockbackEndPerf
+    ) {
+      return;
+    }
+
+    const targetId = this.activePunchTargetId;
+    this.punchGesture = 1.0;
+    this.punchHandSide = this.activePunchHookHand;
+    this.localPunchReadyAt = nowEpoch + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
+    this.activePunchTargetId = null;
+    this.reportPunchPrompt(false);
+    this.callbacks.onPunchTrigger?.(targetId);
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -1281,6 +1328,10 @@ export class BackstabberEngine {
       this.keys.clear();
       this.audio.setRearDanger(0);
       this.reportRearDanger(0);
+      this.activePunchTargetId = null;
+      this.punchGesture = 0;
+      this.knockbackEndPerf = 0;
+      this.reportPunchPrompt(false);
       if (wasPlaying) {
         this.exitPointerLock();
       }
@@ -1380,6 +1431,10 @@ export class BackstabberEngine {
         const wasAlive = this.localAlive;
         this.localAlive = p.alive;
         this.localStunnedUntil = p.stunnedUntil;
+        this.localPunchReadyAt = p.punchReadyAt;
+        if (!p.alive) {
+          this.knockbackEndPerf = 0;
+        }
 
         // Snap camera position on match start, respawn, or big server correction
         const distDrift = Math.hypot(p.x - this.localX, p.z - this.localZ);
@@ -1619,6 +1674,16 @@ export class BackstabberEngine {
     } else if (event.type === 'RED_ZONE_PENALTY') {
       this.spawnCelebrationBurst(event.x, event.y, event.z, event.victimColor);
       this.audio.playElimination(false);
+    } else if (event.type === 'PUNCH_DISPLACE') {
+      this.audio.playPunchDisplace();
+      this.spawnPunchImpactBurst(event.x, event.y, event.z);
+      if (event.victimId === this.localPlayerId) {
+        this.dashEndTime = 0;
+        this.knockbackStartPerf = performance.now();
+        this.knockbackEndPerf = this.knockbackStartPerf + GAME_CONSTANTS.PUNCH_KNOCKBACK_MS;
+        this.knockbackDirX = event.dirX;
+        this.knockbackDirZ = event.dirZ;
+      }
     }
   }
 
@@ -1676,6 +1741,103 @@ export class BackstabberEngine {
     }
   }
 
+  /**
+   * Crisp 14-star cartoon impact burst on side-flank "Punch to displace".
+   */
+  private spawnPunchImpactBurst(x: number, y: number, z: number): void {
+    const palette = [
+      new THREE.Color(0xffe63b), // Bright arcade yellow
+      new THREE.Color(0xffffff), // Crisp white
+      new THREE.Color(0xfb923c), // Punchy orange
+    ];
+    const now = performance.now();
+
+    for (let i = 0; i < 14; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: palette[i % palette.length],
+        transparent: true,
+        opacity: 1,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(this.sharedStarGeo, mat);
+      mesh.position.set(
+        x + (Math.random() - 0.5) * 0.4,
+        y + (Math.random() - 0.35) * 0.55,
+        z + (Math.random() - 0.5) * 0.4,
+      );
+      mesh.scale.setScalar(0.75 + Math.random() * 0.65);
+      this.scene.add(mesh);
+
+      const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const speed = 2.6 + Math.random() * 3.4;
+      this.confettiParticles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          Math.cos(angle) * speed,
+          1.8 + Math.random() * 3.2,
+          Math.sin(angle) * speed,
+        ),
+        rotVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 16,
+          (Math.random() - 0.5) * 16,
+          (Math.random() - 0.5) * 16,
+        ),
+        bornAt: now,
+        lifeSec: 0.55 + Math.random() * 0.25,
+        isStar: true,
+        flutterPhase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  private reportPunchPrompt(visible: boolean): void {
+    if (visible !== this.lastReportedPunchVisible) {
+      this.lastReportedPunchVisible = visible;
+      this.callbacks.onPunchPromptChange?.(visible);
+    }
+  }
+
+  private updatePunchPrompt(nowEpoch: number, nowPerf: number): void {
+    if (
+      !GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE ||
+      !this.localAlive ||
+      this.localStunnedUntil > nowEpoch ||
+      nowEpoch < this.localPunchReadyAt ||
+      nowPerf < this.knockbackEndPerf
+    ) {
+      this.activePunchTargetId = null;
+      this.reportPunchPrompt(false);
+      return;
+    }
+
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+    let bestHookHand: -1 | 1 = 1;
+    const attacker = { x: this.localX, z: this.localZ, rotY: this.localYaw };
+
+    for (const [id, vis] of this.remotePlayers.entries()) {
+      if (!vis.alive) continue;
+      const res = evaluatePunchTarget(attacker, {
+        x: vis.curX,
+        z: vis.curZ,
+        rotY: vis.curRotY,
+      });
+      if (!res) continue;
+      const dist = Math.hypot(vis.curX - this.localX, vis.curZ - this.localZ);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = id;
+        bestHookHand = res.hookHand;
+      }
+    }
+
+    this.activePunchTargetId = bestId;
+    if (bestId !== null) {
+      this.activePunchHookHand = bestHookHand;
+    }
+    this.reportPunchPrompt(bestId !== null);
+  }
+
   private reportRearDanger(intensity: number): void {
     const rounded = Math.round(intensity * 25) / 25;
     if (rounded !== this.lastReportedDanger) {
@@ -1686,12 +1848,30 @@ export class BackstabberEngine {
 
   private updateLocalController(dt: number, nowPerf: number, nowEpoch: number): void {
     const stunned = this.localStunnedUntil > nowEpoch;
-    const isDashing = nowPerf < this.dashEndTime && this.localAlive && !stunned;
+    const isKnockedBack = nowPerf < this.knockbackEndPerf && this.localAlive;
+    const isDashing = !isKnockedBack && nowPerf < this.dashEndTime && this.localAlive && !stunned;
 
     let moveX = 0;
     let moveZ = 0;
+    let knockbackY = 0;
+    let knockbackRoll = 0;
 
-    if (this.localAlive && !stunned) {
+    if (isKnockedBack) {
+      const progress = Math.min(
+        1,
+        Math.max(0, (nowPerf - this.knockbackStartPerf) / GAME_CONSTANTS.PUNCH_KNOCKBACK_MS),
+      );
+      moveX = this.knockbackDirX * GAME_CONSTANTS.PUNCH_KNOCKBACK_SPEED * dt;
+      moveZ = this.knockbackDirZ * GAME_CONSTANTS.PUNCH_KNOCKBACK_SPEED * dt;
+      const arc = Math.sin(progress * Math.PI);
+      knockbackY = arc * GAME_CONSTANTS.PUNCH_ARC_HEIGHT;
+
+      const { fx, fz } = forwardFromRotY(this.localYaw);
+      const rx = -fz;
+      const rz = fx;
+      const lateralDot = this.knockbackDirX * rx + this.knockbackDirZ * rz;
+      knockbackRoll = -Math.sign(lateralDot || 1) * arc * 0.14;
+    } else if (this.localAlive && !stunned) {
       if (isDashing) {
         moveX = this.dashDirX * GAME_CONSTANTS.DASH_SPEED * dt;
         moveZ = this.dashDirZ * GAME_CONSTANTS.DASH_SPEED * dt;
@@ -1726,10 +1906,19 @@ export class BackstabberEngine {
       }
     }
 
+    const otherPositions: Array<{ x: number; z: number }> = [];
+    if (this.localAlive) {
+      for (const vis of this.remotePlayers.values()) {
+        if (vis.alive) {
+          otherPositions.push({ x: vis.curX, z: vis.curZ });
+        }
+      }
+    }
+
     const prevX = this.localX;
     const prevZ = this.localZ;
-    if (isDashing) {
-      // Sub-step dash displacement through arena collision checks to prevent wall/pillar clipping
+    if (isDashing || isKnockedBack) {
+      // Sub-step high-speed dash/knockback displacement through arena (& body for dash) collision checks
       const totalStep = Math.hypot(moveX, moveZ);
       const steps = Math.max(1, Math.ceil(totalStep / 0.35));
       const stepX = moveX / steps;
@@ -1738,19 +1927,33 @@ export class BackstabberEngine {
       let curZ = this.localZ;
       for (let i = 0; i < steps; i++) {
         const resolved = resolveArenaCollision(curX + stepX, curZ + stepZ);
-        curX = resolved.x;
-        curZ = resolved.z;
+        if (!isKnockedBack && otherPositions.length > 0) {
+          const separated = resolvePlayerSeparation(resolved.x, resolved.z, otherPositions);
+          const clamped = resolveArenaCollision(separated.x, separated.z);
+          curX = clamped.x;
+          curZ = clamped.z;
+        } else {
+          curX = resolved.x;
+          curZ = resolved.z;
+        }
       }
       this.localX = curX;
       this.localZ = curZ;
     } else {
       const resolved = resolveArenaCollision(this.localX + moveX, this.localZ + moveZ);
-      this.localX = resolved.x;
-      this.localZ = resolved.z;
+      if (otherPositions.length > 0) {
+        const separated = resolvePlayerSeparation(resolved.x, resolved.z, otherPositions);
+        const clamped = resolveArenaCollision(separated.x, separated.z);
+        this.localX = clamped.x;
+        this.localZ = clamped.z;
+      } else {
+        this.localX = resolved.x;
+        this.localZ = resolved.z;
+      }
     }
 
     const movedDist = Math.hypot(this.localX - prevX, this.localZ - prevZ);
-    if (movedDist > 0.002 && this.localAlive) {
+    if (movedDist > 0.002 && this.localAlive && !isKnockedBack) {
       this.localWalkBob += movedDist * 3.1;
       this.localStepAccum += movedDist;
       if (this.localStepAccum >= 2.05) {
@@ -1761,8 +1964,8 @@ export class BackstabberEngine {
       this.localWalkBob = THREE.MathUtils.damp(this.localWalkBob, 0, 8, dt);
     }
 
-    // Subtle weaponless head bob + camera roll tilt on strafe + FOV kick on dash
-    const bobY = this.localAlive ? Math.sin(this.localWalkBob) * 0.042 : 0;
+    // Subtle weaponless head bob + camera roll tilt on strafe/knockback + FOV kick on dash
+    const bobY = this.localAlive && !isKnockedBack ? Math.sin(this.localWalkBob) * 0.042 : 0;
     const targetFov = isDashing ? 89 : 75;
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 11, dt);
     if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
@@ -1770,8 +1973,9 @@ export class BackstabberEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    const strafeTilt =
-      (this.keys.has('KeyA') ? 0.022 : 0) + (this.keys.has('KeyD') ? -0.022 : 0);
+    const strafeTilt = isKnockedBack
+      ? knockbackRoll
+      : (this.keys.has('KeyA') ? 0.022 : 0) + (this.keys.has('KeyD') ? -0.022 : 0);
     this.currentRoll = THREE.MathUtils.damp(this.currentRoll, this.localAlive ? strafeTilt : 0, 10, dt);
 
     // Subtle glitch jitter if stunned by a decoy trap
@@ -1780,18 +1984,18 @@ export class BackstabberEngine {
 
     this.camera.position.set(
       this.localX + stunShakeX,
-      (this.localAlive ? GAME_CONSTANTS.EYE_HEIGHT : 2.6) + bobY + stunShakeY,
+      (this.localAlive ? GAME_CONSTANTS.EYE_HEIGHT : 2.6) + bobY + knockbackY + stunShakeY,
       this.localZ,
     );
     this.camera.rotation.set(this.localPitch, this.localYaw, this.currentRoll, 'YXZ');
 
     // Animate first-person gloved viewmodel & comic dash lines
-    this.updateViewmodelAndDashLines(dt, nowPerf / 1000, movedDist > 0.002, isDashing);
+    this.updateViewmodelAndDashLines(dt, nowPerf / 1000, movedDist > 0.002 && !isKnockedBack, isDashing);
 
     // Emit local transform at 20Hz
     if (nowPerf - this.lastMoveEmitAt >= GAME_CONSTANTS.TICK_INTERVAL_MS) {
       this.lastMoveEmitAt = nowPerf;
-      this.callbacks.onSendMove(this.localX, 0, this.localZ, this.localYaw);
+      this.callbacks.onSendMove(this.localX, knockbackY, this.localZ, this.localYaw);
     }
   }
 
@@ -1811,6 +2015,7 @@ export class BackstabberEngine {
         this.hackGestureLeft = THREE.MathUtils.damp(this.hackGestureLeft, 0, 14, dt);
         this.hackGestureRight = THREE.MathUtils.damp(this.hackGestureRight, 0, 14, dt);
         this.cheerGesture = THREE.MathUtils.damp(this.cheerGesture, 0, 6.5, dt);
+        this.punchGesture = THREE.MathUtils.damp(this.punchGesture, 0, 11, dt);
         this.handSwayX = THREE.MathUtils.damp(this.handSwayX, 0, 10, dt);
         this.handSwayY = THREE.MathUtils.damp(this.handSwayY, 0, 10, dt);
 
@@ -1861,26 +2066,31 @@ export class BackstabberEngine {
         const rightTapZ = -this.hackGestureRight * 0.08;
         const rightTapY = this.hackGestureRight * 0.045;
 
+        // Snappy single-arm cross-screen hook punch on "Punch to displace"
+        const hook = Math.sin(this.punchGesture * Math.PI);
+        const leftHook = this.punchHandSide === -1 ? hook : 0;
+        const rightHook = this.punchHandSide === 1 ? hook : 0;
+
         this.leftHandGroup.position.set(
-          -0.34 + swingArcX + strafeShiftX + this.handSwayX + shoveIn,
-          -0.31 + leftSwingY + idleBreathL + strafeDropL + this.handSwayY + shoveY + leftTapY + cheerLift,
-          -0.52 + leftSwingZ + shoveZ + leftTapZ,
+          -0.34 + swingArcX + strafeShiftX + this.handSwayX + shoveIn + leftHook * 0.24,
+          -0.31 + leftSwingY + idleBreathL + strafeDropL + this.handSwayY + shoveY + leftTapY + cheerLift + leftHook * 0.08,
+          -0.52 + leftSwingZ + shoveZ + leftTapZ - leftHook * 0.28,
         );
         this.leftHandGroup.rotation.set(
-          0.18 + leftSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0,
-          0.24 + swingYaw + this.handSwayX * 1.8 - this.dashGesture * 0.22,
-          -0.14 + idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 - this.dashGesture * 0.18,
+          0.18 + leftSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0 + leftHook * 0.22,
+          0.24 + swingYaw + this.handSwayX * 1.8 - this.dashGesture * 0.22 - leftHook * 0.68,
+          -0.14 + idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 - this.dashGesture * 0.18 - leftHook * 0.55,
         );
 
         this.rightHandGroup.position.set(
-          0.34 + swingArcX + strafeShiftX + this.handSwayX - shoveIn,
-          -0.31 + rightSwingY + idleBreathR + strafeDropR + this.handSwayY + shoveY + rightTapY + cheerLift,
-          -0.52 + rightSwingZ + shoveZ + rightTapZ,
+          0.34 + swingArcX + strafeShiftX + this.handSwayX - shoveIn - rightHook * 0.24,
+          -0.31 + rightSwingY + idleBreathR + strafeDropR + this.handSwayY + shoveY + rightTapY + cheerLift + rightHook * 0.08,
+          -0.52 + rightSwingZ + shoveZ + rightTapZ - rightHook * 0.28,
         );
         this.rightHandGroup.rotation.set(
-          0.18 + rightSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0,
-          -0.24 + swingYaw + this.handSwayX * 1.8 + this.dashGesture * 0.22,
-          0.14 - idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 + this.dashGesture * 0.18,
+          0.18 + rightSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0 + rightHook * 0.22,
+          -0.24 + swingYaw + this.handSwayX * 1.8 + this.dashGesture * 0.22 + rightHook * 0.68,
+          0.14 - idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 + this.dashGesture * 0.18 + rightHook * 0.55,
         );
       }
     }
@@ -2254,6 +2464,7 @@ export class BackstabberEngine {
       this.updateParticles(dt, nowPerf);
       this.audio.updateListener(this.camera);
       this.updateRearDanger(nowEpoch);
+      this.updatePunchPrompt(nowEpoch, nowPerf);
     } else {
       // Sunny aerial orbit preview over the festival sports-yard while in Lobby / Ended
       this.orbitAngle += dt * 0.14;
@@ -2284,6 +2495,7 @@ export class BackstabberEngine {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('mousedown', this.handleMouseDown);
     window.removeEventListener('blur', this.handleWindowBlur);
     document.removeEventListener('mousemove', this.handleMouseMove);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);

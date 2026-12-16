@@ -3,12 +3,14 @@ import {
   BOT_CALLSIGNS,
   PATROL_WAYPOINTS,
   SPAWN_POINTS,
+  evaluatePunchTarget,
   forwardFromRotY,
   generateFiveDigitCode,
   hasWallLineOfSight,
   isOccludedBySmoke,
   normalizeAngle,
   resolveArenaCollision,
+  resolvePlayerSeparation,
   shortestAngleDelta,
 } from './arena.ts';
 import { GAME_CONSTANTS } from './types.ts';
@@ -53,6 +55,9 @@ interface BotBrain {
 
 interface InternalPlayer extends PlayerSnapshot {
   bot?: BotBrain;
+  knockbackStartAt: number;
+  knockbackDirX: number;
+  knockbackDirZ: number;
 }
 
 export type EventSink = (event: GameEvent) => void;
@@ -173,6 +178,11 @@ export class RoomSimulation {
       dashReadyAt: 0,
       decoyReadyAt: 0,
       smokeReadyAt: 0,
+      punchReadyAt: 0,
+      knockbackUntil: 0,
+      knockbackStartAt: 0,
+      knockbackDirX: 0,
+      knockbackDirZ: 0,
     };
 
     this.players.set(id, player);
@@ -267,6 +277,11 @@ export class RoomSimulation {
         dashReadyAt: 0,
         decoyReadyAt: 0,
         smokeReadyAt: 0,
+        punchReadyAt: 0,
+        knockbackUntil: 0,
+        knockbackStartAt: 0,
+        knockbackDirX: 0,
+        knockbackDirZ: 0,
         bot: {
           waypointIdx: Math.floor(Math.random() * PATROL_WAYPOINTS.length),
           pauseUntil: now + Math.random() * 600,
@@ -341,6 +356,11 @@ export class RoomSimulation {
       p.dashReadyAt = 0;
       p.decoyReadyAt = 0;
       p.smokeReadyAt = 0;
+      p.punchReadyAt = 0;
+      p.knockbackUntil = 0;
+      p.knockbackStartAt = 0;
+      p.knockbackDirX = 0;
+      p.knockbackDirZ = 0;
       p.backCode = generateFiveDigitCode(usedCodes);
       usedCodes.add(p.backCode);
       if (p.bot) {
@@ -395,6 +415,14 @@ export class RoomSimulation {
       return;
     }
 
+    // While server-driven punch knockback is active, allow camera yaw updates without overriding arc position
+    if (player.knockbackUntil > now) {
+      if (Number.isFinite(rotY)) {
+        player.rotY = normalizeAngle(rotY);
+      }
+      return;
+    }
+
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(rotY)) {
       return;
     }
@@ -412,9 +440,19 @@ export class RoomSimulation {
     }
 
     const resolved = resolveArenaCollision(nx, nz);
-    player.x = resolved.x;
+    const otherAlive: Array<{ x: number; z: number }> = [];
+    for (const other of this.players.values()) {
+      if (other.id !== player.id && other.alive) {
+        otherAlive.push(other);
+      }
+    }
+    const separated =
+      otherAlive.length > 0
+        ? resolvePlayerSeparation(resolved.x, resolved.z, otherAlive)
+        : resolved;
+    player.x = separated.x;
     player.y = Number.isFinite(y) ? Math.max(0, Math.min(0.5, y)) : 0;
-    player.z = resolved.z;
+    player.z = separated.z;
     player.rotY = normalizeAngle(rotY);
 
     if (
@@ -511,6 +549,44 @@ export class RoomSimulation {
     return true;
   }
 
+  usePunch(attackerId: string, targetId: string, now = Date.now()): boolean {
+    if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return false;
+    if (this.phase !== 'playing') return false;
+    const attacker = this.players.get(attackerId);
+    const victim = this.players.get(targetId);
+    if (!attacker || !victim || !attacker.alive || !victim.alive) return false;
+    if (attacker.id === victim.id) return false;
+    if (attacker.stunnedUntil > now || attacker.knockbackUntil > now) return false;
+    if (attacker.punchReadyAt > now) return false;
+
+    const res = evaluatePunchTarget(attacker, victim);
+    if (!res) return false;
+
+    attacker.punchReadyAt = now + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
+    // Knockback displacement ONLY (no stun)
+    victim.knockbackStartAt = now;
+    victim.knockbackUntil = now + GAME_CONSTANTS.PUNCH_KNOCKBACK_MS;
+    victim.knockbackDirX = res.dirX;
+    victim.knockbackDirZ = res.dirZ;
+
+    if (victim.bot) {
+      victim.bot.readProgressMs = 0;
+      victim.bot.dashUntil = 0;
+    }
+
+    this.onEvent({
+      type: 'PUNCH_DISPLACE',
+      attackerId,
+      victimId: victim.id,
+      x: victim.x,
+      y: 1.0,
+      z: victim.z,
+      dirX: res.dirX,
+      dirZ: res.dirZ,
+    });
+    return true;
+  }
+
   submitCode(playerId: string, rawCode: string, now = Date.now()): 'elimination' | 'decoy' | 'miss' | 'ignored' {
     if (this.phase !== 'playing') return 'ignored';
     const typer = this.players.get(playerId);
@@ -527,6 +603,8 @@ export class RoomSimulation {
         target.deaths += 1;
         target.respawnAt = now + GAME_CONSTANTS.RESPAWN_DELAY_MS;
         target.stunnedUntil = 0;
+        target.knockbackUntil = 0;
+        target.y = 0;
 
         typer.score += 1;
 
@@ -658,6 +736,8 @@ export class RoomSimulation {
         p.alive = true;
         p.respawnAt = 0;
         p.stunnedUntil = 0;
+        p.knockbackUntil = 0;
+        p.y = 0;
         p.backCode = generateFiveDigitCode(this.collectActiveCodes());
         if (p.bot) {
           p.bot.targetId = null;
@@ -717,6 +797,38 @@ export class RoomSimulation {
       this.onEvent({ type: 'RED_ZONE_ACTIVATED', cycle: this.redZoneCycleIndex });
     }
 
+    // Step active punch knockback arcs for all players (humans & bots)
+    for (const p of this.players.values()) {
+      if (p.alive && p.knockbackUntil > now) {
+        const progress = Math.min(
+          1,
+          Math.max(0, (now - p.knockbackStartAt) / GAME_CONSTANTS.PUNCH_KNOCKBACK_MS),
+        );
+        const moveX = p.knockbackDirX * GAME_CONSTANTS.PUNCH_KNOCKBACK_SPEED * dt;
+        const moveZ = p.knockbackDirZ * GAME_CONSTANTS.PUNCH_KNOCKBACK_SPEED * dt;
+        const totalStep = Math.hypot(moveX, moveZ);
+        const steps = Math.max(1, Math.ceil(totalStep / 0.35));
+        const stepX = moveX / steps;
+        const stepZ = moveZ / steps;
+        let curX = p.x;
+        let curZ = p.z;
+        for (let s = 0; s < steps; s++) {
+          const resolved = resolveArenaCollision(curX + stepX, curZ + stepZ);
+          curX = resolved.x;
+          curZ = resolved.z;
+        }
+        p.x = curX;
+        p.z = curZ;
+        p.y = Math.sin(progress * Math.PI) * GAME_CONSTANTS.PUNCH_ARC_HEIGHT;
+        if (p.bot) {
+          p.bot.velX = p.knockbackDirX * 3.5;
+          p.bot.velZ = p.knockbackDirZ * 3.5;
+        }
+      } else if (p.y !== 0) {
+        p.y = 0;
+      }
+    }
+
     // Run tactical AI bots (untagged bots sprint to (0, 0) while Red Zone is active)
     this.tickBots(dt, now);
 
@@ -741,6 +853,8 @@ export class RoomSimulation {
             p.deaths += 1;
             p.respawnAt = now + GAME_CONSTANTS.RED_ZONE_RESPAWN_DELAY_MS;
             p.stunnedUntil = 0;
+            p.knockbackUntil = 0;
+            p.y = 0;
 
             this.pushKillFeed({
               id: this.nextId('kf'),
@@ -791,15 +905,27 @@ export class RoomSimulation {
     const prevX = bot.x;
     const prevZ = bot.z;
     const next = resolveArenaCollision(bot.x + brain.velX * dt, bot.z + brain.velZ * dt);
-    bot.x = next.x;
-    bot.z = next.z;
-
-    if (next.collided && dt > 0.001) {
-      // Align velocity with wall slide so bots glide organically instead of pushing into corners
-      brain.velX = ((next.x - prevX) / dt) * 0.65;
-      brain.velZ = ((next.z - prevZ) / dt) * 0.65;
+    const otherAlive: Array<{ x: number; z: number }> = [];
+    for (const other of this.players.values()) {
+      if (other.id !== bot.id && other.alive) {
+        otherAlive.push(other);
+      }
     }
-    return { collided: next.collided };
+    const separated =
+      otherAlive.length > 0
+        ? resolvePlayerSeparation(next.x, next.z, otherAlive)
+        : next;
+    const bodyCollided =
+      Math.hypot(separated.x - next.x, separated.z - next.z) > 1e-4;
+    bot.x = separated.x;
+    bot.z = separated.z;
+
+    if ((next.collided || bodyCollided) && dt > 0.001) {
+      // Align velocity with wall/body slide so bots glide organically instead of pushing into corners or players
+      brain.velX = ((bot.x - prevX) / dt) * 0.65;
+      brain.velZ = ((bot.z - prevZ) / dt) * 0.65;
+    }
+    return { collided: next.collided || bodyCollided };
   }
 
   private steerBotTurn(
@@ -830,6 +956,7 @@ export class RoomSimulation {
 
     for (const bot of allPlayers) {
       if (!bot.isBot || !bot.bot || !bot.alive) continue;
+      if (bot.knockbackUntil > now) continue;
       const brain = bot.bot;
 
       if (bot.stunnedUntil > now) {
@@ -908,8 +1035,18 @@ export class RoomSimulation {
           bot.x + brain.velX * dt,
           bot.z + brain.velZ * dt,
         );
-        bot.x = next.x;
-        bot.z = next.z;
+        const otherAlive: Array<{ x: number; z: number }> = [];
+        for (const other of this.players.values()) {
+          if (other.id !== bot.id && other.alive) {
+            otherAlive.push(other);
+          }
+        }
+        const separated =
+          otherAlive.length > 0
+            ? resolvePlayerSeparation(next.x, next.z, otherAlive)
+            : next;
+        bot.x = separated.x;
+        bot.z = separated.z;
         continue;
       }
 
@@ -1252,6 +1389,8 @@ export class RoomSimulation {
         dashReadyAt: p.dashReadyAt,
         decoyReadyAt: p.decoyReadyAt,
         smokeReadyAt: p.smokeReadyAt,
+        punchReadyAt: p.punchReadyAt,
+        knockbackUntil: p.knockbackUntil,
       });
     }
 

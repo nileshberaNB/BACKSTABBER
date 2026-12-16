@@ -169,6 +169,18 @@ export function resolveArenaCollision(
   return { x: rx, z: rz, collided };
 }
 
+/**
+ * Player-vs-player body separation disabled (no-op): players pass through each other's bodies cleanly.
+ */
+export function resolvePlayerSeparation(
+  x: number,
+  z: number,
+  _others: Array<{ x: number; z: number }>,
+  _minDist: number = GAME_CONSTANTS.PLAYER_RADIUS * 2.15,
+): { x: number; z: number } {
+  return { x, z };
+}
+
 function segmentIntersectsAABB(
   x1: number,
   z1: number,
@@ -304,4 +316,135 @@ export function forwardFromRotY(rotY: number): { fx: number; fz: number } {
     fx: -Math.sin(rotY),
     fz: -Math.cos(rotY),
   };
+}
+
+/**
+ * Checks whether any arena wall (including perimeter fence walls 0..3 and interior pillars/L-blocks/corridors)
+ * lies close behind the player's back, returning the combined outward wall normal.
+ */
+export function getWallBehindPlayer(
+  x: number,
+  z: number,
+  rotY: number,
+  maxDist: number = GAME_CONSTANTS.PUNCH_WALL_DIST,
+): { nearWall: boolean; normalX: number; normalZ: number } {
+  const { fx, fz } = forwardFromRotY(rotY);
+  const backX = -fx;
+  const backZ = -fz;
+
+  let sumNx = 0;
+  let sumNz = 0;
+  let matched = false;
+
+  for (let i = 0; i < ARENA_WALLS.length; i++) {
+    const w = ARENA_WALLS[i];
+    const cx = Math.max(w.minX, Math.min(x, w.maxX));
+    const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
+    const toWallX = cx - x;
+    const toWallZ = cz - z;
+    const dist = Math.hypot(toWallX, toWallZ);
+
+    if (dist <= maxDist) {
+      const nx = dist > 1e-4 ? -toWallX / dist : -backX;
+      const nz = dist > 1e-4 ? -toWallZ / dist : -backZ;
+      const backDot = -nx * backX + -nz * backZ;
+      if (backDot > 0.25) {
+        sumNx += nx;
+        sumNz += nz;
+        matched = true;
+      }
+    }
+  }
+
+  const len = Math.hypot(sumNx, sumNz);
+  if (matched && len > 1e-4) {
+    return { nearWall: true, normalX: sumNx / len, normalZ: sumNz / len };
+  }
+  return { nearWall: false, normalX: 0, normalZ: 0 };
+}
+
+/**
+ * Evaluates whether attacker can trigger a contextual side-flank "Punch to displace" on a wall-camping target.
+ * Strictly rejects face-to-face and directly-behind approaches, and computes an open-lane knockback vector
+ * plus matching hook hand (-1 = left hand punching right, 1 = right hand punching left).
+ */
+export function evaluatePunchTarget(
+  attacker: { x: number; z: number; rotY: number },
+  target: { x: number; z: number; rotY: number },
+): { dirX: number; dirZ: number; hookHand: -1 | 1 } | null {
+  if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return null;
+
+  const dx = target.x - attacker.x;
+  const dz = target.z - attacker.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist <= 0.1 || dist > GAME_CONSTANTS.PUNCH_RANGE) return null;
+
+  if (!hasWallLineOfSight(attacker.x, attacker.z, target.x, target.z)) return null;
+
+  const attackerFwd = forwardFromRotY(attacker.rotY);
+  const dirToTargetX = dx / dist;
+  const dirToTargetZ = dz / dist;
+  if (attackerFwd.fx * dirToTargetX + attackerFwd.fz * dirToTargetZ <= 0.5) return null;
+
+  const wallInfo = getWallBehindPlayer(target.x, target.z, target.rotY);
+  if (!wallInfo.nearWall) return null;
+
+  // Strict side-flank check: reject face-to-face (> 0.52) and directly behind (< -0.58)
+  const targetFwd = forwardFromRotY(target.rotY);
+  const dirTargetToAttackerX = -dirToTargetX;
+  const dirTargetToAttackerZ = -dirToTargetZ;
+  const frontDot = targetFwd.fx * dirTargetToAttackerX + targetFwd.fz * dirTargetToAttackerZ;
+  if (frontDot > 0.52 || frontDot < -0.58) return null;
+
+  // Attacker's screen-right unit vector & target's right unit vector
+  const attRx = -attackerFwd.fz;
+  const attRz = attackerFwd.fx;
+  const targetRx = -targetFwd.fz;
+  const targetRz = targetFwd.fx;
+
+  const limit = GAME_CONSTANTS.ARENA_HALF - GAME_CONSTANTS.PLAYER_RADIUS;
+  const isLaneOpen = (px: number, pz: number): boolean => {
+    if (Math.abs(px) >= limit || Math.abs(pz) >= limit) return false;
+    return hasWallLineOfSight(target.x, target.z, px, pz);
+  };
+
+  const rightOpen = isLaneOpen(target.x + attRx * 2.2, target.z + attRz * 2.2);
+  const leftOpen = isLaneOpen(target.x - attRx * 2.2, target.z - attRz * 2.2);
+  const wallSideDot = wallInfo.normalX * attRx + wallInfo.normalZ * attRz;
+
+  let launchSign: -1 | 1;
+  let hookHand: -1 | 1;
+
+  if (rightOpen && !leftOpen) {
+    // Open lane to attacker's right -> swing LEFT hand (-1) to launch RIGHT (+1)
+    launchSign = 1;
+    hookHand = -1;
+  } else if (leftOpen && !rightOpen) {
+    // Open lane to attacker's left -> swing RIGHT hand (1) to launch LEFT (-1)
+    launchSign = -1;
+    hookHand = 1;
+  } else if (Math.abs(wallSideDot) > 0.2) {
+    // Open straight wall / pillar: launch toward the side away from the wall normal
+    launchSign = wallSideDot >= 0 ? 1 : -1;
+    hookHand = launchSign === 1 ? -1 : 1;
+  } else {
+    // Straight flank fallback: use which side of target the attacker stands on
+    const sideDot = targetRx * dirTargetToAttackerX + targetRz * dirTargetToAttackerZ;
+    if (sideDot < 0) {
+      hookHand = -1;
+      launchSign = 1;
+    } else {
+      hookHand = 1;
+      launchSign = -1;
+    }
+  }
+
+  // Blend open-lane sideways direction (0.80) with subtle outward push off the wall normal (0.35)
+  const rawX = attRx * launchSign * 0.8 + wallInfo.normalX * 0.35;
+  const rawZ = attRz * launchSign * 0.8 + wallInfo.normalZ * 0.35;
+  const rawLen = Math.hypot(rawX, rawZ);
+  const dirX = rawLen > 1e-4 ? rawX / rawLen : attRx * launchSign;
+  const dirZ = rawLen > 1e-4 ? rawZ / rawLen : attRz * launchSign;
+
+  return { dirX, dirZ, hookHand };
 }
