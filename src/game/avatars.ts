@@ -41,7 +41,7 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
     secondary: '#FFFDF7',
     shorts: '#1E3A8A',
     headwear: '#38BDF8',
-    headwearStyle: 'visor',
+    headwearStyle: 'cap',
     sneakerAccent: '#0EA5E9',
     skin: '#FCD5B5',
   },
@@ -68,10 +68,10 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
   '#F59E0B': {
     // Team Sunshine Yellow
     hoodie: '#FACC15',
-    secondary: '#1E293B',
-    shorts: '#1D4ED8',
+    secondary: '#FFFDF7',
+    shorts: '#1E293B',
     headwear: '#F59E0B',
-    headwearStyle: 'visor',
+    headwearStyle: 'cap',
     sneakerAccent: '#EAB308',
     skin: '#E8B088',
   },
@@ -91,7 +91,7 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
     secondary: '#FFFDF7',
     shorts: '#0F766E',
     headwear: '#FB923C',
-    headwearStyle: 'visor',
+    headwearStyle: 'cap',
     sneakerAccent: '#F97316',
     skin: '#F7C9A6',
   },
@@ -100,16 +100,12 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
 function resolveSportsKit(accentColor: string): SportsKit {
   const key = accentColor.toUpperCase();
   if (SPORTS_KIT_MAP[key]) return SPORTS_KIT_MAP[key];
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) | 0;
-  }
   return {
     hoodie: accentColor,
     secondary: '#FFFDF7',
     shorts: '#1E293B',
     headwear: accentColor,
-    headwearStyle: Math.abs(hash) % 2 === 0 ? 'cap' : 'visor',
+    headwearStyle: 'cap',
     sneakerAccent: accentColor,
     skin: '#FCD5B5',
   };
@@ -1011,7 +1007,7 @@ export function createAgentAvatar(
   );
 
   const backPlateMesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(0.86, 0.44)),
+    trackGeo(new THREE.PlaneGeometry(0.86 * 0.78, 0.44 * 0.78)),
     backPlateMat,
   );
   backPlateMesh.position.set(0, 0.08, 0.335);
