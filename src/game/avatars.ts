@@ -24,7 +24,7 @@ export interface AgentAvatar {
   dispose: () => void;
 }
 
-interface SportsKit {
+export interface SportsKit {
   hoodie: string;
   secondary: string;
   shorts: string;
@@ -97,7 +97,7 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
   },
 };
 
-function resolveSportsKit(accentColor: string): SportsKit {
+export function resolveSportsKit(accentColor: string): SportsKit {
   const key = accentColor.toUpperCase();
   if (SPORTS_KIT_MAP[key]) return SPORTS_KIT_MAP[key];
   return {

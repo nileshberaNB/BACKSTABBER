@@ -12,7 +12,7 @@ import {
 import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { DecoySnapshot, GameEvent, PlayerSnapshot, RoomSnapshot, SmokeSnapshot } from '../shared/types.ts';
 import { SpatialAudioEngine } from './audio.ts';
-import { createAgentAvatar } from './avatars.ts';
+import { createAgentAvatar, resolveSportsKit } from './avatars.ts';
 import type { AgentAvatar } from './avatars.ts';
 import { createCustomMapScene, createSportsYardScene } from './maps/index.ts';
 import type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/types.ts';
@@ -422,6 +422,10 @@ export class BackstabberEngine {
   private viewmodelGroup: THREE.Group | null = null;
   private leftHandGroup: THREE.Group | null = null;
   private rightHandGroup: THREE.Group | null = null;
+  private fpSleeveMat!: THREE.MeshStandardMaterial;
+  private fpCuffMat!: THREE.MeshStandardMaterial;
+  private fpGloveMat!: THREE.MeshStandardMaterial;
+  private fpColorKey = '';
   private dashGesture = 0;
   private hackGestureLeft = 0;
   private hackGestureRight = 0;
@@ -1007,115 +1011,77 @@ export class BackstabberEngine {
   /**
    * Builds chunky, colorful fingerless-gloved first-person forearms/hands attached to camera.
    */
+  private syncFirstPersonColors(accentColor: string): void {
+    if (!accentColor || accentColor === this.fpColorKey) return;
+    this.fpColorKey = accentColor;
+    const kit = resolveSportsKit(accentColor);
+    this.fpSleeveMat.color.set(kit.hoodie);
+    this.fpCuffMat.color.set(kit.secondary);
+    this.fpGloveMat.color.set(kit.sneakerAccent);
+  }
+
   private buildFirstPersonViewmodel(): void {
     const root = new THREE.Group();
     root.visible = false;
 
-    // Vibrant Teal & Coral-Orange Fingerless Tactical Sports Gloves
-    const sleeveMat = new THREE.MeshStandardMaterial({
-      color: 0x2596ff,
+    // Smooth cartoon sports-tag sleeves, white cuffs & rounded ball gloves matching player avatars
+    const fallbackKit = resolveSportsKit('#06B6D4');
+    this.fpSleeveMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(fallbackKit.hoodie),
       roughness: 0.78,
       metalness: 0.02,
+      flatShading: false,
     });
-    const cuffMat = new THREE.MeshStandardMaterial({
-      color: 0xfffdf7,
-      roughness: 0.65,
-      metalness: 0.04,
-    });
-    const gloveTealMat = new THREE.MeshStandardMaterial({
-      color: 0x14b8a6,
+    this.fpCuffMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(fallbackKit.secondary),
       roughness: 0.62,
-      metalness: 0.06,
+      metalness: 0.04,
+      flatShading: false,
     });
-    const knuckleOrangeMat = new THREE.MeshStandardMaterial({
-      color: 0xfb923c,
-      roughness: 0.3,
-      metalness: 0.12,
-    });
-    const accentYellowMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      roughness: 0.35,
-      metalness: 0.1,
-    });
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: 0xfcd5b5,
-      roughness: 0.72,
-      metalness: 0.0,
+    this.fpGloveMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(fallbackKit.sneakerAccent),
+      roughness: 0.45,
+      metalness: 0.05,
+      flatShading: false,
     });
 
-    this.arenaDisposables.push(
-      sleeveMat,
-      cuffMat,
-      gloveTealMat,
-      knuckleOrangeMat,
-      accentYellowMat,
-      skinMat,
-    );
+    this.arenaDisposables.push(this.fpSleeveMat, this.fpCuffMat, this.fpGloveMat);
 
-    const buildGlovedHand = (side: -1 | 1): THREE.Group => {
+    const buildGlovedHand = (): THREE.Group => {
       const hand = new THREE.Group();
 
-      // Hoodie forearm sleeve entering from bottom corner
-      const forearmGeo = new THREE.CylinderGeometry(0.052, 0.064, 0.34, 10);
-      const forearm = new THREE.Mesh(forearmGeo, sleeveMat);
-      forearm.rotation.x = Math.PI * 0.44;
-      forearm.position.set(0, -0.04, 0.16);
-      hand.add(forearm);
+      // Smooth rounded hoodie sleeve entering cleanly from the bottom corner
+      const sleeveGeo = new THREE.CapsuleGeometry(0.054, 0.28, 8, 16);
+      const sleeve = new THREE.Mesh(sleeveGeo, this.fpSleeveMat);
+      sleeve.rotation.x = Math.PI / 2;
+      sleeve.position.set(0, 0, 0.185);
+      hand.add(sleeve);
 
-      // Crisp white athletic wristband cuff
-      const cuffGeo = new THREE.CylinderGeometry(0.056, 0.054, 0.055, 10);
-      const cuff = new THREE.Mesh(cuffGeo, cuffMat);
-      cuff.rotation.x = Math.PI * 0.44;
-      cuff.position.set(0, -0.015, 0.015);
+      // Smooth snug white athletic wristband cuff at the end of the sleeve
+      const cuffGeo = new THREE.CylinderGeometry(0.058, 0.056, 0.058, 16);
+      const cuff = new THREE.Mesh(cuffGeo, this.fpCuffMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(0, 0, 0.018);
       hand.add(cuff);
 
-      // Chunky teal fingerless glove palm & backhand wrap
-      const palmGeo = new THREE.BoxGeometry(0.115, 0.078, 0.135);
-      const palm = new THREE.Mesh(palmGeo, gloveTealMat);
-      palm.position.set(0, 0.0, -0.07);
-      hand.add(palm);
+      // Single smooth rounded cartoon ball glove tucked snugly against the white cuff
+      const gloveGeo = new THREE.SphereGeometry(0.068, 18, 14);
+      const glove = new THREE.Mesh(gloveGeo, this.fpGloveMat);
+      glove.scale.set(1.0, 0.94, 1.08);
+      glove.position.set(0, 0, -0.058);
+      hand.add(glove);
 
-      // Bright orange sports knuckle bumper guard across the back of the glove
-      const knuckleGeo = new THREE.BoxGeometry(0.122, 0.032, 0.05);
-      const knuckle = new THREE.Mesh(knuckleGeo, knuckleOrangeMat);
-      knuckle.position.set(0, 0.032, -0.105);
-      hand.add(knuckle);
-
-      // Sunshine yellow velcro wrist strap accent
-      const strapGeo = new THREE.BoxGeometry(0.12, 0.025, 0.032);
-      const strap = new THREE.Mesh(strapGeo, accentYellowMat);
-      strap.position.set(0, 0.028, -0.02);
-      hand.add(strap);
-
-      // 4 chunky curled fingers peeking out of the fingerless glove
-      const fingerGeo = new THREE.CapsuleGeometry(0.0145, 0.035, 5, 8);
-      for (let f = 0; f < 4; f++) {
-        const fx = -0.039 + f * 0.026;
-        const finger = new THREE.Mesh(fingerGeo, skinMat);
-        finger.position.set(fx, -0.008, -0.155);
-        finger.rotation.x = Math.PI * 0.32;
-        hand.add(finger);
-      }
-
-      // Chunky inner thumb peeking out of fingerless glove
-      const thumbGeo = new THREE.CapsuleGeometry(0.016, 0.036, 5, 8);
-      const thumb = new THREE.Mesh(thumbGeo, skinMat);
-      thumb.position.set(-side * 0.068, 0.005, -0.1);
-      thumb.rotation.z = side * 0.65;
-      thumb.rotation.x = Math.PI * 0.35;
-      hand.add(thumb);
-
-      this.arenaDisposables.push(forearmGeo, cuffGeo, palmGeo, knuckleGeo, strapGeo, fingerGeo, thumbGeo);
+      this.arenaDisposables.push(sleeveGeo, cuffGeo, gloveGeo);
       return hand;
     };
 
-    const leftHand = buildGlovedHand(-1);
-    leftHand.position.set(-0.34, -0.31, -0.52);
-    leftHand.rotation.set(0.18, 0.24, -0.14);
+    const leftHand = buildGlovedHand();
+    leftHand.position.set(-0.34, -0.32, -0.48);
+    leftHand.rotation.set(0.22, 0.18, -0.1);
 
-    const rightHand = buildGlovedHand(1);
-    rightHand.position.set(0.34, -0.31, -0.52);
-    rightHand.rotation.set(0.18, -0.24, 0.14);
+    const rightHand = buildGlovedHand();
+    rightHand.position.set(0.34, -0.32, -0.48);
+    rightHand.rotation.set(0.22, -0.18, 0.1);
 
     root.add(leftHand, rightHand);
     this.camera.add(root);
@@ -1428,6 +1394,7 @@ export class BackstabberEngine {
 
     for (const p of snapshot.players) {
       if (p.id === this.localPlayerId) {
+        this.syncFirstPersonColors(p.color);
         const wasAlive = this.localAlive;
         this.localAlive = p.alive;
         this.localStunnedUntil = p.stunnedUntil;
@@ -2073,24 +2040,24 @@ export class BackstabberEngine {
 
         this.leftHandGroup.position.set(
           -0.34 + swingArcX + strafeShiftX + this.handSwayX + shoveIn + leftHook * 0.24,
-          -0.31 + leftSwingY + idleBreathL + strafeDropL + this.handSwayY + shoveY + leftTapY + cheerLift + leftHook * 0.08,
-          -0.52 + leftSwingZ + shoveZ + leftTapZ - leftHook * 0.28,
+          -0.32 + leftSwingY + idleBreathL + strafeDropL + this.handSwayY + shoveY + leftTapY + cheerLift + leftHook * 0.08,
+          -0.48 + leftSwingZ + shoveZ + leftTapZ - leftHook * 0.28,
         );
         this.leftHandGroup.rotation.set(
-          0.18 + leftSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0 + leftHook * 0.22,
-          0.24 + swingYaw + this.handSwayX * 1.8 - this.dashGesture * 0.22 - leftHook * 0.68,
-          -0.14 + idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 - this.dashGesture * 0.18 - leftHook * 0.55,
+          0.22 + leftSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0 + leftHook * 0.22,
+          0.18 + swingYaw + this.handSwayX * 1.8 - this.dashGesture * 0.22 - leftHook * 0.68,
+          -0.1 + idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 - this.dashGesture * 0.18 - leftHook * 0.55,
         );
 
         this.rightHandGroup.position.set(
           0.34 + swingArcX + strafeShiftX + this.handSwayX - shoveIn - rightHook * 0.24,
-          -0.31 + rightSwingY + idleBreathR + strafeDropR + this.handSwayY + shoveY + rightTapY + cheerLift + rightHook * 0.08,
-          -0.52 + rightSwingZ + shoveZ + rightTapZ - rightHook * 0.28,
+          -0.32 + rightSwingY + idleBreathR + strafeDropR + this.handSwayY + shoveY + rightTapY + cheerLift + rightHook * 0.08,
+          -0.48 + rightSwingZ + shoveZ + rightTapZ - rightHook * 0.28,
         );
         this.rightHandGroup.rotation.set(
-          0.18 + rightSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0 + rightHook * 0.22,
-          -0.24 + swingYaw + this.handSwayX * 1.8 + this.dashGesture * 0.22 + rightHook * 0.68,
-          0.14 - idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 + this.dashGesture * 0.18 + rightHook * 0.55,
+          0.22 + rightSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0 + rightHook * 0.22,
+          -0.18 + swingYaw + this.handSwayX * 1.8 + this.dashGesture * 0.22 + rightHook * 0.68,
+          0.1 - idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 + this.dashGesture * 0.18 + rightHook * 0.55,
         );
       }
     }
