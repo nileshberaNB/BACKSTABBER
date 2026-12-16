@@ -7,6 +7,7 @@ import {
   normalizeAngle,
   resolveArenaCollision,
   resolvePlayerSeparation,
+  setActiveArenaMap,
   shortestAngleDelta,
 } from '../shared/arena.ts';
 import { GAME_CONSTANTS } from '../shared/types.ts';
@@ -101,6 +102,7 @@ export interface EngineCallbacks {
   getMouseSensitivity?: () => number;
   onWebglContextChange?: (lost: boolean) => void;
   initialNightMode?: boolean;
+  initialMapId?: ArenaMapId;
 }
 
 function detectSoftwareGl(): boolean {
@@ -529,6 +531,11 @@ export class BackstabberEngine {
     });
     this.sportsYardGroup.add(this.sportsYardMap.root);
     this.scene.add(this.sportsYardGroup);
+    if (callbacks.initialMapId && callbacks.initialMapId !== 'sports_yard') {
+      this.loadMap(callbacks.initialMapId);
+    } else {
+      setActiveArenaMap('sports_yard');
+    }
     this.buildRedZoneMarker();
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
@@ -548,6 +555,7 @@ export class BackstabberEngine {
    * disposing the previous custom map's GPU resources and syncing Day/Night state.
    */
   public loadMap(mapId: ArenaMapId): void {
+    setActiveArenaMap(mapId);
     if (this.activeMapId === mapId) return;
 
     if (this.customMap) {

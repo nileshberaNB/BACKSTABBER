@@ -1,4 +1,5 @@
 import { createSportsYardScene } from './sportsYardScene.ts';
+import { createSunkenOasisScene } from './sunkenOasisScene.ts';
 import type {
   ArenaMapId,
   ArenaMapInstance,
@@ -13,14 +14,17 @@ export type {
   MapSceneOptions,
 } from './types.ts';
 export { createSportsYardScene } from './sportsYardScene.ts';
+export { createSunkenOasisScene } from './sunkenOasisScene.ts';
 
 export function createCustomMapScene(
   mapId: ArenaMapId,
-  _options?: MapSceneOptions,
+  options?: MapSceneOptions,
 ): CustomMapInstance | null {
   switch (mapId) {
     case 'sports_yard':
       return null;
+    case 'sunken_oasis':
+      return createSunkenOasisScene(options);
   }
 }
 

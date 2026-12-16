@@ -1,11 +1,11 @@
 import {
   AGENT_COLORS,
   BOT_CALLSIGNS,
-  PATROL_WAYPOINTS,
-  SPAWN_POINTS,
   evaluatePunchTarget,
   forwardFromRotY,
   generateFiveDigitCode,
+  getActivePatrolWaypoints,
+  getActiveSpawnPoints,
   hasWallLineOfSight,
   isOccludedBySmoke,
   normalizeAngle,
@@ -115,10 +115,11 @@ export class RoomSimulation {
   }
 
   private pickSafeSpawn(excludeId?: string): { x: number; z: number; rotY: number } {
-    let best = SPAWN_POINTS[0];
+    const spawns = getActiveSpawnPoints();
+    let best = spawns[0];
     let bestMinDist = -1;
 
-    for (const sp of SPAWN_POINTS) {
+    for (const sp of spawns) {
       let minDist = 999;
       for (const p of this.players.values()) {
         if (p.id === excludeId || !p.alive) continue;
@@ -283,7 +284,7 @@ export class RoomSimulation {
         knockbackDirX: 0,
         knockbackDirZ: 0,
         bot: {
-          waypointIdx: Math.floor(Math.random() * PATROL_WAYPOINTS.length),
+          waypointIdx: Math.floor(Math.random() * getActivePatrolWaypoints().length),
           pauseUntil: now + Math.random() * 600,
           strafeDir: Math.random() < 0.5 ? -1 : 1,
           strafeSwitchAt: now + 1500,
@@ -338,7 +339,7 @@ export class RoomSimulation {
     this.redZoneTaggedIds.clear();
 
     const usedCodes = new Set<string>();
-    const spawnOrder = [...SPAWN_POINTS].sort(() => Math.random() - 0.5);
+    const spawnOrder = [...getActiveSpawnPoints()].sort(() => Math.random() - 0.5);
     let idx = 0;
 
     for (const p of this.players.values()) {
@@ -364,7 +365,7 @@ export class RoomSimulation {
       p.backCode = generateFiveDigitCode(usedCodes);
       usedCodes.add(p.backCode);
       if (p.bot) {
-        p.bot.waypointIdx = Math.floor(Math.random() * PATROL_WAYPOINTS.length);
+        p.bot.waypointIdx = Math.floor(Math.random() * getActivePatrolWaypoints().length);
         p.bot.pauseUntil = now + 400 + Math.random() * 600;
         p.bot.targetId = null;
         p.bot.readProgressMs = 0;
@@ -1058,10 +1059,11 @@ export class RoomSimulation {
         let goalX = 0;
         let goalZ = 0;
         if (!hasWallLineOfSight(bot.x, bot.z, 0, 0)) {
-          // Route via best visible waypoint closest to center (e.g., cardinal lanes at +-11.5)
+          // Route via best visible waypoint closest to center
+          const waypoints = getActivePatrolWaypoints();
           let bestWpDist = Infinity;
-          for (let i = 0; i < PATROL_WAYPOINTS.length; i++) {
-            const wp = PATROL_WAYPOINTS[i];
+          for (let i = 0; i < waypoints.length; i++) {
+            const wp = waypoints[i];
             if (!hasWallLineOfSight(bot.x, bot.z, wp.x, wp.z)) continue;
             const dToCenter = Math.hypot(wp.x, wp.z);
             const dFromBot = Math.hypot(wp.x - bot.x, wp.z - bot.z);
@@ -1271,7 +1273,8 @@ export class RoomSimulation {
       // 5. Stealth Patrol & Wall-Hugging behavior with smooth acceleration, gentle curves & corner glances
       brain.readProgressMs = 0;
       brain.targetId = null;
-      const wp = PATROL_WAYPOINTS[brain.waypointIdx % PATROL_WAYPOINTS.length];
+      const waypoints = getActivePatrolWaypoints();
+      const wp = waypoints[brain.waypointIdx % waypoints.length];
       const dx = wp.x - bot.x;
       const dz = wp.z - bot.z;
       const dist = Math.hypot(dx, dz);
@@ -1288,9 +1291,9 @@ export class RoomSimulation {
         } else {
           // Pick next connected waypoint with preference for LOS neighbors
           const candidates: number[] = [];
-          for (let i = 0; i < PATROL_WAYPOINTS.length; i++) {
+          for (let i = 0; i < waypoints.length; i++) {
             if (i === brain.waypointIdx) continue;
-            const c = PATROL_WAYPOINTS[i];
+            const c = waypoints[i];
             if (hasWallLineOfSight(bot.x, bot.z, c.x, c.z)) {
               candidates.push(i);
             }
@@ -1298,8 +1301,8 @@ export class RoomSimulation {
           brain.waypointIdx =
             candidates.length > 0
               ? candidates[Math.floor(Math.random() * candidates.length)]
-              : Math.floor(Math.random() * PATROL_WAYPOINTS.length);
-          brain.pauseUntil = now + (PATROL_WAYPOINTS[brain.waypointIdx].wallHugRotY !== undefined ? 1300 : 380);
+              : Math.floor(Math.random() * waypoints.length);
+          brain.pauseUntil = now + (waypoints[brain.waypointIdx].wallHugRotY !== undefined ? 1300 : 380);
           brain.curveDir = Math.random() < 0.5 ? -1 : 1;
         }
       } else {
@@ -1362,7 +1365,7 @@ export class RoomSimulation {
 
         if (moveRes.collided) {
           brain.curveDir = -brain.curveDir;
-          brain.waypointIdx = (brain.waypointIdx + 1 + Math.floor(Math.random() * 5)) % PATROL_WAYPOINTS.length;
+          brain.waypointIdx = (brain.waypointIdx + 1 + Math.floor(Math.random() * 5)) % waypoints.length;
         }
       }
     }

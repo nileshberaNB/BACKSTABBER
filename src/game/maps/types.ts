@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type ArenaMapId = 'sports_yard';
+export type ArenaMapId = 'sports_yard' | 'sunken_oasis';
 
 export interface MapSceneOptions {
   maxAnisotropy?: number;

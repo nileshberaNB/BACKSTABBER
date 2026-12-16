@@ -1,3 +1,4 @@
+import type { ArenaMapId } from '../game/maps/types.ts';
 import { GAME_CONSTANTS } from './types.ts';
 import type { SmokeSnapshot } from './types.ts';
 
@@ -9,7 +10,8 @@ export interface WallBox {
   maxZ: number;
   height: number;
   accent: 'cyan' | 'magenta';
-  kind: 'perimeter' | 'pillar' | 'cover' | 'corridor';
+  kind: 'perimeter' | 'pillar' | 'cover' | 'corridor' | 'canal';
+  blocksSight?: boolean;
 }
 
 export interface SpawnPoint {
@@ -118,6 +120,109 @@ export const PATROL_WAYPOINTS: Waypoint[] = [
   { x: 9.0, z: 15.5 },
 ];
 
+export const SUNKEN_OASIS_WALLS: WallBox[] = [
+  // Perimeter sandstone walls (indices 0..3 matching Sports Yard)
+  { id: 'perim-n', minX: -A - 1, maxX: A + 1, minZ: -A - 1, maxZ: -A, height: H + 1.2, accent: 'cyan', kind: 'perimeter' },
+  { id: 'perim-s', minX: -A - 1, maxX: A + 1, minZ: A, maxZ: A + 1, height: H + 1.2, accent: 'cyan', kind: 'perimeter' },
+  { id: 'perim-w', minX: -A - 1, maxX: -A, minZ: -A, maxZ: A, height: H + 1.2, accent: 'magenta', kind: 'perimeter' },
+  { id: 'perim-e', minX: A, maxX: A + 1, minZ: -A, maxZ: A, height: H + 1.2, accent: 'magenta', kind: 'perimeter' },
+
+  // 4 Inner sandstone plaza cover walls
+  { id: 'oasis-inner-n', minX: -2.4, maxX: 2.4, minZ: -7.2, maxZ: -6.0, height: 2.8, accent: 'cyan', kind: 'cover' },
+  { id: 'oasis-inner-s', minX: -2.4, maxX: 2.4, minZ: 6.0, maxZ: 7.2, height: 2.8, accent: 'cyan', kind: 'cover' },
+  { id: 'oasis-inner-w', minX: -7.2, maxX: -6.0, minZ: -2.4, maxZ: 2.4, height: 2.8, accent: 'magenta', kind: 'cover' },
+  { id: 'oasis-inner-e', minX: 6.0, maxX: 7.2, minZ: -2.4, maxZ: 2.4, height: 2.8, accent: 'magenta', kind: 'cover' },
+
+  // 4 Mid-ring market stalls
+  { id: 'oasis-stall-nw', minX: -11.2, maxX: -7.8, minZ: -10.8, maxZ: -8.6, height: 3.1, accent: 'cyan', kind: 'pillar' },
+  { id: 'oasis-stall-ne', minX: 7.8, maxX: 11.2, minZ: -10.8, maxZ: -8.6, height: 3.1, accent: 'magenta', kind: 'pillar' },
+  { id: 'oasis-stall-sw', minX: -11.2, maxX: -7.8, minZ: 8.6, maxZ: 10.8, height: 3.1, accent: 'magenta', kind: 'pillar' },
+  { id: 'oasis-stall-se', minX: 7.8, maxX: 11.2, minZ: 8.6, maxZ: 10.8, height: 3.1, accent: 'cyan', kind: 'pillar' },
+
+  // 12 Sunken canal water blockers (block movement, allow sightlines over water)
+  { id: 'oasis-canal-nw-seg', minX: -15.2, maxX: -2.4, minZ: -17.6, maxZ: -15.2, height: 0.4, accent: 'cyan', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-ne-seg', minX: 2.4, maxX: 15.2, minZ: -17.6, maxZ: -15.2, height: 0.4, accent: 'cyan', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-sw-seg', minX: -15.2, maxX: -2.4, minZ: 15.2, maxZ: 17.6, height: 0.4, accent: 'cyan', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-se-seg', minX: 2.4, maxX: 15.2, minZ: 15.2, maxZ: 17.6, height: 0.4, accent: 'cyan', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-wn-seg', minX: -17.6, maxX: -15.2, minZ: -15.2, maxZ: -2.4, height: 0.4, accent: 'magenta', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-ws-seg', minX: -17.6, maxX: -15.2, minZ: 2.4, maxZ: 15.2, height: 0.4, accent: 'magenta', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-en-seg', minX: 15.2, maxX: 17.6, minZ: -15.2, maxZ: -2.4, height: 0.4, accent: 'magenta', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-es-seg', minX: 15.2, maxX: 17.6, minZ: 2.4, maxZ: 15.2, height: 0.4, accent: 'magenta', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-corner-nw', minX: -17.6, maxX: -15.2, minZ: -17.6, maxZ: -15.2, height: 0.4, accent: 'cyan', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-corner-ne', minX: 15.2, maxX: 17.6, minZ: -17.6, maxZ: -15.2, height: 0.4, accent: 'magenta', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-corner-sw', minX: -17.6, maxX: -15.2, minZ: 15.2, maxZ: 17.6, height: 0.4, accent: 'magenta', kind: 'canal', blocksSight: false },
+  { id: 'oasis-canal-corner-se', minX: 15.2, maxX: 17.6, minZ: 15.2, maxZ: 17.6, height: 0.4, accent: 'cyan', kind: 'canal', blocksSight: false },
+];
+
+export const SUNKEN_OASIS_SPAWNS: SpawnPoint[] = [
+  { x: 0, z: -19.8, rotY: Math.PI },
+  { x: 0, z: 19.8, rotY: 0 },
+  { x: -19.8, z: 0, rotY: -Math.PI / 2 },
+  { x: 19.8, z: 0, rotY: Math.PI / 2 },
+  { x: -19.5, z: -19.5, rotY: -Math.PI * 0.75 },
+  { x: 19.5, z: -19.5, rotY: Math.PI * 0.75 },
+  { x: -19.5, z: 19.5, rotY: -Math.PI * 0.25 },
+  { x: 19.5, z: 19.5, rotY: Math.PI * 0.25 },
+];
+
+export const SUNKEN_OASIS_WAYPOINTS: Waypoint[] = [
+  { x: 0, z: 0 },
+  // Inner courtyard wall-hug pockets around central plaza
+  { x: 0, z: -4.8, wallHugRotY: Math.PI },
+  { x: 0, z: 4.8, wallHugRotY: 0 },
+  { x: -4.8, z: 0, wallHugRotY: -Math.PI / 2 },
+  { x: 4.8, z: 0, wallHugRotY: Math.PI / 2 },
+  // Mid-courtyard avenues & flanking lanes
+  { x: 0, z: -11.2 },
+  { x: 0, z: 11.2 },
+  { x: -11.2, z: 0 },
+  { x: 11.2, z: 0 },
+  { x: -5.2, z: -12.4 },
+  { x: 5.2, z: -12.4 },
+  { x: -5.2, z: 12.4 },
+  { x: 5.2, z: 12.4 },
+  { x: -12.8, z: -5.2 },
+  { x: 12.8, z: -5.2 },
+  { x: -12.8, z: 5.2 },
+  { x: 12.8, z: 5.2 },
+  // 4 bridge chokepoints
+  { x: 0, z: -16.4 },
+  { x: 0, z: 16.4 },
+  { x: -16.4, z: 0 },
+  { x: 16.4, z: 0 },
+  // Outer promenade perimeter & corner junctions
+  { x: 0, z: -19.8, wallHugRotY: Math.PI },
+  { x: 0, z: 19.8, wallHugRotY: 0 },
+  { x: -19.8, z: 0, wallHugRotY: -Math.PI / 2 },
+  { x: 19.8, z: 0, wallHugRotY: Math.PI / 2 },
+  { x: -19.5, z: -19.5 },
+  { x: 19.5, z: -19.5 },
+  { x: -19.5, z: 19.5 },
+  { x: 19.5, z: 19.5 },
+];
+
+let activeArenaMap: ArenaMapId = 'sports_yard';
+
+export function setActiveArenaMap(mapId: ArenaMapId): void {
+  activeArenaMap = mapId;
+}
+
+export function getActiveArenaMap(): ArenaMapId {
+  return activeArenaMap;
+}
+
+export function getActiveArenaWalls(): WallBox[] {
+  return activeArenaMap === 'sunken_oasis' ? SUNKEN_OASIS_WALLS : ARENA_WALLS;
+}
+
+export function getActiveSpawnPoints(): SpawnPoint[] {
+  return activeArenaMap === 'sunken_oasis' ? SUNKEN_OASIS_SPAWNS : SPAWN_POINTS;
+}
+
+export function getActivePatrolWaypoints(): Waypoint[] {
+  return activeArenaMap === 'sunken_oasis' ? SUNKEN_OASIS_WAYPOINTS : PATROL_WAYPOINTS;
+}
+
 /**
  * Resolves circle vs AABB collisions across all arena walls with smooth wall sliding.
  */
@@ -131,10 +236,11 @@ export function resolveArenaCollision(
   let rz = Math.max(-limit, Math.min(limit, z));
   let collided = rx !== x || rz !== z;
 
+  const walls = getActiveArenaWalls();
   // Two solver passes ensure clean resolution in L-block corners
   for (let pass = 0; pass < 2; pass++) {
-    for (let i = 4; i < ARENA_WALLS.length; i++) {
-      const w = ARENA_WALLS[i];
+    for (let i = 4; i < walls.length; i++) {
+      const w = walls[i];
       const closestX = Math.max(w.minX, Math.min(rx, w.maxX));
       const closestZ = Math.max(w.minZ, Math.min(rz, w.maxZ));
       const dx = rx - closestX;
@@ -238,8 +344,10 @@ export function hasWallLineOfSight(
   x2: number,
   z2: number,
 ): boolean {
-  for (let i = 4; i < ARENA_WALLS.length; i++) {
-    const w = ARENA_WALLS[i];
+  const walls = getActiveArenaWalls();
+  for (let i = 4; i < walls.length; i++) {
+    const w = walls[i];
+    if (w.blocksSight === false) continue;
     if (segmentIntersectsAABB(x1, z1, x2, z2, w.minX, w.maxX, w.minZ, w.maxZ)) {
       return false;
     }
@@ -336,8 +444,10 @@ export function getWallBehindPlayer(
   let sumNz = 0;
   let matched = false;
 
-  for (let i = 0; i < ARENA_WALLS.length; i++) {
-    const w = ARENA_WALLS[i];
+  const walls = getActiveArenaWalls();
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    if (w.blocksSight === false) continue;
     const cx = Math.max(w.minX, Math.min(x, w.maxX));
     const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
     const toWallX = cx - x;

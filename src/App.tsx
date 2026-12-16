@@ -4,6 +4,8 @@ import type { DecoyRevealBanner } from './components/GameHud.tsx';
 import { LeaderboardOverlay } from './components/LeaderboardOverlay.tsx';
 import { LobbyOverlay } from './components/LobbyOverlay.tsx';
 import { BackstabberEngine } from './game/scene.ts';
+import type { ArenaMapId } from './game/maps/types.ts';
+import { setActiveArenaMap } from './shared/arena.ts';
 import { RoomSimulation } from './shared/simulation.ts';
 import { GAME_CONSTANTS } from './shared/types.ts';
 import type { ClientMessage, GameEvent, RoomSnapshot, ServerMessage } from './shared/types.ts';
@@ -20,9 +22,9 @@ export default function App() {
   const [mode, setMode] = useState<AppMode>('menu');
   const [playerName, setPlayerName] = useState<string>(() => {
     try {
-      return window.sessionStorage.getItem('backstabber_name') || 'Ghost';
+      return window.sessionStorage.getItem('backstabber_name') || 'Guest';
     } catch {
-      return 'Ghost';
+      return 'Guest';
     }
   });
   const [joinCode, setJoinCode] = useState('');
@@ -46,6 +48,17 @@ export default function App() {
     } catch {
       return false;
     }
+  });
+  const [selectedMap, setSelectedMap] = useState<ArenaMapId>(() => {
+    try {
+      const saved = window.localStorage.getItem('backstabber_arena_map');
+      if (saved === 'sports_yard' || saved === 'sunken_oasis') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'sports_yard';
   });
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -71,6 +84,7 @@ export default function App() {
   const hackBufferRef = useRef<string>(hackBuffer);
   const mouseSensitivityRef = useRef<number>(mouseSensitivity);
   const nightModeRef = useRef<boolean>(nightMode);
+  const selectedMapRef = useRef<ArenaMapId>(selectedMap);
   const feedbackTimerRef = useRef<number | null>(null);
 
   modeRef.current = mode;
@@ -79,6 +93,7 @@ export default function App() {
   hackBufferRef.current = hackBuffer;
   mouseSensitivityRef.current = mouseSensitivity;
   nightModeRef.current = nightMode;
+  selectedMapRef.current = selectedMap;
 
   const handleNameChange = useCallback((name: string) => {
     setPlayerName(name);
@@ -105,6 +120,18 @@ export default function App() {
     setNightMode(enabled);
     try {
       window.localStorage.setItem('backstabber_night_mode', enabled ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleSelectMap = useCallback((mapId: ArenaMapId) => {
+    selectedMapRef.current = mapId;
+    setSelectedMap(mapId);
+    setActiveArenaMap(mapId);
+    engineRef.current?.loadMap(mapId);
+    try {
+      window.localStorage.setItem('backstabber_arena_map', mapId);
     } catch {
       // Ignore storage errors
     }
@@ -359,6 +386,7 @@ export default function App() {
         setWebglLost(lost);
       },
       initialNightMode: nightModeRef.current,
+      initialMapId: selectedMapRef.current,
     });
 
     engineRef.current = engine;
@@ -376,6 +404,12 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setNightMode(nightMode);
   }, [nightMode]);
+
+  // Immediately sync active arena map between shared collision state & 3D engine
+  useEffect(() => {
+    setActiveArenaMap(selectedMap);
+    engineRef.current?.loadMap(selectedMap);
+  }, [selectedMap]);
 
   // Smooth HUD countdown ticker (10Hz for crisp cooldown timers without thrashing)
   useEffect(() => {
@@ -413,13 +447,15 @@ export default function App() {
     stopSoloLoop();
     setError(null);
     engineRef.current?.audio.unlock();
+    setActiveArenaMap(selectedMapRef.current);
+    engineRef.current?.loadMap(selectedMapRef.current);
 
     const myId = 'solo-human';
     const sim = new RoomSimulation('SOLO', (event) => {
       processGameEvent(event);
     }, true);
 
-    sim.addHumanPlayer(myId, playerName || 'Ghost', Date.now());
+    sim.addHumanPlayer(myId, playerName.trim() || 'Guest', Date.now());
     sim.startMatch(Date.now(), GAME_CONSTANTS.SOLO_BOT_COUNT);
     soloSimRef.current = sim;
 
@@ -517,7 +553,7 @@ export default function App() {
   );
 
   const handleCreateRoom = useCallback(() => {
-    openMultiplayerSocket({ type: 'CREATE_ROOM', name: playerName || 'Agent' });
+    openMultiplayerSocket({ type: 'CREATE_ROOM', name: playerName.trim() || 'Guest' });
   }, [openMultiplayerSocket, playerName]);
 
   const handleJoinRoom = useCallback(() => {
@@ -526,7 +562,7 @@ export default function App() {
       setError('Enter a 4-letter room code.');
       return;
     }
-    openMultiplayerSocket({ type: 'JOIN_ROOM', code: clean, name: playerName || 'Agent' });
+    openMultiplayerSocket({ type: 'JOIN_ROOM', code: clean, name: playerName.trim() || 'Guest' });
   }, [joinCode, openMultiplayerSocket, playerName]);
 
   const handleLeaveToMenu = useCallback(() => {
@@ -598,6 +634,8 @@ export default function App() {
           onMouseSensitivityChange={handleMouseSensitivityChange}
           nightMode={nightMode}
           onNightModeChange={handleNightModeChange}
+          selectedMap={selectedMap}
+          onSelectMap={handleSelectMap}
           error={error}
           connecting={connecting}
           muted={muted}
