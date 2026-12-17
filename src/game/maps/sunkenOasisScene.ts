@@ -1047,6 +1047,103 @@ function createCurvedArcPrismGeometry(
   return geo;
 }
 
+function createWorldUVArcCourseGeometry(
+  rIn: number,
+  rOut: number,
+  startAngle: number,
+  endAngle: number,
+  yBot: number,
+  yTop: number,
+  segments = 12,
+  tileW = 3.4,
+  tileH = 1.56,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+
+  const pushQuad = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    d: [number, number, number],
+    ua: [number, number],
+    ub: [number, number],
+    uc: [number, number],
+    ud: [number, number],
+  ) => {
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    uvs.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud);
+  };
+
+  const span = endAngle - startAngle;
+  const midR = (rIn + rOut) * 0.5;
+  const radialDist = rOut - rIn;
+  const uRad = radialDist / tileW;
+  const vTopCap = radialDist / tileW;
+  const vBot = yBot / tileH;
+  const vTop = yTop / tileH;
+
+  for (let i = 0; i < segments; i++) {
+    const a0 = startAngle + (i / segments) * span;
+    const a1 = startAngle + ((i + 1) / segments) * span;
+
+    const c0 = Math.cos(a0);
+    const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1);
+    const s1 = Math.sin(a1);
+
+    const i0B: [number, number, number] = [rIn * c0, yBot, rIn * s0];
+    const i0T: [number, number, number] = [rIn * c0, yTop, rIn * s0];
+    const i1B: [number, number, number] = [rIn * c1, yBot, rIn * s1];
+    const i1T: [number, number, number] = [rIn * c1, yTop, rIn * s1];
+
+    const o0B: [number, number, number] = [rOut * c0, yBot, rOut * s0];
+    const o0T: [number, number, number] = [rOut * c0, yTop, rOut * s0];
+    const o1B: [number, number, number] = [rOut * c1, yBot, rOut * s1];
+    const o1T: [number, number, number] = [rOut * c1, yTop, rOut * s1];
+
+    const u0 = (a0 * midR) / tileW;
+    const u1 = (a1 * midR) / tileW;
+
+    pushQuad(o0B, o0T, o1T, o1B, [u0, vBot], [u0, vTop], [u1, vTop], [u1, vBot]);
+    pushQuad(i0B, i1B, i1T, i0T, [u0, vBot], [u1, vBot], [u1, vTop], [u0, vTop]);
+    pushQuad(i0T, i1T, o1T, o0T, [u0, 0], [u1, 0], [u1, vTopCap], [u0, vTopCap]);
+    pushQuad(i0B, o0B, o1B, i1B, [u0, 0], [u0, vTopCap], [u1, vTopCap], [u1, 0]);
+  }
+
+  const cs = Math.cos(startAngle);
+  const ss = Math.sin(startAngle);
+  pushQuad(
+    [rIn * cs, yBot, rIn * ss],
+    [rIn * cs, yTop, rIn * ss],
+    [rOut * cs, yTop, rOut * ss],
+    [rOut * cs, yBot, rOut * ss],
+    [0, vBot],
+    [0, vTop],
+    [uRad, vTop],
+    [uRad, vBot],
+  );
+
+  const ce = Math.cos(endAngle);
+  const se = Math.sin(endAngle);
+  pushQuad(
+    [rIn * ce, yBot, rIn * se],
+    [rOut * ce, yBot, rOut * se],
+    [rOut * ce, yTop, rOut * se],
+    [rIn * ce, yTop, rIn * se],
+    [0, vBot],
+    [uRad, vBot],
+    [uRad, vTop],
+    [0, vTop],
+  );
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createAnnularWaterGeometry(
   rIn: number,
   rOut: number,
@@ -1682,18 +1779,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const darkWoodMat = new THREE.MeshStandardMaterial({
     color: 0x724b2d,
     roughness: 0.88,
-    metalness: 0.0,
-  });
-  const tunnelInteriorMat = new THREE.MeshStandardMaterial({
-    color: 0xc99c63,
-    roughness: 0.92,
-    metalness: 0.0,
-  });
-  const tunnelGlowBackMat = new THREE.MeshStandardMaterial({
-    color: 0xe6c38d,
-    emissive: 0xdcb072,
-    emissiveIntensity: 0.22,
-    roughness: 0.9,
     metalness: 0.0,
   });
   const crateSlatMat = new THREE.MeshStandardMaterial({
@@ -2366,44 +2451,122 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     lowCurb.castShadow = !isSoftwareGl;
     lowCurb.receiveShadow = !isSoftwareGl;
     root.add(lowCurb);
+  }
 
-    // Low curved stepped sandstone ruin fragments tucked beside bridge entries (clean silhouette along curb)
-    for (const [anchorA, dir] of [
-      [aStart, 1],
-      [aEnd, -1],
-    ] as Array<[number, number]>) {
-      const fragSteps: Array<[number, number, number, typeof masonryTrimMat]> = [
-        [0.045, 0.115, 0.72, masonryTrimMat],
-        [0.12, 0.175, 0.48, masonryTrimMat],
-      ];
-      for (const [off0, off1, topY, fragMat] of fragSteps) {
-        const segA0 = dir > 0 ? anchorA + off0 : anchorA - off1;
-        const segA1 = dir > 0 ? anchorA + off1 : anchorA - off0;
-        const ruinFrag = new THREE.Mesh(
-          createCurvedArcPrismGeometry(SUNKEN_OASIS_RADIUS + 0.06, canalInnerR + 0.02, segA0, segA1, 0.28, topY, 4, 4),
-          fragMat,
+  const buildCrumblingRimRuin = (
+    courses: Array<{ a0: number; a1: number }>,
+    seed: number,
+  ) => {
+    const rIn = canalInnerR - 0.50;
+    const rOut = canalInnerR + 0.02;
+    const courseRanges: Array<[number, number]> = [
+      [0.0, 0.39],
+      [0.39, 0.78],
+      [0.78, 1.17],
+    ];
+
+    for (let cIdx = 0; cIdx < Math.min(courses.length, courseRanges.length); cIdx++) {
+      const { a0, a1 } = courses[cIdx];
+      const [yBot, yTop] = courseRanges[cIdx];
+      const segs = Math.max(8, Math.round(((a1 - a0) * canalInnerR) / 0.45));
+      const course = new THREE.Mesh(
+        createWorldUVArcCourseGeometry(rIn, rOut, a0, a1, yBot, yTop, segs, 3.4, 1.56),
+        masonryPlainMat,
+      );
+      course.castShadow = !isSoftwareGl;
+      course.receiveShadow = !isSoftwareGl;
+      root.add(course);
+    }
+
+    const rimContact = new THREE.Mesh(
+      createArcContactShadowGeometry(rIn - 0.24, rIn + 0.04, courses[0].a0, courses[0].a1, 0.009, 10),
+      contactLinearMat,
+    );
+    root.add(rimContact);
+
+    const grassR = rIn - 0.18;
+    const ga0 = courses[0].a0 + 0.012;
+    grassTuftAnchors.push({
+      x: grassR * Math.cos(ga0),
+      z: grassR * Math.sin(ga0),
+      seed: seed * 1.7,
+    });
+    if (seed % 2 === 1) {
+      const ga1 = courses[0].a1 - 0.012;
+      grassTuftAnchors.push({
+        x: grassR * Math.cos(ga1),
+        z: grassR * Math.sin(ga1),
+        seed: seed * 2.3 + 0.8,
+      });
+    }
+
+    if (seed % 2 === 0) {
+      const paverCount = seed % 4 === 0 ? 2 : 1;
+      const baseAngle = seed === 2 || seed === 4 ? courses[0].a1 - 0.015 : courses[0].a0 + 0.015;
+      for (let p = 0; p < paverCount; p++) {
+        const pr = rIn - (0.68 + p * 0.34);
+        const pa = baseAngle + (p === 0 ? 0 : 0.032);
+        const flagstone = new THREE.Mesh(
+          createWorldScaledBoxGeometry(0.42, 0.045, 0.34, 2.5, ((seed + p) * 0.31) % 1, 0),
+          stepPaverMat,
         );
-        ruinFrag.castShadow = !isSoftwareGl;
-        ruinFrag.receiveShadow = !isSoftwareGl;
-        root.add(ruinFrag);
+        flagstone.position.set(pr * Math.cos(pa), 0.022, pr * Math.sin(pa));
+        flagstone.rotation.y = -pa + (p === 0 ? 0.22 : -0.34);
+        flagstone.castShadow = !isSoftwareGl;
+        flagstone.receiveShadow = !isSoftwareGl;
+        root.add(flagstone);
       }
     }
+  };
 
-    for (const pa of [aStart + 0.02, aEnd - 0.02]) {
-      const pr = SUNKEN_OASIS_RADIUS + 0.32;
-      const pier = new THREE.Mesh(createWorldScaledBoxGeometry(0.68, 0.62, 0.68, 2.6), masonryPlainMat);
-      pier.position.set(pr * Math.cos(pa), 0.31, pr * Math.sin(pa));
-      pier.rotation.y = -pa;
-      pier.castShadow = !isSoftwareGl;
-      pier.receiveShadow = !isSoftwareGl;
-      root.add(pier);
+  // East Waterfall Quadrant (midA = 0)
+  buildCrumblingRimRuin([{ a0: 0.26, a1: 0.52 }, { a0: 0.31, a1: 0.51 }, { a0: 0.37, a1: 0.49 }], 1);
+  buildCrumblingRimRuin([{ a0: -0.46, a1: -0.28 }, { a0: -0.43, a1: -0.32 }], 2);
 
-      const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.76), capStoneMat);
-      pierCap.position.set(pr * Math.cos(pa), 0.66, pr * Math.sin(pa));
-      pierCap.rotation.y = -pa;
-      root.add(pierCap);
-    }
-  }
+  // South Canal Quadrant (midA = Math.PI / 2)
+  buildCrumblingRimRuin(
+    [
+      { a0: Math.PI / 2 - 0.50, a1: Math.PI / 2 - 0.24 },
+      { a0: Math.PI / 2 - 0.49, a1: Math.PI / 2 - 0.29 },
+      { a0: Math.PI / 2 - 0.47, a1: Math.PI / 2 - 0.35 },
+    ],
+    3,
+  );
+  buildCrumblingRimRuin(
+    [{ a0: Math.PI / 2 + 0.26, a1: Math.PI / 2 + 0.46 }, { a0: Math.PI / 2 + 0.31, a1: Math.PI / 2 + 0.44 }],
+    4,
+  );
+
+  // West Waterfall Quadrant (midA = Math.PI)
+  buildCrumblingRimRuin(
+    [{ a0: Math.PI - 0.47, a1: Math.PI - 0.28 }, { a0: Math.PI - 0.44, a1: Math.PI - 0.33 }],
+    5,
+  );
+  buildCrumblingRimRuin(
+    [
+      { a0: Math.PI + 0.26, a1: Math.PI + 0.52 },
+      { a0: Math.PI + 0.31, a1: Math.PI + 0.51 },
+      { a0: Math.PI + 0.38, a1: Math.PI + 0.49 },
+    ],
+    6,
+  );
+
+  // North Waterfall Quadrant (midA = 1.5 * Math.PI)
+  buildCrumblingRimRuin(
+    [
+      { a0: 1.5 * Math.PI - 0.47, a1: 1.5 * Math.PI - 0.28 },
+      { a0: 1.5 * Math.PI - 0.42, a1: 1.5 * Math.PI - 0.30 },
+    ],
+    7,
+  );
+  buildCrumblingRimRuin(
+    [
+      { a0: 1.5 * Math.PI + 0.25, a1: 1.5 * Math.PI + 0.51 },
+      { a0: 1.5 * Math.PI + 0.30, a1: 1.5 * Math.PI + 0.50 },
+      { a0: 1.5 * Math.PI + 0.36, a1: 1.5 * Math.PI + 0.49 },
+    ],
+    8,
+  );
 
   // Natural 2-stone / 3-stone weathered sandstone stepping clusters clear of waterfalls and bridges
   const stonePositions: Array<{ x: number; z: number; scale: number; capY: number }> = [];
@@ -2905,20 +3068,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     bastionWall.receiveShadow = !isSoftwareGl;
     gate.add(bastionWall);
 
-    // Warm sunlit sandstone archway passage (replaces dark pitch-black hole)
-    const tunnelFloor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 4.4), capStoneMat);
-    tunnelFloor.position.set(0, 0.08, 1.0);
+    const tunnelFloor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 3.0), capStoneMat);
+    tunnelFloor.position.set(0, 0.07, 0);
+    tunnelFloor.receiveShadow = !isSoftwareGl;
     gate.add(tunnelFloor);
-
-    for (const sideX of [-1.85, 1.85]) {
-      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.3, 3.6), tunnelInteriorMat);
-      sideWall.position.set(sideX, 2.15, 1.6);
-      gate.add(sideWall);
-    }
-
-    const sunlitBack = new THREE.Mesh(new THREE.BoxGeometry(4.1, 4.4, 0.4), tunnelGlowBackMat);
-    sunlitBack.position.set(0, 2.2, 3.25);
-    gate.add(sunlitBack);
 
     const topFrieze = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.24, 2.88), turquoiseTrimMat);
     topFrieze.position.set(0, 5.25, 0);
@@ -3627,7 +3780,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       turquoiseTrimMat.emissiveIntensity = 0.48;
       canopyMat.color.setHex(0x3a6e66);
       canopyMat.emissiveIntensity = 0.08;
-      tunnelGlowBackMat.emissiveIntensity = 0.04;
       waterMat.color.setHex(0x2dd4bf);
       waterMat.emissiveIntensity = 0.65;
       waterfallMat.emissiveIntensity = 0.62;
@@ -3655,7 +3807,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       turquoiseTrimMat.emissiveIntensity = 0.12;
       canopyMat.color.setHex(0xffffff);
       canopyMat.emissiveIntensity = 0.3;
-      tunnelGlowBackMat.emissiveIntensity = 0.22;
       waterMat.color.setHex(0x5ee3ed);
       waterMat.emissiveIntensity = 0.2;
       waterfallMat.emissiveIntensity = 0.18;
