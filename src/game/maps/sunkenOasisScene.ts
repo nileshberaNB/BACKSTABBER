@@ -827,6 +827,10 @@ function createRollingDunesGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+/**
+ * Wide flat-bottomed faceted low-poly desert cloud puff with warm sunlit cream-white top (#fff6e6)
+ * blending into a soft peach/apricot underside (#ecc4a6).
+ */
 function createFacetedCloudPuffGeometry(): THREE.BufferGeometry {
   const base = new THREE.IcosahedronGeometry(1, 1);
   const geo = base.toNonIndexed();
@@ -1109,15 +1113,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     metalness: 0.0,
     flatShading: true,
   });
-  const desertCloudMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    emissive: 0xffe6c8,
-    emissiveIntensity: 0.16,
-    roughness: 0.95,
-    metalness: 0.0,
-    flatShading: true,
-    fog: false,
-  });
   const blueBannerMat = new THREE.MeshStandardMaterial({
     map: blueBannerTex,
     roughness: 0.84,
@@ -1127,6 +1122,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     map: tealBannerTex,
     roughness: 0.84,
     side: THREE.DoubleSide,
+  });
+  const desertCloudMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    color: 0xffffff,
+    emissive: 0xffe6c8,
+    emissiveIntensity: 0.16,
+    roughness: 0.95,
+    metalness: 0.0,
+    flatShading: true,
+    fog: false,
   });
 
   // ---------------------------------------------------------------------------
@@ -2328,48 +2333,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     buildPalmTree(r * Math.cos(a), r * Math.sin(a), sc, idx + 1);
   });
 
-  // ---------------------------------------------------------------------------
-  // 10. 8 Sculpted Wide Faceted Low-Poly Desert Clouds Framing the Skyline
-  // ---------------------------------------------------------------------------
-  const sharedCloudPuffGeo = createFacetedCloudPuffGeometry();
-  const cloudPuffParts: Array<[number, number, number, number, number, number]> = [
-    [0, 0.25, 0, 5.2, 2.2, 3.2],
-    [3.8, -0.1, 0.4, 3.8, 1.65, 2.5],
-    [-3.7, -0.15, -0.3, 3.9, 1.7, 2.6],
-    [1.5, 1.25, -0.4, 3.0, 1.6, 2.2],
-    [-1.7, 1.05, 0.5, 2.7, 1.45, 2.1],
-    [6.5, -0.35, 0.1, 2.5, 1.15, 1.7],
-  ];
-
-  for (let i = 0; i < 8; i++) {
-    const cloudGroup = new THREE.Group();
-    const angle = (i / 8) * Math.PI * 2 + 0.24;
-    const orbitRadius = 66 + (i % 3) * 16;
-    const baseY = 22 + (i % 4) * 4.2;
-    const scale = 1.05 + (i % 3) * 0.24;
-
-    for (const [cx, cy, cz, sx, sy, sz] of cloudPuffParts) {
-      const puff = new THREE.Mesh(sharedCloudPuffGeo, desertCloudMat);
-      puff.position.set(cx, cy, cz);
-      puff.scale.set(sx, sy, sz);
-      cloudGroup.add(puff);
-    }
-
-    cloudGroup.scale.setScalar(scale);
-    cloudGroup.position.set(Math.cos(angle) * orbitRadius, baseY, Math.sin(angle) * orbitRadius);
-    cloudGroup.rotation.y = -angle + Math.PI / 2;
-    root.add(cloudGroup);
-
-    desertCloudRigs.push({
-      group: cloudGroup,
-      orbitRadius,
-      angle,
-      speed: 0.008 + (i % 3) * 0.003,
-      baseY,
-      bobOffset: i * 1.15,
-    });
-  }
-
   // Baseline Night Mode warm accent lights near bridges (expanded in Pass 3)
   for (const a of bridgeAngles) {
     const pLight = new THREE.PointLight(0xffb85c, 2.8, 24, 1.6);
@@ -2377,6 +2340,51 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     pLight.visible = false;
     root.add(pLight);
     nightAccentLights.push(pLight);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. 8 Wide Flat-Bottomed Faceted Low-Poly Desert Clouds
+  // ---------------------------------------------------------------------------
+  {
+    const cloudPuffGeo = createFacetedCloudPuffGeometry();
+    const desertPuffLayouts: Array<[number, number, number, number, number, number]> = [
+      [0, 0.25, 0, 5.2, 2.2, 3.2],
+      [3.8, -0.12, 0.35, 3.8, 1.65, 2.5],
+      [-3.7, -0.12, -0.35, 3.9, 1.7, 2.6],
+      [1.6, 1.15, -0.4, 2.9, 1.5, 2.1],
+      [-1.6, 1.05, 0.4, 2.8, 1.45, 2.1],
+      [6.4, -0.35, 0.1, 2.4, 1.1, 1.7],
+    ];
+
+    const cloudCount = 8;
+    for (let i = 0; i < cloudCount; i++) {
+      const cluster = new THREE.Group();
+      const angle = (i / cloudCount) * Math.PI * 2 + 0.24;
+      const orbitRadius = 66 + (i % 3) * 16;
+      const baseY = 22 + (i % 4) * 4.2;
+      const scale = 1.05 + (i % 3) * 0.22;
+
+      for (const [px, py, pz, sx, sy, sz] of desertPuffLayouts) {
+        const puff = new THREE.Mesh(cloudPuffGeo, desertCloudMat);
+        puff.position.set(px, py, pz);
+        puff.scale.set(sx, sy, sz);
+        cluster.add(puff);
+      }
+
+      cluster.scale.setScalar(scale);
+      cluster.position.set(Math.cos(angle) * orbitRadius, baseY, Math.sin(angle) * orbitRadius);
+      cluster.rotation.y = -angle + Math.PI / 2;
+      root.add(cluster);
+
+      desertCloudRigs.push({
+        group: cluster,
+        orbitRadius,
+        angle,
+        speed: 0.008 + (i % 3) * 0.003,
+        baseY,
+        bobOffset: i * 1.15,
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------

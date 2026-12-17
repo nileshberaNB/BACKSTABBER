@@ -674,56 +674,56 @@ export class BackstabberEngine {
     this.scene.add(skyDome);
     this.arenaDisposables.push(this.daySkyTex, this.oasisDaySkyTex, this.nightSkyTex, skyGeo, this.skyMat);
 
-    // Soft, fluffy 3D procedural cloud clusters drifting gently overhead (Sports Yard)
+    // Soft puffy rounded cartoon clouds exclusively for Sports Yard
     this.scene.add(this.sportsYardCloudsGroup);
     this.cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xfff6e8,
-      emissive: 0xffd9a8,
-      emissiveIntensity: 0.22,
-      roughness: 0.96,
+      color: 0xfffaf2,
+      emissive: 0xfff3de,
+      emissiveIntensity: 0.14,
+      roughness: 0.95,
       metalness: 0.0,
+      flatShading: false,
       fog: false,
     });
     const cloudMat = this.cloudMat;
-    const puffGeo = new THREE.SphereGeometry(1, 12, 10);
+    const puffGeo = new THREE.SphereGeometry(1, 14, 12);
     this.arenaDisposables.push(cloudMat, puffGeo);
 
-    const puffLayouts: Array<[number, number, number, number]> = [
-      [0, 0, 0, 3.2],
-      [2.6, -0.35, 0.4, 2.5],
-      [-2.5, -0.3, -0.3, 2.6],
-      [1.2, 0.95, -0.6, 2.2],
-      [-1.1, 0.85, 0.7, 2.1],
-      [4.5, -0.7, 0.1, 1.8],
+    const puffLayouts: Array<[number, number, number, number, number, number]> = [
+      [0, 0.3, 0, 2.7, 2.0, 2.3],
+      [2.2, -0.1, 0.25, 2.1, 1.55, 1.85],
+      [-2.1, -0.1, -0.25, 2.2, 1.65, 1.9],
+      [0.95, 0.95, -0.3, 1.65, 1.4, 1.5],
+      [-0.95, 0.85, 0.3, 1.6, 1.35, 1.45],
     ];
 
-    const cloudCount = 18;
+    const cloudCount = 10;
     for (let i = 0; i < cloudCount; i++) {
       const cluster = new THREE.Group();
-      const angle = (i / cloudCount) * Math.PI * 2 + (i % 3) * 0.18;
-      const orbitRadius = 48 + (i % 4) * 24;
-      const baseY = 25 + (i % 5) * 4.5;
-      const scale = 0.85 + (i % 4) * 0.38;
+      const angle = (i / cloudCount) * Math.PI * 2 + 0.18;
+      const orbitRadius = 60 + (i % 3) * 14;
+      const baseY = 22 + (i % 4) * 4;
+      const scale = 1.05 + (i % 3) * 0.25;
 
-      for (const [px, py, pz, r] of puffLayouts) {
+      for (const [px, py, pz, sx, sy, sz] of puffLayouts) {
         const puff = new THREE.Mesh(puffGeo, cloudMat);
         puff.position.set(px, py, pz);
-        puff.scale.set(r * 1.15, r * 0.76, r * 0.95);
+        puff.scale.set(sx, sy, sz);
         cluster.add(puff);
       }
 
       cluster.scale.setScalar(scale);
       cluster.position.set(Math.cos(angle) * orbitRadius, baseY, Math.sin(angle) * orbitRadius);
-      cluster.rotation.y = -angle;
+      cluster.rotation.y = -angle + Math.PI / 2;
       this.sportsYardCloudsGroup.add(cluster);
 
       this.clouds.push({
         group: cluster,
         orbitRadius,
         angle,
-        speed: 0.012 + (i % 3) * 0.004,
+        speed: 0.008 + (i % 3) * 0.003,
         baseY,
-        bobOffset: i * 1.3,
+        bobOffset: i * 1.15,
       });
     }
   }
@@ -861,8 +861,8 @@ export class BackstabberEngine {
     this.currentNightMode = enabled;
     const isOasis = this.activeMapId === 'sunken_oasis';
 
-    // Keep Sports Yard balloon clouds hidden whenever Sunken Oasis is active
-    this.sportsYardCloudsGroup.visible = !isOasis;
+    // Lock puffy spherical clouds strictly to Sports Yard (hidden in Sunken Oasis)
+    this.sportsYardCloudsGroup.visible = this.activeMapId === 'sports_yard';
 
     // Fit shadow frustum cleanly to each map's architecture
     if (!this.isSoftwareGl) {
@@ -882,9 +882,9 @@ export class BackstabberEngine {
       this.skyMat.map = this.nightSkyTex;
       this.skyMat.needsUpdate = true;
 
-      this.cloudMat.color.setHex(0x6b90d6);
-      this.cloudMat.emissive.setHex(0x3a5da8);
-      this.cloudMat.emissiveIntensity = 0.92;
+      this.cloudMat.color.setHex(0x5a7cc4);
+      this.cloudMat.emissive.setHex(0x2b4580);
+      this.cloudMat.emissiveIntensity = 0.55;
 
       // High-contrast night lighting: balanced twilight hemisphere + cool moonlight + subtle warm bounce
       this.hemiLight.color.setHex(0x28437d);
@@ -906,6 +906,10 @@ export class BackstabberEngine {
       this.scene.fog = new THREE.Fog(0xf3ddb6, 85, 230);
       this.skyMat.map = this.oasisDaySkyTex;
       this.skyMat.needsUpdate = true;
+
+      this.cloudMat.color.setHex(0xfffaf2);
+      this.cloudMat.emissive.setHex(0xfff3de);
+      this.cloudMat.emissiveIntensity = 0.14;
 
       this.hemiLight.color.setHex(0xbfe2ff);
       this.hemiLight.groundColor.setHex(0xd8a368);
@@ -929,9 +933,9 @@ export class BackstabberEngine {
       this.skyMat.map = this.daySkyTex;
       this.skyMat.needsUpdate = true;
 
-      this.cloudMat.color.setHex(0xfff6e8);
-      this.cloudMat.emissive.setHex(0xffd9a8);
-      this.cloudMat.emissiveIntensity = 0.22;
+      this.cloudMat.color.setHex(0xfffaf2);
+      this.cloudMat.emissive.setHex(0xfff3de);
+      this.cloudMat.emissiveIntensity = 0.14;
 
       this.hemiLight.color.setHex(0xfff1dc);
       this.hemiLight.groundColor.setHex(0x3b5984);
@@ -2346,16 +2350,18 @@ export class BackstabberEngine {
   }
 
   private updateEnvironmentMotion(dt: number, timeSec: number): void {
-    // Gently drift fluffy clouds across the sky
-    for (let i = 0; i < this.clouds.length; i++) {
-      const c = this.clouds[i];
-      c.angle += c.speed * dt;
-      c.group.position.set(
-        Math.cos(c.angle) * c.orbitRadius,
-        c.baseY + Math.sin(timeSec * 0.45 + c.bobOffset) * 0.45,
-        Math.sin(c.angle) * c.orbitRadius,
-      );
-      c.group.rotation.y = -c.angle;
+    // Gently drift puffy Sports Yard clouds when Sports Yard is active
+    if (this.sportsYardCloudsGroup.visible) {
+      for (let i = 0; i < this.clouds.length; i++) {
+        const c = this.clouds[i];
+        c.angle += c.speed * dt;
+        c.group.position.set(
+          Math.cos(c.angle) * c.orbitRadius,
+          c.baseY + Math.sin(timeSec * 0.35 + c.bobOffset) * 0.35,
+          Math.sin(c.angle) * c.orbitRadius,
+        );
+        c.group.rotation.y = -c.angle + Math.PI / 2;
+      }
     }
 
     // Gentle twinkling starlight when Night Mode is active
