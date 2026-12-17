@@ -164,6 +164,42 @@ function createSkyDomeTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Warm golden-hour desert sky dome gradient for Sunken Oasis:
+ * clear cerulean zenith (#5f9cd4) transitioning into sunlit cream-gold (#f9e5c2) horizon.
+ */
+function createDesertSkyDomeTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#4f8ec9');
+  grad.addColorStop(0.18, '#5f9cd4');
+  grad.addColorStop(0.36, '#9fc7e3');
+  grad.addColorStop(0.47, '#f4dfc0');
+  grad.addColorStop(0.52, '#f9e5c2');
+  grad.addColorStop(0.62, '#edd09e');
+  grad.addColorStop(1.0, '#deb97c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Soft golden sun glow near upper-right horizon
+  const sunGrad = ctx.createRadialGradient(260, 178, 14, 260, 178, 210);
+  sunGrad.addColorStop(0.0, 'rgba(255, 250, 224, 0.92)');
+  sunGrad.addColorStop(0.28, 'rgba(255, 236, 185, 0.45)');
+  sunGrad.addColorStop(0.68, 'rgba(253, 224, 168, 0.12)');
+  sunGrad.addColorStop(1.0, 'rgba(253, 224, 168, 0)');
+  ctx.fillStyle = sunGrad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
  * Deep midnight-navy stadium night sky dome gradient (#040a1a zenith to #13264d horizon)
  * with faint curved twilight bands near the horizon.
  */
@@ -405,12 +441,14 @@ export class BackstabberEngine {
 
   // Animated global sky accents
   private clouds: CloudCluster[] = [];
+  private sportsYardCloudsGroup = new THREE.Group();
 
   // Global Day / Night sky & celestial references
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
   private bounceFill!: THREE.DirectionalLight;
   private daySkyTex!: THREE.CanvasTexture;
+  private oasisDaySkyTex!: THREE.CanvasTexture;
   private nightSkyTex!: THREE.CanvasTexture;
   private skyMat!: THREE.MeshBasicMaterial;
   private cloudMat!: THREE.MeshStandardMaterial;
@@ -569,6 +607,7 @@ export class BackstabberEngine {
     if (mapId === 'sports_yard') {
       this.sportsYardGroup.visible = true;
       this.sportsYardMap?.setNightMode(this.currentNightMode);
+      this.setNightMode(this.currentNightMode);
       return;
     }
 
@@ -581,8 +620,8 @@ export class BackstabberEngine {
     this.customMap = nextMap;
     if (nextMap) {
       this.scene.add(nextMap.root);
-      nextMap.setNightMode(this.currentNightMode);
     }
+    this.setNightMode(this.currentNightMode);
   }
 
   private buildLighting(): void {
@@ -619,8 +658,9 @@ export class BackstabberEngine {
   }
 
   private buildSkyAndClouds(): void {
-    // Vast bright blue sky dome (with swap-ready midnight night dome texture)
+    // Vast bright blue sky dome (with swap-ready midnight night dome & desert oasis textures)
     this.daySkyTex = createSkyDomeTexture();
+    this.oasisDaySkyTex = createDesertSkyDomeTexture();
     this.nightSkyTex = createNightSkyDomeTexture();
     const skyGeo = new THREE.SphereGeometry(195, 32, 20);
     this.skyMat = new THREE.MeshBasicMaterial({
@@ -632,9 +672,10 @@ export class BackstabberEngine {
     const skyDome = new THREE.Mesh(skyGeo, this.skyMat);
     skyDome.renderOrder = -10;
     this.scene.add(skyDome);
-    this.arenaDisposables.push(this.daySkyTex, this.nightSkyTex, skyGeo, this.skyMat);
+    this.arenaDisposables.push(this.daySkyTex, this.oasisDaySkyTex, this.nightSkyTex, skyGeo, this.skyMat);
 
-    // Soft, fluffy 3D procedural cloud clusters drifting gently overhead
+    // Soft, fluffy 3D procedural cloud clusters drifting gently overhead (Sports Yard)
+    this.scene.add(this.sportsYardCloudsGroup);
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xfff6e8,
       emissive: 0xffd9a8,
@@ -674,7 +715,7 @@ export class BackstabberEngine {
       cluster.scale.setScalar(scale);
       cluster.position.set(Math.cos(angle) * orbitRadius, baseY, Math.sin(angle) * orbitRadius);
       cluster.rotation.y = -angle;
-      this.scene.add(cluster);
+      this.sportsYardCloudsGroup.add(cluster);
 
       this.clouds.push({
         group: cluster,
@@ -818,11 +859,26 @@ export class BackstabberEngine {
    */
   setNightMode(enabled: boolean): void {
     this.currentNightMode = enabled;
+    const isOasis = this.activeMapId === 'sunken_oasis';
+
+    // Keep Sports Yard balloon clouds hidden whenever Sunken Oasis is active
+    this.sportsYardCloudsGroup.visible = !isOasis;
+
+    // Fit shadow frustum cleanly to each map's architecture
+    if (!this.isSoftwareGl) {
+      const shadowExtent = isOasis ? 48 : 28;
+      this.sunLight.shadow.camera.left = -shadowExtent;
+      this.sunLight.shadow.camera.right = shadowExtent;
+      this.sunLight.shadow.camera.top = shadowExtent;
+      this.sunLight.shadow.camera.bottom = -shadowExtent;
+      this.sunLight.shadow.camera.far = isOasis ? 138 : 95;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    }
 
     if (enabled) {
       // Deep midnight-blue sky dome, dark twilight fog, and soft moonlit periwinkle-blue clouds
       this.scene.background = new THREE.Color(0x050b1c);
-      this.scene.fog = new THREE.FogExp2(0x0c1633, 0.012);
+      this.scene.fog = new THREE.FogExp2(0x0c1633, isOasis ? 0.01 : 0.012);
       this.skyMat.map = this.nightSkyTex;
       this.skyMat.needsUpdate = true;
 
@@ -830,7 +886,7 @@ export class BackstabberEngine {
       this.cloudMat.emissive.setHex(0x3a5da8);
       this.cloudMat.emissiveIntensity = 0.92;
 
-      // High-contrast stadium night lighting: balanced twilight hemisphere + cool moonlight + subtle warm bounce
+      // High-contrast night lighting: balanced twilight hemisphere + cool moonlight + subtle warm bounce
       this.hemiLight.color.setHex(0x28437d);
       this.hemiLight.groundColor.setHex(0x162445);
       this.hemiLight.intensity = 0.42;
@@ -844,8 +900,30 @@ export class BackstabberEngine {
 
       this.scene.environmentIntensity = 0.18;
       this.renderer.toneMappingExposure = 1.0;
+    } else if (isOasis) {
+      // Sunken Oasis Golden-Hour Desert Daylight & Horizon Fog
+      this.scene.background = new THREE.Color(0xf3ddb6);
+      this.scene.fog = new THREE.Fog(0xf3ddb6, 85, 230);
+      this.skyMat.map = this.oasisDaySkyTex;
+      this.skyMat.needsUpdate = true;
+
+      this.hemiLight.color.setHex(0xbfe2ff);
+      this.hemiLight.groundColor.setHex(0xd8a368);
+      this.hemiLight.intensity = 0.85;
+
+      this.sunLight.color.setHex(0xfff0cf);
+      this.sunLight.intensity = 1.85;
+      this.sunLight.position.set(34, 42, 26);
+      this.sunLight.shadow.radius = 2.0;
+
+      this.bounceFill.color.setHex(0xffe1b0);
+      this.bounceFill.intensity = 0.18;
+      this.bounceFill.position.set(-24, 16, -20);
+
+      this.scene.environmentIntensity = 0.28;
+      this.renderer.toneMappingExposure = 1.02;
     } else {
-      // Rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
+      // Sports Yard rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
       this.scene.background = new THREE.Color(0x4aa3f0);
       this.scene.fog = new THREE.FogExp2(0xdceeff, 0.0065);
       this.skyMat.map = this.daySkyTex;
