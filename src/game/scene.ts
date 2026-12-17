@@ -900,7 +900,7 @@ export class BackstabberEngine {
       this.scene.environmentIntensity = 0.18;
       this.renderer.toneMappingExposure = 1.0;
     } else if (isOasis) {
-      // Sunken Oasis vibrant golden-hour desert sunlight with warm ochre shadow bounce
+      // Sunken Oasis crisp golden-hour desert sunlight with deep warm ochre shadow contrast
       this.scene.background = new THREE.Color(0x4a93d6);
       this.scene.fog = new THREE.Fog(0xf5e0bc, 128, 270);
       this.skyMat.map = this.oasisDaySkyTex;
@@ -910,23 +910,23 @@ export class BackstabberEngine {
       this.cloudMat.emissive.setHex(0xfff3de);
       this.cloudMat.emissiveIntensity = 0.14;
 
-      // Balanced sky fill + warm sunlit sand bounce (prevents crushed muddy shadows)
-      this.hemiLight.color.setHex(0xb8dcff);
-      this.hemiLight.groundColor.setHex(0xc98f56);
-      this.hemiLight.intensity = 0.62;
+      // Reduced ambient wash so sunlit sand vs shaded ochre shadows have strong contrast
+      this.hemiLight.color.setHex(0xaad4ff);
+      this.hemiLight.groundColor.setHex(0xb87e48);
+      this.hemiLight.intensity = 0.34;
 
-      // Crisp golden-hour directional sun casting long diagonal shadows
-      this.sunLight.color.setHex(0xffe7bd);
-      this.sunLight.intensity = 2.25;
-      this.sunLight.position.set(44, 26, 28);
-      this.sunLight.shadow.radius = 2.2;
+      // Punchy golden-hour directional sun casting crisp diagonal shadows
+      this.sunLight.color.setHex(0xffe4b3);
+      this.sunLight.intensity = 2.75;
+      this.sunLight.position.set(46, 21, 28);
+      this.sunLight.shadow.radius = 1.3;
 
       this.bounceFill.color.setHex(0x9bc8f5);
-      this.bounceFill.intensity = 0.22;
+      this.bounceFill.intensity = 0.08;
       this.bounceFill.position.set(-28, 15, -22);
 
-      this.scene.environmentIntensity = 0.2;
-      this.renderer.toneMappingExposure = 1.05;
+      this.scene.environmentIntensity = 0.12;
+      this.renderer.toneMappingExposure = 1.04;
     } else {
       // Sports Yard rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
       this.scene.background = new THREE.Color(0x4aa3f0);

@@ -89,76 +89,81 @@ function createWeatheredSandstoneTextures(
   b.height = 512;
   const bctx = b.getContext('2d')!;
 
-  ctx.fillStyle = '#c5985e';
+  // Smooth sun-bleached warm cream desert stucco gradient (replaces heavy brick grid)
+  const stuccoGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  stuccoGrad.addColorStop(0, '#f0dbb2');
+  stuccoGrad.addColorStop(0.55, '#ebd3a8');
+  stuccoGrad.addColorStop(1, '#e0c290');
+  ctx.fillStyle = stuccoGrad;
   ctx.fillRect(0, 0, 512, 512);
-  bctx.fillStyle = '#222222';
+
+  bctx.fillStyle = '#b8b8b8';
   bctx.fillRect(0, 0, 512, 512);
 
-  const blockPalette = ['#e9ca94', '#dfb97e', '#efd5a4', '#d8ae70', '#e5c38b'];
-  const rows = 4;
-  const rowH = 512 / rows;
-
-  for (let r = 0; r < rows; r++) {
-    const y = r * rowH;
-    const offset = (r % 2) * 128;
-    let colIdx = 0;
-    for (let x = -128; x < 512; x += 256) {
-      const bx = x + offset;
-      const bw = 256;
-      const tone = blockPalette[(r * 3 + colIdx * 2) % blockPalette.length];
-      colIdx++;
-
-      // Warm carved sandstone block face
-      ctx.fillStyle = tone;
-      ctx.fillRect(bx + 5, y + 5, bw - 10, rowH - 10);
-
-      // Sunlit upper-left bevel highlight
-      ctx.fillStyle = 'rgba(255, 248, 228, 0.28)';
-      ctx.fillRect(bx + 6, y + 6, bw - 12, 7);
-      ctx.fillRect(bx + 6, y + 6, 6, rowH - 12);
-
-      // Subtle shaded lower-right bevel
-      ctx.fillStyle = 'rgba(134, 92, 48, 0.18)';
-      ctx.fillRect(bx + 6, y + rowH - 12, bw - 12, 6);
-
-      // Deepened warm mortar joint
-      ctx.strokeStyle = 'rgba(124, 82, 42, 0.34)';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(bx + 3, y + 3, bw - 6, rowH - 6);
-
-      // Matching bump block face (raised) vs mortar groove (recessed dark)
-      const bumpVal = 195 + ((r * 17 + colIdx * 23) % 30);
-      bctx.fillStyle = `rgb(${bumpVal}, ${bumpVal}, ${bumpVal})`;
-      bctx.fillRect(bx + 6, y + 6, bw - 12, rowH - 12);
-      bctx.strokeStyle = '#303030';
-      bctx.lineWidth = 5;
-      bctx.strokeRect(bx + 3, y + 3, bw - 6, rowH - 6);
-    }
-  }
-
-  // Sun-baked mineral weathering & subtle sandstone pores
-  for (let i = 0; i < 32; i++) {
+  // Soft painterly tonal stucco washes
+  for (let i = 0; i < 36; i++) {
     const px = (i * 113) % 512;
-    const py = (i * 179) % 410;
-    const rad = 18 + (i % 4) * 11;
-    const g = ctx.createRadialGradient(px, py, 2, px, py, rad);
-    g.addColorStop(0, i % 2 === 0 ? 'rgba(255, 244, 218, 0.16)' : 'rgba(168, 122, 72, 0.12)');
-    g.addColorStop(1, 'rgba(232, 200, 150, 0)');
+    const py = (i * 179) % 416;
+    const rad = 24 + (i % 5) * 14;
+    const g = ctx.createRadialGradient(px, py, 3, px, py, rad);
+    g.addColorStop(0, i % 2 === 0 ? 'rgba(255, 246, 224, 0.20)' : 'rgba(182, 138, 84, 0.10)');
+    g.addColorStop(1, 'rgba(235, 211, 168, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(px, py, rad, 0, Math.PI * 2);
     ctx.fill();
   }
 
+  // Only 6 sparse exposed sandstone blocks peeking gently through the plaster
+  const sparseBlocks: Array<[number, number, number, number, string]> = [
+    [44, 62, 108, 54, '#e5c48c'],
+    [292, 92, 118, 58, '#dfb97d'],
+    [146, 174, 124, 56, '#ebd09d'],
+    [358, 224, 104, 52, '#e2be84'],
+    [68, 286, 114, 54, '#e8ca94'],
+    [244, 314, 112, 52, '#ddb87c'],
+  ];
+
+  for (let i = 0; i < sparseBlocks.length; i++) {
+    const [bx, by, bw, bh, tone] = sparseBlocks[i];
+    ctx.fillStyle = tone;
+    ctx.fillRect(bx, by, bw, bh);
+
+    // Gentle sunlit upper-left bevel
+    ctx.fillStyle = 'rgba(255, 249, 232, 0.30)';
+    ctx.fillRect(bx + 1, by + 1, bw - 2, 4);
+    ctx.fillRect(bx + 1, by + 1, 4, bh - 2);
+
+    // Subtle shaded lower-right edge
+    ctx.fillStyle = 'rgba(154, 114, 66, 0.14)';
+    ctx.fillRect(bx + 1, by + bh - 4, bw - 2, 3);
+
+    // Low-contrast warm block perimeter
+    ctx.strokeStyle = 'rgba(162, 122, 74, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+
+    // Gentle bump relief for exposed blocks
+    const bumpVal = 205 + ((i * 11) % 20);
+    bctx.fillStyle = `rgb(${bumpVal}, ${bumpVal}, ${bumpVal})`;
+    bctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+    bctx.strokeStyle = '#808080';
+    bctx.lineWidth = 2;
+    bctx.strokeRect(bx, by, bw, bh);
+  }
+
+  // Fine organic desert stucco grain
   for (let i = 0; i < 650; i++) {
     const px = (i * 211) % 512;
     const py = (i * 307) % 512;
-    bctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.10)' : 'rgba(40, 40, 40, 0.12)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 248, 230, 0.08)' : 'rgba(164, 122, 74, 0.06)';
+    ctx.fillRect(px, py, 2, 2);
+    bctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(60, 60, 60, 0.08)';
     bctx.fillRect(px, py, 3, 2);
   }
 
   if (includeBaseTrim) {
-    // Angular stepped/chipped turquoise plaster following lower stone courses (~21% height)
+    // Organic hand-chipped turquoise-teal plaster skirting along bottom ~21%
     const stepPoints: Array<[number, number]> = [
       [0, 408],
       [62, 408],
@@ -186,9 +191,9 @@ function createWeatheredSandstoneTextures(
     ctx.closePath();
 
     const tealGrad = ctx.createLinearGradient(0, 396, 0, 512);
-    tealGrad.addColorStop(0, '#59c2b8');
-    tealGrad.addColorStop(0.55, '#49b0a6');
-    tealGrad.addColorStop(1, '#3b948b');
+    tealGrad.addColorStop(0, '#5bc4ba');
+    tealGrad.addColorStop(0.55, '#4bb1a6');
+    tealGrad.addColorStop(1, '#3d968d');
     ctx.fillStyle = tealGrad;
     ctx.fill();
 
@@ -197,20 +202,6 @@ function createWeatheredSandstoneTextures(
     ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.restore();
-
-    // Re-etch faint ashlar mortar joints through the teal plaster so blocks stay readable
-    ctx.strokeStyle = 'rgba(26, 86, 80, 0.32)';
-    ctx.lineWidth = 3;
-    for (const vx of [128, 384]) {
-      ctx.beginPath();
-      ctx.moveTo(vx, 404);
-      ctx.lineTo(vx, 512);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.moveTo(0, 384);
-    ctx.lineTo(512, 384);
-    ctx.stroke();
   }
 
   const colorTex = new THREE.CanvasTexture(c);
@@ -470,46 +461,140 @@ function createMiniMosaicTextures(
 
 function createCanalWaterTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#3cc4d1';
-  ctx.fillRect(0, 0, 256, 256);
+  // Shallow-aqua edges grading into deep turquoise center channel
+  const channelGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  channelGrad.addColorStop(0.0, '#72e8ef');
+  channelGrad.addColorStop(0.22, '#3ccad8');
+  channelGrad.addColorStop(0.5, '#25a7b8');
+  channelGrad.addColorStop(0.78, '#3ccad8');
+  channelGrad.addColorStop(1.0, '#72e8ef');
+  ctx.fillStyle = channelGrad;
+  ctx.fillRect(0, 0, 512, 512);
 
-  const topFoam = ctx.createLinearGradient(0, 0, 0, 34);
-  topFoam.addColorStop(0, 'rgba(232, 252, 255, 0.58)');
-  topFoam.addColorStop(1, 'rgba(60, 196, 209, 0)');
-  ctx.fillStyle = topFoam;
-  ctx.fillRect(0, 0, 256, 34);
-
-  const botFoam = ctx.createLinearGradient(0, 222, 0, 256);
-  botFoam.addColorStop(0, 'rgba(60, 196, 209, 0)');
-  botFoam.addColorStop(1, 'rgba(232, 252, 255, 0.58)');
-  ctx.fillStyle = botFoam;
-  ctx.fillRect(0, 222, 256, 34);
-
-  for (let i = 0; i < 42; i++) {
-    const x = (i * 59) % 256;
-    const y = 32 + ((i * 89) % 192);
-    const r = 14 + (i % 5) * 7;
-    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    grad.addColorStop(0, 'rgba(220, 253, 255, 0.44)');
-    grad.addColorStop(0.6, 'rgba(116, 236, 240, 0.16)');
-    grad.addColorStop(1, 'rgba(60, 196, 209, 0)');
+  // Stylized sunlit caustic web loops & shimmer pools
+  for (let i = 0; i < 48; i++) {
+    const x = (i * 97) % 512;
+    const y = 48 + ((i * 137) % 416);
+    const r = 24 + (i % 5) * 12;
+    const grad = ctx.createRadialGradient(x, y, 3, x, y, r);
+    grad.addColorStop(0, 'rgba(214, 253, 255, 0.36)');
+    grad.addColorStop(0.6, 'rgba(116, 238, 245, 0.16)');
+    grad.addColorStop(1, 'rgba(37, 167, 184, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.strokeStyle = 'rgba(236, 254, 255, 0.34)';
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 20; i++) {
-    const sx = (i * 73) % 256;
-    const sy = 36 + ((i * 47) % 184);
+  ctx.strokeStyle = 'rgba(220, 254, 255, 0.34)';
+  ctx.lineWidth = 2.6;
+  for (let i = 0; i < 36; i++) {
+    const cx = (i * 79) % 512;
+    const cy = 54 + ((i * 113) % 404);
+    const rad = 18 + (i % 4) * 10;
     ctx.beginPath();
-    ctx.arc(sx, sy, 12 + (i % 3) * 6, 0.15, 1.9);
+    ctx.arc(cx, cy, rad, 0.2 + (i % 3) * 0.4, 2.3 + (i % 3) * 0.4);
+    ctx.stroke();
+  }
+
+  // Sparkling ripple arcs
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.46)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 24; i++) {
+    const sx = (i * 107) % 512;
+    const sy = 44 + ((i * 89) % 424);
+    ctx.beginPath();
+    ctx.arc(sx, sy, 14 + (i % 3) * 8, -0.35, 1.35);
+    ctx.stroke();
+  }
+
+  // Crisp wavy white shoreline foam hugging both retaining walls
+  const drawShorelineFoam = (isTop: boolean) => {
+    ctx.save();
+    ctx.beginPath();
+    if (isTop) {
+      ctx.moveTo(0, 0);
+      for (let x = 0; x <= 512; x += 16) {
+        const y = 20 + Math.sin((x / 512) * Math.PI * 6) * 7 + Math.cos((x / 512) * Math.PI * 10) * 4;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(512, 0);
+    } else {
+      ctx.moveTo(0, 512);
+      for (let x = 0; x <= 512; x += 16) {
+        const y = 492 - Math.sin((x / 512) * Math.PI * 6 + 1.2) * 7 - Math.cos((x / 512) * Math.PI * 10) * 4;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(512, 512);
+    }
+    ctx.closePath();
+    const foamGrad = isTop
+      ? ctx.createLinearGradient(0, 0, 0, 34)
+      : ctx.createLinearGradient(0, 478, 0, 512);
+    if (isTop) {
+      foamGrad.addColorStop(0, 'rgba(248, 255, 255, 0.86)');
+      foamGrad.addColorStop(0.65, 'rgba(224, 252, 255, 0.52)');
+      foamGrad.addColorStop(1, 'rgba(200, 248, 255, 0.14)');
+    } else {
+      foamGrad.addColorStop(0, 'rgba(200, 248, 255, 0.14)');
+      foamGrad.addColorStop(0.35, 'rgba(224, 252, 255, 0.52)');
+      foamGrad.addColorStop(1, 'rgba(248, 255, 255, 0.86)');
+    }
+    ctx.fillStyle = foamGrad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawShorelineFoam(true);
+  drawShorelineFoam(false);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(16, 1);
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCanalBedCausticsTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const base = ctx.createLinearGradient(0, 0, 0, 256);
+  base.addColorStop(0, '#227c88');
+  base.addColorStop(0.5, '#196671');
+  base.addColorStop(1, '#227c88');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(152, 244, 252, 0.28)';
+  ctx.lineWidth = 2.4;
+  for (let i = 0; i < 34; i++) {
+    const cx = (i * 53) % 256;
+    const cy = 18 + ((i * 71) % 220);
+    const r = 14 + (i % 4) * 7;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 1.65);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(214, 253, 255, 0.18)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 22; i++) {
+    const cx = (i * 67 + 20) % 256;
+    const cy = 24 + ((i * 83) % 208);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 18 + (i % 3) * 6, 9 + (i % 2) * 4, (i * 0.5) % Math.PI, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -517,7 +602,45 @@ function createCanalWaterTexture(maxAnisotropy: number): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(16, 1);
+  tex.repeat.set(14, 1);
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createContactShadowTexture(
+  isRadial: boolean,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+
+  if (isRadial) {
+    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    g.addColorStop(0.0, 'rgba(116, 70, 30, 0.44)');
+    g.addColorStop(0.48, 'rgba(116, 70, 30, 0.24)');
+    g.addColorStop(0.8, 'rgba(116, 70, 30, 0.08)');
+    g.addColorStop(1.0, 'rgba(116, 70, 30, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0.0, 'rgba(116, 70, 30, 0)');
+    g.addColorStop(0.24, 'rgba(116, 70, 30, 0.36)');
+    g.addColorStop(0.5, 'rgba(116, 70, 30, 0.44)');
+    g.addColorStop(0.76, 'rgba(116, 70, 30, 0.36)');
+    g.addColorStop(1.0, 'rgba(116, 70, 30, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
   return tex;
@@ -882,6 +1005,70 @@ function createAnnularWaterGeometry(
   return geo;
 }
 
+function createArcContactShadowGeometry(
+  rIn: number,
+  rOut: number,
+  startAngle: number,
+  endAngle: number,
+  y = 0.009,
+  segments = 14,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const span = endAngle - startAngle;
+
+  for (let i = 0; i < segments; i++) {
+    const a0 = startAngle + (i / segments) * span;
+    const a1 = startAngle + ((i + 1) / segments) * span;
+    const c0 = Math.cos(a0);
+    const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1);
+    const s1 = Math.sin(a1);
+
+    positions.push(
+      rIn * c0, y, rIn * s0,
+      rIn * c1, y, rIn * s1,
+      rOut * c1, y, rOut * s1,
+      rIn * c0, y, rIn * s0,
+      rOut * c1, y, rOut * s1,
+      rOut * c0, y, rOut * s0,
+    );
+    for (let k = 0; k < 6; k++) normals.push(0, 1, 0);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function createFortressStairCheekGeometry(sideSign: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  if (sideSign > 0) {
+    shape.moveTo(5.68, 0);
+    shape.lineTo(10.36, 0);
+    shape.lineTo(10.36, 0.72);
+    shape.lineTo(5.68, 5.52);
+  } else {
+    shape.moveTo(-10.36, 0);
+    shape.lineTo(-5.68, 0);
+    shape.lineTo(-5.68, 5.52);
+    shape.lineTo(-10.36, 0.72);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.3,
+    bevelEnabled: false,
+  });
+  geo.translate(0, 0, -0.15);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createDrapedCanopyGeometry(width: number, depth: number): THREE.PlaneGeometry {
   const geo = new THREE.PlaneGeometry(width, depth, 10, 8);
   geo.rotateX(-Math.PI / 2);
@@ -1150,8 +1337,8 @@ function createFacetedCloudPuffGeometry(): THREE.BufferGeometry {
 
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
-  const topCol = new THREE.Color(0xfff7ea);
-  const botCol = new THREE.Color(0xedc5a4);
+  const topCol = new THREE.Color(0xfffaf0);
+  const botCol = new THREE.Color(0xf6d8bc);
   const tmpCol = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -1197,7 +1384,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   interface FoamRig {
     mesh: THREE.Mesh;
     baseY: number;
-    baseScale: number;
+    baseScaleX: number;
+    baseScaleY: number;
+    baseScaleZ: number;
     phase: number;
     isRipple?: boolean;
   }
@@ -1223,9 +1412,12 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const mosaicTextures = createRoyalMosaicTextures(maxAnisotropy);
   const miniMosaicTextures = createMiniMosaicTextures(maxAnisotropy);
   const waterTex = createCanalWaterTexture(maxAnisotropy);
+  const canalBedCausticsTex = createCanalBedCausticsTexture(maxAnisotropy);
   const waterfallTex = createWaterfallTexture(maxAnisotropy);
   const waterfallFoamMaskTex = createWaterfallFoamMaskTexture(maxAnisotropy);
   const splashRippleTex = createSplashRippleTexture(maxAnisotropy);
+  const contactLinearTex = createContactShadowTexture(false, maxAnisotropy);
+  const contactRadialTex = createContactShadowTexture(true, maxAnisotropy);
   const canopyTex = createCanopyClothTexture(maxAnisotropy);
   const blueBannerTex = createBannerTexture('#2554ad', maxAnisotropy);
   const tealBannerTex = createBannerTexture('#42ada3', maxAnisotropy);
@@ -1241,9 +1433,12 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     miniMosaicTextures.colorTex,
     miniMosaicTextures.bumpTex,
     waterTex,
+    canalBedCausticsTex,
     waterfallTex,
     waterfallFoamMaskTex,
     splashRippleTex,
+    contactLinearTex,
+    contactRadialTex,
     canopyTex,
     blueBannerTex,
     tealBannerTex,
@@ -1273,7 +1468,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const masonryTrimMat = new THREE.MeshStandardMaterial({
     map: sandstoneTrim.colorTex,
     bumpMap: sandstoneTrim.bumpTex,
-    bumpScale: 0.1,
+    bumpScale: 0.055,
     color: 0xfaf0dc,
     roughness: 0.86,
     metalness: 0.0,
@@ -1281,7 +1476,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const masonryPlainMat = new THREE.MeshStandardMaterial({
     map: sandstonePlain.colorTex,
     bumpMap: sandstonePlain.bumpTex,
-    bumpScale: 0.095,
+    bumpScale: 0.05,
     color: 0xfaf0dc,
     roughness: 0.86,
     metalness: 0.0,
@@ -1371,7 +1566,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     roughness: 0.18,
     metalness: 0.1,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.76,
   });
   const waterfallMat = new THREE.MeshStandardMaterial({
     map: waterfallTex,
@@ -1402,6 +1597,22 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     transparent: true,
     depthWrite: false,
   });
+  const contactLinearMat = new THREE.MeshBasicMaterial({
+    map: contactLinearTex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const contactRadialMat = new THREE.MeshBasicMaterial({
+    map: contactRadialTex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
   const foamMat = new THREE.MeshStandardMaterial({
     color: 0xf4feff,
     emissive: 0xc2f6fb,
@@ -1410,9 +1621,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     flatShading: false,
   });
   const canalBedMat = new THREE.MeshStandardMaterial({
-    color: 0x1d6873,
+    map: canalBedCausticsTex,
+    color: 0xffffff,
     roughness: 0.94,
     metalness: 0.0,
+  });
+  const wetStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xa68963,
+    roughness: 0.78,
+    metalness: 0.0,
+    flatShading: true,
   });
   const grassBladeMat = new THREE.MeshStandardMaterial({
     color: 0xa29656,
@@ -1437,13 +1655,17 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     flatShading: true,
   });
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: 0x996b40,
-    roughness: 0.88,
+    color: 0xb88858,
+    emissive: 0x3b2510,
+    emissiveIntensity: 0.1,
+    roughness: 0.86,
     flatShading: true,
   });
   const trunkDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x805632,
-    roughness: 0.9,
+    color: 0xa37446,
+    emissive: 0x3b2510,
+    emissiveIntensity: 0.1,
+    roughness: 0.88,
     flatShading: true,
   });
   const frondMatA = new THREE.MeshStandardMaterial({
@@ -1477,8 +1699,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   });
   const desertCloudMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    emissive: 0xffe8cc,
-    emissiveIntensity: 0.18,
+    emissive: 0xffecd4,
+    emissiveIntensity: 0.26,
     roughness: 0.95,
     metalness: 0.0,
     flatShading: true,
@@ -1680,9 +1902,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
   for (let arcIdx = 0; arcIdx < SUNKEN_OASIS_ARCS.length; arcIdx++) {
     const arc = SUNKEN_OASIS_ARCS[arcIdx];
+    const isOuterWall = arc.radius > 10;
     const rIn = arc.radius - arc.thickness * 0.5;
     const rOut = arc.radius + arc.thickness * 0.5;
     const span = arc.endAngle - arc.startAngle;
+
+    const wallContact = new THREE.Mesh(
+      createArcContactShadowGeometry(rIn - 0.58, rOut + 0.58, arc.startAngle, arc.endAngle, 0.009, 14),
+      contactLinearMat,
+    );
+    root.add(wallContact);
 
     const wallGeo = createCurvedArcPrismGeometry(
       rIn,
@@ -1700,7 +1929,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     root.add(wallMesh);
     wallMeshes.push(wallMesh);
 
-    const capSegs = arc.kind === 'pillar' ? 6 : 4;
+    const capSegs = isOuterWall ? 6 : 4;
     for (let c = 0; c < capSegs; c++) {
       const a0 = arc.startAngle + (c / capSegs) * span + 0.005;
       const a1 = arc.startAngle + ((c + 1) / capSegs) * span - 0.005;
@@ -1727,6 +1956,14 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const pierGroup = new THREE.Group();
       pierGroup.position.set(arc.radius * Math.cos(endA), 0, arc.radius * Math.sin(endA));
       pierGroup.rotation.y = -endA;
+
+      const pierContact = new THREE.Mesh(
+        new THREE.PlaneGeometry(pierW + 1.05, 1.85),
+        contactRadialMat,
+      );
+      pierContact.rotation.x = -Math.PI / 2;
+      pierContact.position.y = 0.01;
+      pierGroup.add(pierContact);
 
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(pierW + 0.16, 0.24, 0.94), capStoneMat);
       plinth.position.y = 0.12;
@@ -1761,11 +1998,17 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       });
     }
 
-    if (arc.kind === 'pillar') {
+    if (isOuterWall) {
       const midA = (arc.startAngle + arc.endAngle) * 0.5;
+      const stallR = rIn - 1.02;
       const stallGroup = new THREE.Group();
-      stallGroup.position.set(12.18 * Math.cos(midA), 0, 12.18 * Math.sin(midA));
+      stallGroup.position.set(stallR * Math.cos(midA), 0, stallR * Math.sin(midA));
       stallGroup.rotation.y = -midA + Math.PI / 2;
+
+      const stallContact = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.9), contactRadialMat);
+      stallContact.rotation.x = -Math.PI / 2;
+      stallContact.position.set(0, 0.011, -0.05);
+      stallGroup.add(stallContact);
 
       const canopy = new THREE.Mesh(sharedCanopyGeo, canopyMat);
       canopy.position.set(0, 2.3, -0.02);
@@ -1883,20 +2126,27 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     lowCurb.receiveShadow = !isSoftwareGl;
     root.add(lowCurb);
 
-    // Low weathered ruin accents tucked beside bridge flanks (keeps waterfall sightlines wide open)
-    const flankA = new THREE.Mesh(
-      createCurvedArcPrismGeometry(SUNKEN_OASIS_RADIUS + 0.08, canalInnerR + 0.02, aStart + 0.06, aStart + 0.16, 0.28, 0.72, 4, 4),
-      masonryTrimMat,
-    );
-    flankA.castShadow = !isSoftwareGl;
-    root.add(flankA);
-
-    const flankB = new THREE.Mesh(
-      createCurvedArcPrismGeometry(SUNKEN_OASIS_RADIUS + 0.08, canalInnerR + 0.02, aEnd - 0.16, aEnd - 0.06, 0.28, 0.64, 4, 4),
-      masonryTrimMat,
-    );
-    flankB.castShadow = !isSoftwareGl;
-    root.add(flankB);
+    // Compact staggered 3-stone weathered ruin fragments tucked beside bridge entries (keeps canal sightlines open)
+    const ruinHeights = [0.42, 0.34, 0.24];
+    for (const [anchorA, dir] of [
+      [aStart, 1],
+      [aEnd, -1],
+    ] as Array<[number, number]>) {
+      for (let rs = 0; rs < ruinHeights.length; rs++) {
+        const ra = anchorA + dir * (0.064 + rs * 0.032);
+        const rr = SUNKEN_OASIS_RADIUS + 0.3 + ((rs % 2) - 0.5) * 0.05;
+        const rh = ruinHeights[rs];
+        const rw = 0.64 - rs * 0.06;
+        const rd = 0.56 - rs * 0.04;
+        const ruinMat = rs === 0 ? masonryTrimMat : rs === 1 ? capStoneMat : masonryPlainMat;
+        const stone = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), ruinMat);
+        stone.position.set(rr * Math.cos(ra), 0.28 + rh * 0.5, rr * Math.sin(ra));
+        stone.rotation.y = -ra + ((q + rs) % 2 === 0 ? 1 : -1) * 0.07;
+        stone.castShadow = !isSoftwareGl;
+        stone.receiveShadow = !isSoftwareGl;
+        root.add(stone);
+      }
+    }
 
     for (const pa of [aStart + 0.02, aEnd - 0.02]) {
       const pr = SUNKEN_OASIS_RADIUS + 0.32;
@@ -1914,7 +2164,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
   }
 
-  // Stepping stones placed strictly in clear open canal arcs (never under waterfalls or bridges)
+  // Grounded sandstone column stepping stones clear of waterfall splash zones and bridges
   const stonePositions: Array<[number, number, number]> = [];
   const angleDist = (a: number, b: number) => {
     let d = Math.abs((a - b) % (Math.PI * 2));
@@ -1923,23 +2173,43 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   };
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2 + 0.05;
-    if (waterfallAngles.some((wa) => angleDist(a, wa) < 0.24)) continue;
-    if (bridgeAngles.some((ba) => angleDist(a, ba) < 0.22)) continue;
+    if (waterfallAngles.some((wa) => angleDist(a, wa) < 0.28)) continue;
+    if (bridgeAngles.some((ba) => angleDist(a, ba) < 0.24)) continue;
     const r = 23.75 + (i % 2 === 0 ? -0.78 : 0.72);
-    stonePositions.push([r * Math.cos(a), r * Math.sin(a), 0.58 + (i % 3) * 0.1]);
+    stonePositions.push([r * Math.cos(a), r * Math.sin(a), 0.68 + (i % 3) * 0.1]);
   }
-  const steppingStoneGeo = new THREE.CylinderGeometry(0.72, 0.8, 0.34, 8);
-  const steppingStoneInst = new THREE.InstancedMesh(steppingStoneGeo, capStoneMat, stonePositions.length);
-  steppingStoneInst.receiveShadow = !isSoftwareGl;
+  const stoneShaftGeo = new THREE.CylinderGeometry(0.76, 1.02, 1.12, 7);
+  const stoneCapGeo = new THREE.CylinderGeometry(0.68, 0.78, 0.22, 7);
+  const stoneRippleGeo = new THREE.PlaneGeometry(2.3, 2.3);
+  const stoneShaftInst = new THREE.InstancedMesh(stoneShaftGeo, wetStoneMat, stonePositions.length);
+  const stoneCapInst = new THREE.InstancedMesh(stoneCapGeo, capStoneMat, stonePositions.length);
+  const stoneRippleInst = new THREE.InstancedMesh(stoneRippleGeo, splashRippleMat, stonePositions.length);
+  stoneCapInst.receiveShadow = !isSoftwareGl;
+  stoneCapInst.castShadow = !isSoftwareGl;
   stonePositions.forEach(([sx, sz, sc], idx) => {
-    dummy.position.set(sx, -1.34, sz);
-    dummy.rotation.set(0, idx * 0.9, 0);
+    const rotY = idx * 0.9;
+    dummy.position.set(sx, -1.86, sz);
+    dummy.rotation.set(0, rotY, 0);
     dummy.scale.set(sc, 1, sc * 0.92);
     dummy.updateMatrix();
-    steppingStoneInst.setMatrixAt(idx, dummy.matrix);
+    stoneShaftInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(sx, -1.25, sz);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.scale.set(sc, 1, sc * 0.92);
+    dummy.updateMatrix();
+    stoneCapInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(sx, -1.33, sz);
+    dummy.rotation.set(-Math.PI / 2, 0, rotY);
+    dummy.scale.set(sc, sc * 0.92, 1);
+    dummy.updateMatrix();
+    stoneRippleInst.setMatrixAt(idx, dummy.matrix);
   });
-  steppingStoneInst.instanceMatrix.needsUpdate = true;
-  root.add(steppingStoneInst);
+  stoneShaftInst.instanceMatrix.needsUpdate = true;
+  stoneCapInst.instanceMatrix.needsUpdate = true;
+  stoneRippleInst.instanceMatrix.needsUpdate = true;
+  root.add(stoneShaftInst, stoneCapInst, stoneRippleInst);
 
   // Canal reeds
   const reedCount = 48;
@@ -2007,6 +2277,14 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const stairAbutment = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.45, widthZ), masonryPlainMat);
     stairAbutment.position.set(-2.72, -1.22, 0);
     bridge.add(stairAbutment);
+
+    const entryContact = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, widthZ + 1.1),
+      contactRadialMat,
+    );
+    entryContact.rotation.x = -Math.PI / 2;
+    entryContact.position.set(-3.25, 0.01, 0);
+    bridge.add(entryContact);
 
     const stepCount = 6;
     for (let s = 0; s < stepCount; s++) {
@@ -2117,6 +2395,14 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const innerAbutment = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.45, widthZ), masonryPlainMat);
     innerAbutment.position.set(-3.45, -1.22, 0);
     bridge.add(innerAbutment);
+
+    const entryContact = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, widthZ + 1.1),
+      contactRadialMat,
+    );
+    entryContact.rotation.x = -Math.PI / 2;
+    entryContact.position.set(-3.15, 0.01, 0);
+    bridge.add(entryContact);
 
     // 2 crisp entry steps climbing cleanly onto raised deck, clear of corner bollards
     for (let s = 0; s < 2; s++) {
@@ -2343,8 +2629,18 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       gate.add(rod);
     }
 
-    // Crisp wide flanking staircases with clean stepped front curbs
+    const gateContact = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 5.4), contactRadialMat);
+    gateContact.rotation.x = -Math.PI / 2;
+    gateContact.position.set(0, 0.012, -0.2);
+    gate.add(gateContact);
+
+    // Crisp wide flanking staircases with smooth cream-sandstone wedge cheek walls
     for (const sideSign of [-1, 1]) {
+      const stairContact = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.8), contactRadialMat);
+      stairContact.rotation.x = -Math.PI / 2;
+      stairContact.position.set(sideSign * 8.0, 0.012, 0);
+      gate.add(stairContact);
+
       const steps = 10;
       for (let s = 0; s < steps; s++) {
         const sh = ((s + 1) / steps) * 5.2;
@@ -2354,13 +2650,13 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         step.castShadow = !isSoftwareGl;
         step.receiveShadow = !isSoftwareGl;
         gate.add(step);
-
-        const curbH = sh + 0.24;
-        const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(0.49, curbH, 0.26), masonryPlainMat);
-        frontCurb.position.set(sx, curbH * 0.5, -1.24);
-        frontCurb.castShadow = !isSoftwareGl;
-        gate.add(frontCurb);
       }
+
+      const cheekWall = new THREE.Mesh(createFortressStairCheekGeometry(sideSign), capStoneMat);
+      cheekWall.position.set(0, 0, -1.24);
+      cheekWall.castShadow = !isSoftwareGl;
+      cheekWall.receiveShadow = !isSoftwareGl;
+      gate.add(cheekWall);
     }
 
     const potL = buildPottedAgave();
@@ -2380,6 +2676,11 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const gateR = 31.6;
     westGate.position.set(gateR * Math.cos(angle), 1.6, gateR * Math.sin(angle));
     westGate.rotation.y = -angle + Math.PI / 2;
+
+    const westContact = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 4.2), contactRadialMat);
+    westContact.rotation.x = -Math.PI / 2;
+    westContact.position.set(0, 0.012, -0.2);
+    westGate.add(westContact);
 
     const landing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 4.8), capStoneMat);
     landing.position.set(0, 0.07, -1.9);
@@ -2531,8 +2832,19 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   };
   const { waterGeo: sharedWaterfallGeo, foamGeo: sharedWaterfallFoamGeo } =
     buildContinuousWaterfallGeometry();
-  const sharedSplashRippleGeo = new THREE.PlaneGeometry(4.6, 2.6);
-  const foamPuffGeo = new THREE.SphereGeometry(0.32, 10, 8);
+  const sharedSplashRippleGeo = new THREE.PlaneGeometry(5.0, 2.9);
+  const foamPuffGeo = new THREE.SphereGeometry(0.45, 10, 8);
+  const organicFoamPuffs: Array<[number, number, number, number, number, number]> = [
+    [-1.25, -1.28, -0.88, 0.78, 0.34, 0.74],
+    [-0.86, -1.24, -1.08, 1.05, 0.52, 0.92],
+    [-0.45, -1.2, -0.92, 1.18, 0.62, 1.08],
+    [0.02, -1.18, -1.06, 1.24, 0.64, 1.15],
+    [0.48, -1.22, -0.9, 1.12, 0.54, 0.98],
+    [0.92, -1.26, -1.1, 0.94, 0.44, 0.86],
+    [1.28, -1.29, -0.86, 0.72, 0.32, 0.7],
+    [-0.22, -1.29, -1.32, 0.88, 0.3, 0.82],
+    [0.34, -1.3, -1.34, 0.62, 0.28, 0.65],
+  ];
 
   for (let wIdx = 0; wIdx < waterfallAngles.length; wIdx++) {
     const wfAngle = waterfallAngles[wIdx];
@@ -2579,12 +2891,36 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       chuteCap.castShadow = !isSoftwareGl;
       wfGroup.add(chuteCap);
 
-      // 4 compact stepped sandstone terrace stairs climbing from y = 1.60 up to y = 2.22
-      for (let st = 0; st < 4; st++) {
-        const stepH = 1.62 + ((st + 1) / 4) * 0.6;
-        const stepX = sideSign * (4.1 - st * 0.44);
-        const step = new THREE.Mesh(new THREE.BoxGeometry(0.48, stepH, 2.75), capStoneMat);
-        step.position.set(stepX, stepH * 0.5, 1.55);
+      // Sculpted sandstone front spillway pier with beveled cap and potted agave
+      const pierX = sideSign * 2.02;
+      const frontPier = new THREE.Mesh(new THREE.BoxGeometry(0.92, 3.85, 0.92), masonryTrimMat);
+      frontPier.position.set(pierX, 0.48, 0.35);
+      frontPier.castShadow = !isSoftwareGl;
+      frontPier.receiveShadow = !isSoftwareGl;
+      wfGroup.add(frontPier);
+
+      const frontPierCollar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.22, 0.96),
+        turquoiseTrimMat,
+      );
+      frontPierCollar.position.set(pierX, 2.04, 0.35);
+      wfGroup.add(frontPierCollar);
+
+      const frontPierCap = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.22, 1.06), capStoneMat);
+      frontPierCap.position.set(pierX, 2.5, 0.35);
+      frontPierCap.castShadow = !isSoftwareGl;
+      wfGroup.add(frontPierCap);
+
+      const pierAgave = buildPottedAgave();
+      pierAgave.position.set(pierX, 2.61, 0.35);
+      wfGroup.add(pierAgave);
+
+      // 5 clean wide terrace steps descending gracefully beside each spillway
+      for (let st = 0; st < 5; st++) {
+        const stepH = 1.62 + ((st + 1) / 5) * 0.68;
+        const stepX = sideSign * (4.58 - st * 0.49);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(0.52, stepH, 3.1), capStoneMat);
+        step.position.set(stepX, stepH * 0.5, 1.65);
         step.castShadow = !isSoftwareGl;
         step.receiveShadow = !isSoftwareGl;
         wfGroup.add(step);
@@ -2629,23 +2965,28 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     foamRigs.push({
       mesh: splashRipple,
       baseY: -1.31,
-      baseScale: 1.0,
+      baseScaleX: 1.0,
+      baseScaleY: 1.0,
+      baseScaleZ: 1.0,
       phase: wfAngle * 2.1,
       isRipple: true,
     });
 
-    // Organic staggered cluster of 11 smooth spherical foam puffs across impact zone
-    for (let p = 0; p < 11; p++) {
+    // Asymmetrical billowing cloud of 9 soft-shaded foam spheres
+    for (let p = 0; p < organicFoamPuffs.length; p++) {
+      const [px, baseY, pz, bsx, bsy, bsz] = organicFoamPuffs[p];
       const puff = new THREE.Mesh(foamPuffGeo, foamMat);
-      const t = p / 10;
-      const px = -1.42 + t * 2.84 + Math.sin(p * 2.7 + wIdx) * 0.1;
-      const pz = -0.98 + ((p % 3) - 1) * 0.16 + Math.cos(p * 1.9) * 0.04;
-      const baseScale = 0.58 + (1 - Math.abs(t * 2 - 1)) * 0.42 + (p % 3) * 0.08;
-      const baseY = -1.27 + (p % 2) * 0.04;
       puff.position.set(px, baseY, pz);
-      puff.scale.set(baseScale * 1.15, baseScale * 0.62, baseScale);
+      puff.scale.set(bsx, bsy, bsz);
       wfGroup.add(puff);
-      foamRigs.push({ mesh: puff, baseY, baseScale, phase: wfAngle + p * 0.72 });
+      foamRigs.push({
+        mesh: puff,
+        baseY,
+        baseScaleX: bsx,
+        baseScaleY: bsy,
+        baseScaleZ: bsz,
+        phase: wfAngle + p * 0.83,
+      });
     }
 
     root.add(wfGroup);
@@ -2747,8 +3088,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   // ---------------------------------------------------------------------------
   // 9. 16 Lush Two-Tier Swaying Palm Trees + Soft Arching Ground Foliage
   // ---------------------------------------------------------------------------
-  const sharedUpperFrondGeo = createCreasedPalmFrondGeometry(2.75, 0.82, 0.85);
-  const sharedLowerFrondGeo = createCreasedPalmFrondGeometry(3.25, 0.94, 1.15);
+  const sharedUpperFrondGeo = createCreasedPalmFrondGeometry(2.85, 0.96, 0.82);
+  const sharedLowerFrondGeo = createCreasedPalmFrondGeometry(3.35, 1.12, 1.12);
   const sharedBaseFrondGeo = createCreasedPalmFrondGeometry(1.15, 0.42, 0.65);
   const sharedCoconutGeo = new THREE.IcosahedronGeometry(0.19, 0);
 
@@ -2756,6 +3097,11 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const palm = new THREE.Group();
     palm.position.set(x, 1.58, z);
     palm.scale.setScalar(scale);
+
+    const palmContact = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), contactRadialMat);
+    palmContact.rotation.x = -Math.PI / 2;
+    palmContact.position.y = 0.029;
+    palm.add(palmContact);
 
     for (let b = 0; b < 6; b++) {
       const ba = (b / 6) * Math.PI * 2 + seed;
@@ -2803,8 +3149,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       crown.add(coconut);
     }
 
-    for (let f = 0; f < 5; f++) {
-      const fa = (f / 5) * Math.PI * 2 + seed * 0.4;
+    for (let f = 0; f < 6; f++) {
+      const fa = (f / 6) * Math.PI * 2 + seed * 0.4;
       const lowerFrond = new THREE.Mesh(sharedLowerFrondGeo, frondMatA);
       lowerFrond.rotation.y = fa;
       lowerFrond.rotation.z = -0.05;
@@ -2812,7 +3158,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       crown.add(lowerFrond);
 
       const upperFrond = new THREE.Mesh(sharedUpperFrondGeo, frondMatB);
-      upperFrond.rotation.y = fa + Math.PI / 5;
+      upperFrond.rotation.y = fa + Math.PI / 6;
       upperFrond.rotation.z = 0.28;
       upperFrond.position.y = 0.16;
       upperFrond.castShadow = !isSoftwareGl;
@@ -2927,6 +3273,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       duneTerrainMat.color.setHex(0x525270);
       frondMatA.color.setHex(0x26543a);
       frondMatB.color.setHex(0x316645);
+      trunkMat.emissiveIntensity = 0;
+      trunkDarkMat.emissiveIntensity = 0;
       for (const mm of mesaMats) mm.color.setHex(0x694e5a);
       desertCloudMat.color.setHex(0x5a77b5);
       desertCloudMat.emissive.setHex(0x2b4580);
@@ -2952,13 +3300,15 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       duneTerrainMat.color.setHex(0xffffff);
       frondMatA.color.setHex(0x519638);
       frondMatB.color.setHex(0x6eb54a);
+      trunkMat.emissiveIntensity = 0.1;
+      trunkDarkMat.emissiveIntensity = 0.1;
       mesaMats[0].color.setHex(0xde925e);
       mesaMats[1].color.setHex(0xca7c4a);
       mesaMats[2].color.setHex(0xe8a874);
       mesaMats[3].color.setHex(0xb66a3d);
       desertCloudMat.color.setHex(0xffffff);
-      desertCloudMat.emissive.setHex(0xffe8cc);
-      desertCloudMat.emissiveIntensity = 0.18;
+      desertCloudMat.emissive.setHex(0xffecd4);
+      desertCloudMat.emissiveIntensity = 0.26;
       for (const l of nightAccentLights) l.visible = false;
     }
   };
@@ -2966,7 +3316,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const update = (dt: number): void => {
     elapsedSec += dt;
 
-    waterTex.offset.x = (elapsedSec * 0.025) % 1;
+    waterTex.offset.x = (elapsedSec * 0.022) % 1;
+    canalBedCausticsTex.offset.x = (elapsedSec * 0.012) % 1;
     waterfallTex.offset.y = (elapsedSec * 0.95) % 1;
 
     for (let i = 0; i < foamRigs.length; i++) {
@@ -2977,9 +3328,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       } else {
         f.mesh.position.y = f.baseY + Math.sin(elapsedSec * 4.6 + f.phase) * 0.032;
         f.mesh.scale.set(
-          f.baseScale * 1.15 * pulse,
-          f.baseScale * 0.62 * (2 - pulse),
-          f.baseScale * pulse,
+          f.baseScaleX * pulse,
+          f.baseScaleY * (2 - pulse),
+          f.baseScaleZ * pulse,
         );
       }
     }
