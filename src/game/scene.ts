@@ -174,21 +174,20 @@ function createDesertSkyDomeTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#3274c4');
-  grad.addColorStop(0.22, '#5596d4');
-  grad.addColorStop(0.38, '#95c2e2');
-  grad.addColorStop(0.47, '#f2d9b2');
-  grad.addColorStop(0.52, '#fae6c3');
-  grad.addColorStop(0.62, '#e8c790');
-  grad.addColorStop(1.0, '#d6ae70');
+  grad.addColorStop(0.0, '#2a6ec2');
+  grad.addColorStop(0.28, '#4a93d6');
+  grad.addColorStop(0.41, '#84bee4');
+  grad.addColorStop(0.48, '#f0d8b2');
+  grad.addColorStop(0.52, '#fae7c6');
+  grad.addColorStop(0.62, '#e6c58e');
+  grad.addColorStop(1.0, '#d5ac6e');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // Warm golden-hour sun glow aligned with directional light angle
-  const sunGrad = ctx.createRadialGradient(260, 186, 14, 260, 186, 210);
-  sunGrad.addColorStop(0.0, 'rgba(255, 250, 224, 0.94)');
-  sunGrad.addColorStop(0.28, 'rgba(255, 232, 175, 0.48)');
-  sunGrad.addColorStop(0.68, 'rgba(253, 218, 152, 0.14)');
+  const sunGrad = ctx.createRadialGradient(260, 194, 14, 260, 194, 200);
+  sunGrad.addColorStop(0.0, 'rgba(255, 251, 228, 0.94)');
+  sunGrad.addColorStop(0.28, 'rgba(255, 234, 178, 0.46)');
+  sunGrad.addColorStop(0.68, 'rgba(253, 218, 152, 0.12)');
   sunGrad.addColorStop(1.0, 'rgba(253, 218, 152, 0)');
   ctx.fillStyle = sunGrad;
   ctx.fillRect(0, 0, 1024, 512);
@@ -901,9 +900,9 @@ export class BackstabberEngine {
       this.scene.environmentIntensity = 0.18;
       this.renderer.toneMappingExposure = 1.0;
     } else if (isOasis) {
-      // Sunken Oasis crisp golden-hour desert sun with deep warm ochre shadows
-      this.scene.background = new THREE.Color(0x5596d4);
-      this.scene.fog = new THREE.Fog(0xf5dfba, 118, 255);
+      // Sunken Oasis vibrant golden-hour desert sunlight with warm ochre shadow bounce
+      this.scene.background = new THREE.Color(0x4a93d6);
+      this.scene.fog = new THREE.Fog(0xf5e0bc, 128, 270);
       this.skyMat.map = this.oasisDaySkyTex;
       this.skyMat.needsUpdate = true;
 
@@ -911,23 +910,23 @@ export class BackstabberEngine {
       this.cloudMat.emissive.setHex(0xfff3de);
       this.cloudMat.emissiveIntensity = 0.14;
 
-      // Low ambient fill + warm terracotta ground bounce so cast shadows stay rich and defined
-      this.hemiLight.color.setHex(0x9bcaff);
-      this.hemiLight.groundColor.setHex(0x8e5c34);
-      this.hemiLight.intensity = 0.44;
+      // Balanced sky fill + warm sunlit sand bounce (prevents crushed muddy shadows)
+      this.hemiLight.color.setHex(0xb8dcff);
+      this.hemiLight.groundColor.setHex(0xc98f56);
+      this.hemiLight.intensity = 0.62;
 
-      // Lower golden-hour sun angle casting long diagonal shadows across sand & mosaic
-      this.sunLight.color.setHex(0xffe5b8);
-      this.sunLight.intensity = 2.45;
-      this.sunLight.position.set(44, 24, 28);
+      // Crisp golden-hour directional sun casting long diagonal shadows
+      this.sunLight.color.setHex(0xffe7bd);
+      this.sunLight.intensity = 2.25;
+      this.sunLight.position.set(44, 26, 28);
       this.sunLight.shadow.radius = 2.2;
 
-      this.bounceFill.color.setHex(0x86b9ec);
-      this.bounceFill.intensity = 0.14;
-      this.bounceFill.position.set(-28, 14, -22);
+      this.bounceFill.color.setHex(0x9bc8f5);
+      this.bounceFill.intensity = 0.22;
+      this.bounceFill.position.set(-28, 15, -22);
 
-      this.scene.environmentIntensity = 0.16;
-      this.renderer.toneMappingExposure = 1.03;
+      this.scene.environmentIntensity = 0.2;
+      this.renderer.toneMappingExposure = 1.05;
     } else {
       // Sports Yard rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
       this.scene.background = new THREE.Color(0x4aa3f0);
