@@ -530,27 +530,160 @@ function createWaterfallTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const bg = ctx.createLinearGradient(0, 0, 256, 0);
-  bg.addColorStop(0, '#4bc9d4');
-  bg.addColorStop(0.5, '#77e6f0');
-  bg.addColorStop(1, '#4bc9d4');
+  bg.addColorStop(0, '#3ec5d2');
+  bg.addColorStop(0.5, '#6de4ee');
+  bg.addColorStop(1, '#3ec5d2');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 56; i++) {
-    const x = (i * 23) % 256;
-    const y = (i * 53) % 256;
-    const h = 44 + (i % 5) * 28;
-    const w = 4 + (i % 4) * 3;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 254, 255, 0.74)' : 'rgba(182, 247, 252, 0.45)';
-    ctx.fillRect(x, y, w, h);
-    if (y + h > 256) ctx.fillRect(x, y - 256, w, h);
+  // 36 silky feathered vertical water ribbons with soft alpha fades (zero hard rectangles)
+  for (let i = 0; i < 36; i++) {
+    const x = 14 + ((i * 43) % 228);
+    const y = (i * 59) % 256;
+    const w = 6 + (i % 5) * 4;
+    const h = 76 + (i % 4) * 32;
+    const isBright = i % 3 === 0;
+    const peakAlpha = isBright ? 0.56 : 0.34;
+    const colRgb = isBright ? '244, 254, 255' : '174, 246, 252';
+
+    const drawRibbon = (ry: number) => {
+      const vGrad = ctx.createLinearGradient(x, ry, x, ry + h);
+      vGrad.addColorStop(0, `rgba(${colRgb}, 0)`);
+      vGrad.addColorStop(0.28, `rgba(${colRgb}, ${peakAlpha * 0.65})`);
+      vGrad.addColorStop(0.5, `rgba(${colRgb}, ${peakAlpha})`);
+      vGrad.addColorStop(0.75, `rgba(${colRgb}, ${peakAlpha * 0.6})`);
+      vGrad.addColorStop(1, `rgba(${colRgb}, 0)`);
+      ctx.fillStyle = vGrad;
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.5, ry + h * 0.5, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    drawRibbon(y);
+    if (y + h > 256) drawRibbon(y - 256);
+    if (y < 0) drawRibbon(y + 256);
   }
+
+  // Soft feathered left/right edge alpha fade so curtain edges blend naturally
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const edgeFade = ctx.createLinearGradient(0, 0, 256, 0);
+  edgeFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  edgeFade.addColorStop(0.08, 'rgba(0, 0, 0, 1)');
+  edgeFade.addColorStop(0.92, 'rgba(0, 0, 0, 1)');
+  edgeFade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = edgeFade;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 1.35);
+  tex.repeat.set(1, 3.2);
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createWaterfallFoamMaskTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // s = 0..52%: subtle white/pale-cyan edge foam hugging chute walls inside 8% feather
+  const channelH = Math.round(256 * 0.52);
+  for (const edgeX of [24, 232]) {
+    const edgeGrad = ctx.createLinearGradient(edgeX - 24, 0, edgeX + 24, 0);
+    edgeGrad.addColorStop(0, 'rgba(232, 253, 255, 0.0)');
+    edgeGrad.addColorStop(0.5, 'rgba(244, 254, 255, 0.34)');
+    edgeGrad.addColorStop(1, 'rgba(232, 253, 255, 0.0)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(edgeX - 24, 0, 48, channelH);
+  }
+
+  // s = 50..66% crest over rounded spillway bend + s = 66..86% clear fall + s = 86..100% bottom splash bloom
+  const vMask = ctx.createLinearGradient(0, 0, 0, 256);
+  vMask.addColorStop(0.0, 'rgba(240, 253, 255, 0.02)');
+  vMask.addColorStop(0.48, 'rgba(240, 253, 255, 0.03)');
+  vMask.addColorStop(0.54, 'rgba(255, 254, 250, 0.88)');
+  vMask.addColorStop(0.59, 'rgba(255, 255, 255, 0.94)');
+  vMask.addColorStop(0.66, 'rgba(240, 253, 255, 0.08)');
+  vMask.addColorStop(0.84, 'rgba(240, 253, 255, 0.04)');
+  vMask.addColorStop(0.92, 'rgba(246, 254, 255, 0.72)');
+  vMask.addColorStop(1.0, 'rgba(255, 255, 255, 0.94)');
+  ctx.fillStyle = vMask;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Soft frothy crest & bottom spray puffs
+  for (let i = 0; i < 20; i++) {
+    const px = 22 + ((i * 37) % 212);
+    const crestR = 12 + (i % 4) * 5;
+    const crestY = 142 + (i % 3) * 6;
+    const crestG = ctx.createRadialGradient(px, crestY, 2, px, crestY, crestR);
+    crestG.addColorStop(0, 'rgba(255, 255, 255, 0.62)');
+    crestG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = crestG;
+    ctx.beginPath();
+    ctx.arc(px, crestY, crestR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const botR = 16 + (i % 4) * 6;
+    const botY = 236 + (i % 3) * 5;
+    const botG = ctx.createRadialGradient(px, botY, 2, px, botY, botR);
+    botG.addColorStop(0, 'rgba(255, 255, 255, 0.7)');
+    botG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = botG;
+    ctx.beginPath();
+    ctx.arc(px, botY, botR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft feathered left/right edges (0..8% and 92..100%)
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const edgeFade = ctx.createLinearGradient(0, 0, 256, 0);
+  edgeFade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  edgeFade.addColorStop(0.08, 'rgba(0, 0, 0, 1)');
+  edgeFade.addColorStop(0.92, 'rgba(0, 0, 0, 1)');
+  edgeFade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = edgeFade;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSplashRippleTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.94)');
+  grad.addColorStop(0.28, 'rgba(240, 254, 255, 0.78)');
+  grad.addColorStop(0.46, 'rgba(176, 245, 252, 0.42)');
+  grad.addColorStop(0.62, 'rgba(232, 253, 255, 0.46)');
+  grad.addColorStop(0.76, 'rgba(148, 238, 248, 0.24)');
+  grad.addColorStop(0.9, 'rgba(120, 230, 242, 0.08)');
+  grad.addColorStop(1.0, 'rgba(120, 230, 242, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
   return tex;
@@ -1063,8 +1196,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   }
   interface FoamRig {
     mesh: THREE.Mesh;
+    baseY: number;
     baseScale: number;
     phase: number;
+    isRipple?: boolean;
   }
   interface DesertCloudRig {
     group: THREE.Group;
@@ -1089,8 +1224,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const miniMosaicTextures = createMiniMosaicTextures(maxAnisotropy);
   const waterTex = createCanalWaterTexture(maxAnisotropy);
   const waterfallTex = createWaterfallTexture(maxAnisotropy);
-  const waterfallMistTex = waterfallTex.clone();
-  waterfallMistTex.needsUpdate = true;
+  const waterfallFoamMaskTex = createWaterfallFoamMaskTexture(maxAnisotropy);
+  const splashRippleTex = createSplashRippleTexture(maxAnisotropy);
   const canopyTex = createCanopyClothTexture(maxAnisotropy);
   const blueBannerTex = createBannerTexture('#2554ad', maxAnisotropy);
   const tealBannerTex = createBannerTexture('#42ada3', maxAnisotropy);
@@ -1107,7 +1242,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     miniMosaicTextures.bumpTex,
     waterTex,
     waterfallTex,
-    waterfallMistTex,
+    waterfallFoamMaskTex,
+    splashRippleTex,
     canopyTex,
     blueBannerTex,
     tealBannerTex,
@@ -1244,26 +1380,34 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     emissiveIntensity: 0.28,
     roughness: 0.22,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.84,
     side: THREE.DoubleSide,
   });
-  const waterfallMistMat = new THREE.MeshStandardMaterial({
-    map: waterfallMistTex,
-    color: 0xf4feff,
-    emissive: 0x9ceef5,
-    emissiveIntensity: 0.3,
-    roughness: 0.4,
+  const waterfallFoamOverlayMat = new THREE.MeshStandardMaterial({
+    map: waterfallFoamMaskTex,
+    color: 0xffffff,
+    emissive: 0xdffbff,
+    emissiveIntensity: 0.24,
+    roughness: 0.55,
     transparent: true,
-    opacity: 0.44,
     depthWrite: false,
     side: THREE.DoubleSide,
+  });
+  const splashRippleMat = new THREE.MeshStandardMaterial({
+    map: splashRippleTex,
+    color: 0xffffff,
+    emissive: 0xbef5fb,
+    emissiveIntensity: 0.2,
+    roughness: 0.5,
+    transparent: true,
+    depthWrite: false,
   });
   const foamMat = new THREE.MeshStandardMaterial({
     color: 0xf4feff,
     emissive: 0xc2f6fb,
-    emissiveIntensity: 0.24,
-    roughness: 0.72,
-    flatShading: true,
+    emissiveIntensity: 0.22,
+    roughness: 0.82,
+    flatShading: false,
   });
   const canalBedMat = new THREE.MeshStandardMaterial({
     color: 0x1d6873,
@@ -2296,22 +2440,99 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     createCanyonRockGeometry(3),
   ];
 
-  const buildWaterfallRibbonGeometry = (): THREE.PlaneGeometry => {
-    const geo = new THREE.PlaneGeometry(3.2, 3.8, 4, 14);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      const t = (1.9 - y) / 3.8;
-      const curveZ = 0.25 - Math.sin(t * Math.PI * 0.5) * 1.15;
-      const worldY = 2.08 - Math.pow(t, 1.2) * 3.45;
-      pos.setY(i, worldY);
-      pos.setZ(i, curveZ);
+  const buildContinuousWaterfallGeometry = (): {
+    waterGeo: THREE.BufferGeometry;
+    foamGeo: THREE.BufferGeometry;
+  } => {
+    const width = 3.22;
+    const uSegs = 6;
+    const vSegs = 28;
+    const waterGeo = new THREE.PlaneGeometry(width, 1, uSegs, vSegs);
+    const pos = waterGeo.attributes.position as THREE.BufferAttribute;
+    const uv = waterGeo.attributes.uv as THREE.BufferAttribute;
+    const cols = uSegs + 1;
+    const rows = vSegs + 1;
+
+    for (let iv = 0; iv < rows; iv++) {
+      const s = iv / vSegs;
+      for (let iu = 0; iu < cols; iu++) {
+        const idx = iv * cols + iu;
+        const u = iu / uSegs;
+        const x = (u - 0.5) * width;
+        let y = 1.6;
+        let z = 9.0;
+
+        if (s <= 0.52) {
+          // Stage A: upper trough stream flowing forward toward spillway
+          const t = s / 0.52;
+          z = 9.0 - t * (9.0 - 0.48);
+          y = 1.6 + Math.sin(s * 26) * 0.025 * Math.sin(u * Math.PI) * Math.sin(t * Math.PI);
+        } else if (s <= 0.64) {
+          // Stage B: smooth quarter-circle crest bend over sandstone sill
+          const t = (s - 0.52) / 0.12;
+          const theta = t * (Math.PI * 0.5);
+          z = 0.48 - Math.sin(theta) * (0.48 - -0.18);
+          y = 1.12 + Math.cos(theta) * (1.6 - 1.12);
+        } else {
+          // Stage C: bowed vertical cascade into canal
+          const fallFactor = (s - 0.64) / 0.36;
+          y = 1.12 - Math.pow(fallFactor, 1.06) * (1.12 - -1.36);
+          z = -0.18 - Math.pow(fallFactor, 0.74) * (-0.18 - -0.96);
+          z -= Math.cos((x / (width * 0.5)) * (Math.PI * 0.5)) * 0.12 * fallFactor;
+        }
+
+        pos.setXYZ(idx, x, y, z);
+      }
     }
-    geo.computeVertexNormals();
-    return geo;
+
+    // Arc-length proportional uv.y so scrolling water streaks stay uniform across bend & drop
+    for (let iu = 0; iu < cols; iu++) {
+      const cumLen = new Float32Array(rows);
+      for (let iv = 1; iv < rows; iv++) {
+        const prevIdx = (iv - 1) * cols + iu;
+        const currIdx = iv * cols + iu;
+        const dx = pos.getX(currIdx) - pos.getX(prevIdx);
+        const dy = pos.getY(currIdx) - pos.getY(prevIdx);
+        const dz = pos.getZ(currIdx) - pos.getZ(prevIdx);
+        cumLen[iv] = cumLen[iv - 1] + Math.sqrt(dx * dx + dy * dy + dz * dz);
+      }
+      const totalLen = cumLen[rows - 1] || 1;
+      const u = iu / uSegs;
+      for (let iv = 0; iv < rows; iv++) {
+        const idx = iv * cols + iu;
+        uv.setXY(idx, u, 1.0 - cumLen[iv] / totalLen);
+      }
+    }
+
+    waterGeo.computeVertexNormals();
+
+    // Clone geometry for non-scrolling foam overlay, offset slightly outward along normals,
+    // and assign normalized s-based UVs so crest & splash bands lock accurately to the bend & impact.
+    const foamGeo = waterGeo.clone();
+    const foamPos = foamGeo.attributes.position as THREE.BufferAttribute;
+    const foamNorm = foamGeo.attributes.normal as THREE.BufferAttribute;
+    const foamUv = foamGeo.attributes.uv as THREE.BufferAttribute;
+    for (let iv = 0; iv < rows; iv++) {
+      const s = iv / vSegs;
+      for (let iu = 0; iu < cols; iu++) {
+        const idx = iv * cols + iu;
+        const u = iu / uSegs;
+        foamPos.setXYZ(
+          idx,
+          foamPos.getX(idx) + foamNorm.getX(idx) * 0.03,
+          foamPos.getY(idx) + foamNorm.getY(idx) * 0.03,
+          foamPos.getZ(idx) + foamNorm.getZ(idx) * 0.03,
+        );
+        foamUv.setXY(idx, u, 1.0 - s);
+      }
+    }
+
+    return { waterGeo, foamGeo };
   };
-  const sharedWaterfallRibbonGeo = buildWaterfallRibbonGeometry();
-  const foamPuffGeo = new THREE.IcosahedronGeometry(0.4, 0);
+  const { waterGeo: sharedWaterfallGeo, foamGeo: sharedWaterfallFoamGeo } =
+    buildContinuousWaterfallGeometry();
+  const sharedSplashRippleGeo = new THREE.PlaneGeometry(4.6, 2.6);
+  const foamPuffGeo = new THREE.SphereGeometry(0.32, 10, 8);
 
   for (let wIdx = 0; wIdx < waterfallAngles.length; wIdx++) {
     const wfAngle = waterfallAngles[wIdx];
@@ -2320,37 +2541,49 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     wfGroup.position.set(wallR * Math.cos(wfAngle), 0, wallR * Math.sin(wfAngle));
     wfGroup.rotation.y = -wfAngle + Math.PI / 2;
 
-    const channelBed = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.3, 9.2), masonryPlainMat);
-    channelBed.position.set(0, 0.32, 4.7);
+    const channelBed = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.5, 9.0), masonryPlainMat);
+    channelBed.position.set(0, -0.07, 4.8);
     channelBed.receiveShadow = !isSoftwareGl;
     wfGroup.add(channelBed);
 
-    const upperWater = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 9.0), waterMat);
-    upperWater.position.set(0, 2.04, 4.7);
-    wfGroup.add(upperWater);
+    const channelWetLiner = new THREE.Mesh(new THREE.PlaneGeometry(3.24, 8.9), canalBedMat);
+    channelWetLiner.rotation.x = -Math.PI / 2;
+    channelWetLiner.position.set(0, 1.19, 4.78);
+    channelWetLiner.receiveShadow = !isSoftwareGl;
+    wfGroup.add(channelWetLiner);
 
-    for (const sx of [-1.95, 1.95]) {
+    const spillwaySill = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 3.28, 10),
+      capStoneMat,
+    );
+    spillwaySill.rotation.z = Math.PI / 2;
+    spillwaySill.position.set(0, 1.32, 0.26);
+    spillwaySill.castShadow = !isSoftwareGl;
+    spillwaySill.receiveShadow = !isSoftwareGl;
+    wfGroup.add(spillwaySill);
+
+    for (const sx of [-1.92, 1.92]) {
       const sideSign = Math.sign(sx);
-      const chuteWall = new THREE.Mesh(new THREE.BoxGeometry(0.76, 4.4, 9.4), masonryTrimMat);
-      chuteWall.position.set(sx, 0.85, 4.6);
+      const chuteWall = new THREE.Mesh(new THREE.BoxGeometry(0.76, 3.6, 9.4), masonryTrimMat);
+      chuteWall.position.set(sx, 0.35, 4.6);
       chuteWall.castShadow = !isSoftwareGl;
       chuteWall.receiveShadow = !isSoftwareGl;
       wfGroup.add(chuteWall);
 
       const chuteCollar = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 9.46), turquoiseTrimMat);
-      chuteCollar.position.set(sx, 2.68, 4.6);
+      chuteCollar.position.set(sx, 1.92, 4.6);
       wfGroup.add(chuteCollar);
 
       const chuteCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 9.6), capStoneMat);
-      chuteCap.position.set(sx, 3.12, 4.6);
+      chuteCap.position.set(sx, 2.22, 4.6);
       chuteCap.castShadow = !isSoftwareGl;
       wfGroup.add(chuteCap);
 
-      // Integrated terrace stairs set cleanly in front of rear canyon rocks
-      for (let st = 0; st < 6; st++) {
-        const stepH = 1.62 + ((st + 1) / 6) * 1.42;
-        const stepX = sideSign * (4.9 - st * 0.44);
-        const step = new THREE.Mesh(new THREE.BoxGeometry(0.46, stepH, 2.75), capStoneMat);
+      // 4 compact stepped sandstone terrace stairs climbing from y = 1.60 up to y = 2.22
+      for (let st = 0; st < 4; st++) {
+        const stepH = 1.62 + ((st + 1) / 4) * 0.6;
+        const stepX = sideSign * (4.1 - st * 0.44);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(0.48, stepH, 2.75), capStoneMat);
         step.position.set(stepX, stepH * 0.5, 1.55);
         step.castShadow = !isSoftwareGl;
         step.receiveShadow = !isSoftwareGl;
@@ -2362,7 +2595,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         cliffRockGeos[(wIdx + (sideSign > 0 ? 1 : 0)) % cliffRockGeos.length],
         mesaMats[(wIdx + (sideSign > 0 ? 0 : 1)) % mesaMats.length],
       );
-      rockBack.position.set(sideSign * 5.4, 3.6, 6.8);
+      rockBack.position.set(sideSign * 5.4, 3.4, 6.8);
       rockBack.scale.set(5.4, 4.6, 5.0);
       rockBack.rotation.y = sideSign * 0.45 + wIdx * 0.5;
       rockBack.castShadow = !isSoftwareGl;
@@ -2373,38 +2606,46 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         cliffRockGeos[(wIdx + 2) % cliffRockGeos.length],
         mesaMats[(wIdx + 2) % mesaMats.length],
       );
-      rockCap.position.set(sideSign * 6.2, 5.2, 8.2);
+      rockCap.position.set(sideSign * 6.2, 4.9, 8.2);
       rockCap.scale.set(4.2, 3.4, 4.0);
       rockCap.rotation.y = -sideSign * 0.35;
       rockCap.castShadow = !isSoftwareGl;
       wfGroup.add(rockCap);
     }
 
-    const ribbon = new THREE.Mesh(sharedWaterfallRibbonGeo, waterfallMat);
-    ribbon.position.set(0, 0, -0.02);
+    const ribbon = new THREE.Mesh(sharedWaterfallGeo, waterfallMat);
+    ribbon.receiveShadow = !isSoftwareGl;
     wfGroup.add(ribbon);
 
-    const mistRibbon = new THREE.Mesh(sharedWaterfallRibbonGeo, waterfallMistMat);
-    mistRibbon.position.set(0, 0.04, -0.15);
-    mistRibbon.scale.set(0.96, 1.0, 1.0);
-    wfGroup.add(mistRibbon);
+    // Non-scrolling crest-and-bottom foam overlay hugging the sculpted water volume
+    const foamOverlay = new THREE.Mesh(sharedWaterfallFoamGeo, waterfallFoamOverlayMat);
+    wfGroup.add(foamOverlay);
 
-    const splashRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 1.75, 16), foamMat);
-    splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(0, -1.31, -0.95);
-    wfGroup.add(splashRing);
-    foamRigs.push({ mesh: splashRing, baseScale: 1.0, phase: wfAngle * 2.1 });
+    // Soft feathered splash ripple lying flat on the canal surface
+    const splashRipple = new THREE.Mesh(sharedSplashRippleGeo, splashRippleMat);
+    splashRipple.rotation.x = -Math.PI / 2;
+    splashRipple.position.set(0, -1.31, -0.96);
+    wfGroup.add(splashRipple);
+    foamRigs.push({
+      mesh: splashRipple,
+      baseY: -1.31,
+      baseScale: 1.0,
+      phase: wfAngle * 2.1,
+      isRipple: true,
+    });
 
-    for (let p = 0; p < 7; p++) {
+    // Organic staggered cluster of 11 smooth spherical foam puffs across impact zone
+    for (let p = 0; p < 11; p++) {
       const puff = new THREE.Mesh(foamPuffGeo, foamMat);
-      const px = (p - 3) * 0.46;
-      const pz = -0.92 + ((p % 2) - 0.5) * 0.32;
-      const baseScale = 0.64 + (p % 3) * 0.22;
-      puff.position.set(px, -1.25, pz);
-      puff.scale.set(baseScale * 1.25, baseScale * 0.6, baseScale);
-      puff.rotation.y = p * 0.8;
+      const t = p / 10;
+      const px = -1.42 + t * 2.84 + Math.sin(p * 2.7 + wIdx) * 0.1;
+      const pz = -0.98 + ((p % 3) - 1) * 0.16 + Math.cos(p * 1.9) * 0.04;
+      const baseScale = 0.58 + (1 - Math.abs(t * 2 - 1)) * 0.42 + (p % 3) * 0.08;
+      const baseY = -1.27 + (p % 2) * 0.04;
+      puff.position.set(px, baseY, pz);
+      puff.scale.set(baseScale * 1.15, baseScale * 0.62, baseScale);
       wfGroup.add(puff);
-      foamRigs.push({ mesh: puff, baseScale, phase: wfAngle + p * 0.85 });
+      foamRigs.push({ mesh: puff, baseY, baseScale, phase: wfAngle + p * 0.72 });
     }
 
     root.add(wfGroup);
@@ -2681,7 +2922,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       waterMat.color.setHex(0x2dd4bf);
       waterMat.emissiveIntensity = 0.65;
       waterfallMat.emissiveIntensity = 0.62;
-      waterfallMistMat.emissiveIntensity = 0.55;
+      waterfallFoamOverlayMat.emissiveIntensity = 0.45;
+      splashRippleMat.emissiveIntensity = 0.42;
       duneTerrainMat.color.setHex(0x525270);
       frondMatA.color.setHex(0x26543a);
       frondMatB.color.setHex(0x316645);
@@ -2705,7 +2947,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       waterMat.color.setHex(0x5ee3ed);
       waterMat.emissiveIntensity = 0.2;
       waterfallMat.emissiveIntensity = 0.28;
-      waterfallMistMat.emissiveIntensity = 0.3;
+      waterfallFoamOverlayMat.emissiveIntensity = 0.24;
+      splashRippleMat.emissiveIntensity = 0.2;
       duneTerrainMat.color.setHex(0xffffff);
       frondMatA.color.setHex(0x519638);
       frondMatB.color.setHex(0x6eb54a);
@@ -2725,17 +2968,17 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     waterTex.offset.x = (elapsedSec * 0.025) % 1;
     waterfallTex.offset.y = (elapsedSec * 0.95) % 1;
-    waterfallMistTex.offset.y = (elapsedSec * 1.48) % 1;
 
     for (let i = 0; i < foamRigs.length; i++) {
       const f = foamRigs[i];
-      const pulse = 1 + Math.sin(elapsedSec * 4.5 + f.phase) * 0.12;
-      if (f.mesh.geometry instanceof THREE.RingGeometry) {
-        f.mesh.scale.setScalar(pulse);
+      const pulse = 1 + Math.sin(elapsedSec * 4.2 + f.phase) * 0.1;
+      if (f.isRipple) {
+        f.mesh.scale.set(pulse, 1 + Math.cos(elapsedSec * 3.8 + f.phase) * 0.08, 1);
       } else {
+        f.mesh.position.y = f.baseY + Math.sin(elapsedSec * 4.6 + f.phase) * 0.032;
         f.mesh.scale.set(
-          f.baseScale * 1.25 * pulse,
-          f.baseScale * 0.6 * (2 - pulse),
+          f.baseScale * 1.15 * pulse,
+          f.baseScale * 0.62 * (2 - pulse),
           f.baseScale * pulse,
         );
       }
