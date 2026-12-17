@@ -910,10 +910,10 @@ export class BackstabberEngine {
       this.cloudMat.emissive.setHex(0xfff3de);
       this.cloudMat.emissiveIntensity = 0.14;
 
-      // Reduced ambient wash so sunlit sand vs shaded ochre shadows have strong contrast
+      // Balanced ambient/bounce fill so sunlit sand vs shaded ochre shadows stay crisp without crushing backlit palms
       this.hemiLight.color.setHex(0xaad4ff);
       this.hemiLight.groundColor.setHex(0xb87e48);
-      this.hemiLight.intensity = 0.34;
+      this.hemiLight.intensity = 0.42;
 
       // Punchy golden-hour directional sun casting crisp diagonal shadows
       this.sunLight.color.setHex(0xffe4b3);
@@ -922,7 +922,7 @@ export class BackstabberEngine {
       this.sunLight.shadow.radius = 1.3;
 
       this.bounceFill.color.setHex(0x9bc8f5);
-      this.bounceFill.intensity = 0.08;
+      this.bounceFill.intensity = 0.13;
       this.bounceFill.position.set(-28, 15, -22);
 
       this.scene.environmentIntensity = 0.12;
