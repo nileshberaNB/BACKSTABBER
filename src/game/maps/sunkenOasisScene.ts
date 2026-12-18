@@ -10,64 +10,154 @@ import type { ArenaMapInstance, MapSceneOptions } from './types.ts';
 // Procedural Canvas Textures & Bump Maps (Zero External Assets)
 // -----------------------------------------------------------------------------
 
-function createOrganicDesertSandTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
+function createOrganicDesertSandTextures(
+  maxAnisotropy: number,
+): { colorTex: THREE.CanvasTexture; bumpTex: THREE.CanvasTexture } {
+  const size = 512;
 
-  const baseGrad = ctx.createLinearGradient(0, 0, 512, 512);
-  baseGrad.addColorStop(0, '#eed4a1');
-  baseGrad.addColorStop(0.5, '#e5c58a');
-  baseGrad.addColorStop(1, '#ddb87b');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, 512, 512);
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
 
-  // Soft tonal desert sand drifts (zero grid lines)
-  for (let i = 0; i < 42; i++) {
-    const px = (i * 137) % 512;
-    const py = (i * 223) % 512;
-    const r = 48 + (i % 5) * 18;
-    const g = ctx.createRadialGradient(px, py, 4, px, py, r);
-    const warm = i % 2 === 0;
-    g.addColorStop(0, warm ? 'rgba(249, 229, 186, 0.30)' : 'rgba(202, 158, 96, 0.18)');
-    g.addColorStop(1, 'rgba(232, 198, 142, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const b = document.createElement('canvas');
+  b.width = size;
+  b.height = size;
+  const bctx = b.getContext('2d')!;
 
-  // Gentle wind-swept sand ripple bands
-  for (let row = 0; row < 22; row++) {
-    const baseY = (row / 22) * 512;
-    ctx.beginPath();
-    for (let x = 0; x <= 512; x += 16) {
-      const wave = Math.sin((x / 512) * Math.PI * 4 + row * 0.9) * 5.0;
-      if (x === 0) ctx.moveTo(x, baseY + wave);
-      else ctx.lineTo(x, baseY + wave);
+  // Uniform seamless base color (ZERO linear gradient across tile boundaries)
+  ctx.fillStyle = '#e7c992';
+  ctx.fillRect(0, 0, size, size);
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  // Helper to paint any shape seamlessly across all 9 toroidal wrap offsets
+  const drawWrapped = (
+    target: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    drawFn: (wx: number, wy: number) => void,
+  ) => {
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        drawFn(px + ox * size, py + oy * size);
+      }
     }
-    ctx.strokeStyle = row % 2 === 0 ? 'rgba(255, 246, 222, 0.16)' : 'rgba(182, 138, 78, 0.10)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+  };
+
+  // 1. Soft, large seamless painterly desert sand drifts (wrapped cleanly across edges)
+  for (let i = 0; i < 44; i++) {
+    const px = (i * 151 + 37) % size;
+    const py = (i * 239 + 61) % size;
+    const r = 64 + (i % 5) * 24;
+    const isHighlight = i % 2 === 0;
+
+    drawWrapped(ctx, px, py, (wx, wy) => {
+      if (wx + r < 0 || wx - r > size || wy + r < 0 || wy - r > size) return;
+      const g = ctx.createRadialGradient(wx, wy, 4, wx, wy, r);
+      g.addColorStop(
+        0,
+        isHighlight ? 'rgba(247, 226, 182, 0.24)' : 'rgba(205, 162, 102, 0.17)',
+      );
+      g.addColorStop(1, 'rgba(231, 201, 146, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(wx, wy, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Gentle low-frequency sand undulation on bump map
+    drawWrapped(bctx, px, py, (wx, wy) => {
+      if (wx + r < 0 || wx - r > size || wy + r < 0 || wy - r > size) return;
+      const bg = bctx.createRadialGradient(wx, wy, 4, wx, wy, r);
+      bg.addColorStop(
+        0,
+        isHighlight ? 'rgba(182, 182, 182, 0.20)' : 'rgba(84, 84, 84, 0.18)',
+      );
+      bg.addColorStop(1, 'rgba(128, 128, 128, 0)');
+      bctx.fillStyle = bg;
+      bctx.beginPath();
+      bctx.arc(wx, wy, r, 0, Math.PI * 2);
+      bctx.fill();
+    });
   }
 
-  // Fine organic desert sand grain
-  for (let i = 0; i < 800; i++) {
-    const px = (i * 197) % 512;
-    const py = (i * 313) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 248, 226, 0.16)' : 'rgba(174, 130, 74, 0.10)';
-    ctx.fillRect(px, py, 2, 1.5);
+  // 2. Subtle, short, feathered organic sand wind-wisps (NO full-width parallel stripes)
+  for (let i = 0; i < 28; i++) {
+    const px = (i * 179 + 29) % size;
+    const py = (i * 131 + 83) % size;
+    const rx = 34 + (i % 4) * 16;
+    const ry = 7 + (i % 3) * 3.5;
+    const rot = ((i % 7) - 3) * 0.08 + 0.18;
+    const warm = i % 2 === 0;
+
+    drawWrapped(ctx, px, py, (wx, wy) => {
+      if (wx + rx < 0 || wx - rx > size || wy + rx < 0 || wy - rx > size) return;
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(rot);
+      ctx.scale(1, ry / rx);
+      const wg = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+      wg.addColorStop(
+        0,
+        warm ? 'rgba(255, 244, 214, 0.16)' : 'rgba(186, 142, 86, 0.11)',
+      );
+      wg.addColorStop(1, 'rgba(231, 201, 146, 0)');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    drawWrapped(bctx, px, py, (wx, wy) => {
+      if (wx + rx < 0 || wx - rx > size || wy + rx < 0 || wy - rx > size) return;
+      bctx.save();
+      bctx.translate(wx, wy);
+      bctx.rotate(rot);
+      bctx.scale(1, ry / rx);
+      const bwg = bctx.createRadialGradient(0, 0, 2, 0, 0, rx);
+      bwg.addColorStop(
+        0,
+        warm ? 'rgba(170, 170, 170, 0.18)' : 'rgba(92, 92, 92, 0.16)',
+      );
+      bwg.addColorStop(1, 'rgba(128, 128, 128, 0)');
+      bctx.fillStyle = bwg;
+      bctx.beginPath();
+      bctx.arc(0, 0, rx, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.restore();
+    });
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4.5, 4.5);
-  tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
-  return tex;
+  // 3. Fine matte desert sand grain
+  for (let i = 0; i < 2200; i++) {
+    const px = (i * 197 + 13) % size;
+    const py = (i * 313 + 29) % size;
+    const isLight = i % 2 === 0;
+    ctx.fillStyle = isLight ? 'rgba(255, 248, 224, 0.14)' : 'rgba(174, 130, 74, 0.09)';
+    ctx.fillRect(px, py, 2, 2);
+    bctx.fillStyle = isLight ? 'rgba(164, 164, 164, 0.18)' : 'rgba(96, 96, 96, 0.16)';
+    bctx.fillRect(px, py, 2, 2);
+  }
+
+  const colorTex = new THREE.CanvasTexture(c);
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+  colorTex.wrapS = THREE.RepeatWrapping;
+  colorTex.wrapT = THREE.RepeatWrapping;
+  colorTex.repeat.set(3.6, 3.6);
+  colorTex.anisotropy = maxAnisotropy;
+  colorTex.needsUpdate = true;
+
+  const bumpTex = new THREE.CanvasTexture(b);
+  bumpTex.wrapS = THREE.RepeatWrapping;
+  bumpTex.wrapT = THREE.RepeatWrapping;
+  bumpTex.repeat.set(3.6, 3.6);
+  bumpTex.anisotropy = maxAnisotropy;
+  bumpTex.needsUpdate = true;
+
+  return { colorTex, bumpTex };
 }
 
 /**
@@ -1106,16 +1196,64 @@ function createSplashRippleTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 256, 256);
 
-  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
-  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.94)');
-  grad.addColorStop(0.28, 'rgba(240, 254, 255, 0.78)');
-  grad.addColorStop(0.46, 'rgba(176, 245, 252, 0.42)');
-  grad.addColorStop(0.62, 'rgba(232, 253, 255, 0.46)');
-  grad.addColorStop(0.76, 'rgba(148, 238, 248, 0.24)');
-  grad.addColorStop(0.9, 'rgba(120, 230, 242, 0.08)');
-  grad.addColorStop(1.0, 'rgba(120, 230, 242, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
+  const cx = 128;
+  const cy = 128;
+
+  // Bright frothy white impact core (r = 0..54)
+  const coreGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 56);
+  coreGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+  coreGrad.addColorStop(0.55, 'rgba(245, 254, 255, 0.88)');
+  coreGrad.addColorStop(0.85, 'rgba(220, 251, 255, 0.42)');
+  coreGrad.addColorStop(1.0, 'rgba(200, 246, 255, 0.0)');
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Scalloped/bubbly organic froth edge (18 overlapping white/ice-aqua foam blobs at r = 38..62)
+  const blobCount = 18;
+  for (let i = 0; i < blobCount; i++) {
+    const a = (i / blobCount) * Math.PI * 2 + (i % 3) * 0.08;
+    const rad = 38 + ((i * 7) % 25); // 38..62
+    const blobR = 14 + ((i * 5) % 9);
+    const bx = cx + rad * Math.cos(a);
+    const by = cy + rad * Math.sin(a);
+    const bGrad = ctx.createRadialGradient(bx, by, 2, bx, by, blobR);
+    bGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.88)');
+    bGrad.addColorStop(0.55, 'rgba(232, 252, 255, 0.56)');
+    bGrad.addColorStop(1.0, 'rgba(210, 248, 255, 0.0)');
+    ctx.fillStyle = bGrad;
+    ctx.beginPath();
+    ctx.arc(bx, by, blobR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Inner broken painterly white-aqua ripple arcs around r = 76..86
+  ctx.lineCap = 'round';
+  const innerSegs = 7;
+  for (let i = 0; i < innerSegs; i++) {
+    const a0 = (i / innerSegs) * Math.PI * 2 + 0.08;
+    const span = ((Math.PI * 2) / innerSegs) * (0.58 + (i % 3) * 0.08);
+    const r = 76 + ((i * 5) % 11);
+    ctx.strokeStyle = 'rgba(242, 254, 255, 0.56)';
+    ctx.lineWidth = 3 + (i % 4);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, a0, a0 + span);
+    ctx.stroke();
+  }
+
+  // Outer softer broken concentric wavelets around r = 100..112 (fading cleanly before r = 124)
+  const outerSegs = 8;
+  for (let i = 0; i < outerSegs; i++) {
+    const a0 = (i / outerSegs) * Math.PI * 2 + 0.24;
+    const span = ((Math.PI * 2) / outerSegs) * (0.48 + (i % 2) * 0.14);
+    const r = 100 + ((i * 7) % 13);
+    ctx.strokeStyle = 'rgba(218, 250, 255, 0.34)';
+    ctx.lineWidth = 2.5 + (i % 3);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, a0, a0 + span);
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1936,6 +2074,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     baseScaleZ: number;
     phase: number;
     isRipple?: boolean;
+    kind?: 'puff' | 'ripple' | 'rippleOuter' | 'spray';
+    speed?: number;
+    hopHeight?: number;
   }
   interface DesertCloudRig {
     group: THREE.Group;
@@ -1953,7 +2094,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   let elapsedSec = 0;
 
   // Procedural Textures + Bump Maps
-  const sandFloorTex = createOrganicDesertSandTexture(maxAnisotropy);
+  const sandFloorTextures = createOrganicDesertSandTextures(maxAnisotropy);
   const sandstoneTrim = createWeatheredSandstoneTextures(maxAnisotropy, true);
   const sandstonePlain = createWeatheredSandstoneTextures(maxAnisotropy, false);
   const ruinMasonry = createSingleCourseRuinTextures(maxAnisotropy);
@@ -1973,7 +2114,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const tealBannerTex = createBannerTexture('#42ada3', maxAnisotropy);
 
   ownedTextures.push(
-    sandFloorTex,
+    sandFloorTextures.colorTex,
+    sandFloorTextures.bumpTex,
     sandstoneTrim.colorTex,
     sandstoneTrim.bumpTex,
     sandstonePlain.colorTex,
@@ -2002,17 +2144,19 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
   // Materials
   const floorMat = new THREE.MeshStandardMaterial({
-    map: sandFloorTex,
-    bumpMap: sandFloorTex,
-    bumpScale: 0.032,
+    map: sandFloorTextures.colorTex,
+    bumpMap: sandFloorTextures.bumpTex,
+    bumpScale: 0.016,
     color: 0xffffff,
-    roughness: 0.94,
+    roughness: 0.95,
     metalness: 0.0,
   });
   const terraceSandMat = new THREE.MeshStandardMaterial({
-    map: sandFloorTex,
+    map: sandFloorTextures.colorTex,
+    bumpMap: sandFloorTextures.bumpTex,
+    bumpScale: 0.014,
     color: 0xf7e3c2,
-    roughness: 0.94,
+    roughness: 0.95,
     metalness: 0.0,
   });
   const paverMat = new THREE.MeshStandardMaterial({
@@ -2159,10 +2303,11 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const splashRippleMat = new THREE.MeshStandardMaterial({
     map: splashRippleTex,
     color: 0xffffff,
-    emissive: 0xbef5fb,
-    emissiveIntensity: 0.2,
-    roughness: 0.5,
+    emissive: 0xd8faff,
+    emissiveIntensity: 0.28,
+    roughness: 0.45,
     transparent: true,
+    opacity: 0.92,
     depthWrite: false,
   });
   const contactLinearMat = new THREE.MeshBasicMaterial({
@@ -2184,13 +2329,24 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     polygonOffsetUnits: -1,
   });
   const foamMat = new THREE.MeshStandardMaterial({
-    color: 0xf4feff,
-    emissive: 0xbaf4fa,
-    emissiveIntensity: 0.3,
-    roughness: 0.82,
-    flatShading: false,
+    color: 0xffffff,
+    emissive: 0xdffbff,
+    emissiveIntensity: 0.34,
+    roughness: 0.72,
+    metalness: 0.0,
+    flatShading: true,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.94,
+    depthWrite: true,
+  });
+  const foamMistMat = new THREE.MeshStandardMaterial({
+    color: 0xf4feff,
+    emissive: 0xc2f6fc,
+    emissiveIntensity: 0.26,
+    roughness: 0.82,
+    flatShading: true,
+    transparent: true,
+    opacity: 0.62,
     depthWrite: false,
   });
   const canalBedMat = new THREE.MeshStandardMaterial({
@@ -3682,17 +3838,44 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const { waterGeo: sharedWaterfallGeo, foamGeo: sharedWaterfallFoamGeo } =
     buildContinuousWaterfallGeometry();
   const sharedSplashRippleGeo = new THREE.PlaneGeometry(5.6, 3.6);
-  const foamPuffGeo = new THREE.SphereGeometry(0.45, 10, 8);
+  const foamPuffGeo = new THREE.IcosahedronGeometry(0.42, 1);
+  const sprayDropGeo = new THREE.IcosahedronGeometry(0.11, 0);
+  // Plump churning core white foam clouds along the curtain impact line (x = -1.65..+1.65, z = -0.92..-1.18)
   const organicFoamPuffs: Array<[number, number, number, number, number, number]> = [
-    [-1.32, -1.29, -0.94, 0.96, 0.22, 0.92],
-    [-0.9, -1.26, -1.14, 1.24, 0.28, 1.12],
-    [-0.46, -1.25, -0.96, 1.36, 0.32, 1.26],
-    [0.02, -1.24, -1.12, 1.44, 0.34, 1.32],
-    [0.5, -1.25, -0.94, 1.3, 0.3, 1.16],
-    [0.95, -1.27, -1.16, 1.14, 0.26, 1.04],
-    [1.34, -1.3, -0.92, 0.9, 0.2, 0.88],
-    [-0.24, -1.29, -1.42, 1.08, 0.18, 1.02],
-    [0.36, -1.3, -1.44, 0.86, 0.18, 0.88],
+    [-1.55, -1.24, -0.96, 0.88, 0.44, 0.84],
+    [-1.16, -1.19, -1.08, 1.18, 0.58, 1.04],
+    [-0.74, -1.15, -0.96, 1.32, 0.68, 1.18],
+    [-0.32, -1.12, -1.12, 1.44, 0.74, 1.26],
+    [0.12, -1.12, -0.98, 1.48, 0.76, 1.28],
+    [0.56, -1.15, -1.12, 1.34, 0.68, 1.16],
+    [0.98, -1.18, -0.96, 1.22, 0.60, 1.06],
+    [1.38, -1.23, -1.08, 0.96, 0.48, 0.88],
+    [1.60, -1.26, -0.94, 0.78, 0.38, 0.76],
+    [-0.54, -1.24, -1.32, 1.12, 0.42, 1.04],
+    [0.02, -1.22, -1.38, 1.24, 0.46, 1.12],
+    [0.62, -1.24, -1.30, 1.06, 0.40, 0.98],
+  ];
+  // Softer outer rim collar mist puffs spreading into the canal water
+  const outerMistPuffs: Array<[number, number, number, number, number, number]> = [
+    [-1.72, -1.31, -1.32, 0.92, 0.24, 0.88],
+    [-1.18, -1.31, -1.56, 1.10, 0.26, 1.04],
+    [-0.48, -1.30, -1.72, 1.22, 0.28, 1.14],
+    [0.26, -1.30, -1.74, 1.18, 0.26, 1.10],
+    [0.98, -1.31, -1.58, 1.06, 0.24, 1.02],
+    [1.64, -1.31, -1.34, 0.88, 0.22, 0.84],
+  ];
+  // Small hopping white spray droplets popping out of the churning boil
+  const sprayDroplets: Array<[number, number, number, number, number, number]> = [
+    [-1.42, -1.25, -1.02, 0.92, 0.30, 5.4],
+    [-1.02, -1.22, -1.24, 1.08, 0.38, 6.1],
+    [-0.64, -1.20, -1.05, 1.18, 0.44, 5.0],
+    [-0.22, -1.18, -1.32, 1.24, 0.48, 5.8],
+    [0.18, -1.18, -1.10, 1.20, 0.46, 6.4],
+    [0.54, -1.20, -1.36, 1.12, 0.40, 5.2],
+    [0.92, -1.22, -1.06, 1.04, 0.36, 6.0],
+    [1.28, -1.24, -1.26, 0.96, 0.32, 5.6],
+    [-0.08, -1.24, -1.54, 0.88, 0.28, 4.7],
+    [0.72, -1.25, -1.50, 0.84, 0.26, 4.9],
   ];
 
   for (let wIdx = 0; wIdx < waterfallAngles.length; wIdx++) {
@@ -3818,7 +4001,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const foamOverlay = new THREE.Mesh(sharedWaterfallFoamGeo, waterfallFoamOverlayMat);
     wfGroup.add(foamOverlay);
 
-    // Soft feathered splash ripple lying flat on the canal surface
+    // Scalloped frothy splash apron + inner ripple ring lying flat on the canal surface
     const splashRipple = new THREE.Mesh(sharedSplashRippleGeo, splashRippleMat);
     splashRipple.rotation.x = -Math.PI / 2;
     splashRipple.position.set(0, -1.31, -1.15);
@@ -3831,13 +4014,34 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       baseScaleZ: 1.0,
       phase: wfAngle * 2.1,
       isRipple: true,
+      kind: 'ripple',
+      speed: 3.6,
     });
 
-    // Asymmetrical billowing cloud of 9 soft-shaded foam spheres
+    // Secondary wider expanding outer wavelet ripple ring
+    const outerRipple = new THREE.Mesh(sharedSplashRippleGeo, splashRippleMat);
+    outerRipple.rotation.x = -Math.PI / 2;
+    outerRipple.position.set(0, -1.32, -1.32);
+    outerRipple.scale.set(1.18, 1.24, 1.0);
+    wfGroup.add(outerRipple);
+    foamRigs.push({
+      mesh: outerRipple,
+      baseY: -1.32,
+      baseScaleX: 1.18,
+      baseScaleY: 1.24,
+      baseScaleZ: 1.0,
+      phase: wfAngle * 2.1 + 1.55,
+      isRipple: true,
+      kind: 'rippleOuter',
+      speed: 2.7,
+    });
+
+    // Plump churning bank of sculpted low-poly white foam clouds along the impact zone
     for (let p = 0; p < organicFoamPuffs.length; p++) {
       const [px, baseY, pz, bsx, bsy, bsz] = organicFoamPuffs[p];
       const puff = new THREE.Mesh(foamPuffGeo, foamMat);
       puff.position.set(px, baseY, pz);
+      puff.rotation.set((p * 0.7) % 3, (p * 1.1) % 3, 0);
       puff.scale.set(bsx, bsy, bsz);
       wfGroup.add(puff);
       foamRigs.push({
@@ -3847,6 +4051,49 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         baseScaleY: bsy,
         baseScaleZ: bsz,
         phase: wfAngle + p * 0.83,
+        kind: 'puff',
+        speed: 4.5 + (p % 3) * 0.45,
+      });
+    }
+
+    // Soft outer collar mist puffs fading around the perimeter of the boil
+    for (let m = 0; m < outerMistPuffs.length; m++) {
+      const [mx, baseY, mz, bsx, bsy, bsz] = outerMistPuffs[m];
+      const mist = new THREE.Mesh(foamPuffGeo, foamMistMat);
+      mist.position.set(mx, baseY, mz);
+      mist.rotation.set(0, (m * 1.3) % 3, 0);
+      mist.scale.set(bsx, bsy, bsz);
+      wfGroup.add(mist);
+      foamRigs.push({
+        mesh: mist,
+        baseY,
+        baseScaleX: bsx,
+        baseScaleY: bsy,
+        baseScaleZ: bsz,
+        phase: wfAngle + m * 1.05,
+        kind: 'puff',
+        speed: 3.3 + (m % 2) * 0.5,
+      });
+    }
+
+    // Small hopping white spray droplets popping out of the churning boil
+    for (let s = 0; s < sprayDroplets.length; s++) {
+      const [sx, baseY, sz, sc, hopHeight, speed] = sprayDroplets[s];
+      const drop = new THREE.Mesh(sprayDropGeo, foamMat);
+      drop.position.set(sx, baseY, sz);
+      drop.rotation.set(s * 0.8, s * 1.2, 0);
+      drop.scale.setScalar(sc);
+      wfGroup.add(drop);
+      foamRigs.push({
+        mesh: drop,
+        baseY,
+        baseScaleX: sc,
+        baseScaleY: sc,
+        baseScaleZ: sc,
+        phase: wfAngle * 1.7 + s * 0.94,
+        kind: 'spray',
+        speed,
+        hopHeight,
       });
     }
 
@@ -4132,7 +4379,12 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       waterMat.emissiveIntensity = 0.65;
       waterfallMat.emissiveIntensity = 0.62;
       waterfallFoamOverlayMat.emissiveIntensity = 0.45;
-      splashRippleMat.emissiveIntensity = 0.42;
+      splashRippleMat.emissiveIntensity = 0.52;
+      foamMat.color.setHex(0xcff8ff);
+      foamMat.emissive.setHex(0x38bdf8);
+      foamMat.emissiveIntensity = 0.55;
+      foamMistMat.color.setHex(0xa5f3fc);
+      foamMistMat.emissiveIntensity = 0.48;
       duneTerrainMat.color.setHex(0x525270);
       frondMatA.color.setHex(0x26543a);
       frondMatB.color.setHex(0x316645);
@@ -4161,7 +4413,12 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       waterMat.emissiveIntensity = 0.2;
       waterfallMat.emissiveIntensity = 0.18;
       waterfallFoamOverlayMat.emissiveIntensity = 0.24;
-      splashRippleMat.emissiveIntensity = 0.2;
+      splashRippleMat.emissiveIntensity = 0.28;
+      foamMat.color.setHex(0xffffff);
+      foamMat.emissive.setHex(0xdffbff);
+      foamMat.emissiveIntensity = 0.34;
+      foamMistMat.color.setHex(0xf4feff);
+      foamMistMat.emissiveIntensity = 0.26;
       duneTerrainMat.color.setHex(0xffffff);
       frondMatA.color.setHex(0x519638);
       frondMatB.color.setHex(0x6eb54a);
@@ -4187,11 +4444,24 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     for (let i = 0; i < foamRigs.length; i++) {
       const f = foamRigs[i];
-      const pulse = 1 + Math.sin(elapsedSec * 4.2 + f.phase) * 0.1;
-      if (f.isRipple) {
-        f.mesh.scale.set(pulse, 1 + Math.cos(elapsedSec * 3.8 + f.phase) * 0.08, 1);
+      const spd = f.speed ?? 4.2;
+      if (f.kind === 'ripple' || f.isRipple) {
+        const pulseX = 1 + Math.sin(elapsedSec * spd + f.phase) * 0.09;
+        const pulseY = 1 + Math.cos(elapsedSec * (spd * 0.9) + f.phase) * 0.08;
+        f.mesh.scale.set(f.baseScaleX * pulseX, f.baseScaleY * pulseY, 1);
+      } else if (f.kind === 'spray') {
+        const arc = Math.abs(Math.sin(elapsedSec * spd * 0.5 + f.phase));
+        const lift = arc * (f.hopHeight ?? 0.34);
+        const popScale = 0.35 + arc * 0.78;
+        f.mesh.position.y = f.baseY + lift;
+        f.mesh.scale.set(
+          f.baseScaleX * popScale,
+          f.baseScaleY * (0.35 + arc * 0.92),
+          f.baseScaleZ * popScale,
+        );
       } else {
-        f.mesh.position.y = f.baseY + Math.sin(elapsedSec * 4.6 + f.phase) * 0.032;
+        const pulse = 1 + Math.sin(elapsedSec * spd + f.phase) * 0.11;
+        f.mesh.position.y = f.baseY + Math.sin(elapsedSec * (spd * 1.08) + f.phase) * 0.036;
         f.mesh.scale.set(
           f.baseScaleX * pulse,
           f.baseScaleY * (2 - pulse),
