@@ -3607,7 +3607,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     gate.rotation.y = -angle + Math.PI / 2;
 
     const landing = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.14, 4.64), capStoneMat);
-    landing.position.set(0, 0.07, -1.72);
+    landing.position.set(0, -0.055, -1.72);
     landing.receiveShadow = !isSoftwareGl;
     gate.add(landing);
 
@@ -3618,7 +3618,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     gate.add(bastionWall);
 
     const tunnelFloor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 3.0), capStoneMat);
-    tunnelFloor.position.set(0, 0.07, 0);
+    tunnelFloor.position.set(0, -0.055, 0);
     tunnelFloor.receiveShadow = !isSoftwareGl;
     gate.add(tunnelFloor);
 
@@ -3736,10 +3736,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
 
     const potL = buildPottedAgave();
-    potL.position.set(-2.3, 0, -2.0);
+    potL.position.set(-2.3, 0.015, -2.0);
     gate.add(potL);
     const potR = buildPottedAgave();
-    potR.position.set(2.3, 0, -2.0);
+    potR.position.set(2.3, 0.015, -2.0);
     gate.add(potR);
 
     root.add(gate);
@@ -3759,7 +3759,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     westGate.add(westContact);
 
     const landing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 4.34), capStoneMat);
-    landing.position.set(0, 0.07, -1.67);
+    landing.position.set(0, -0.055, -1.67);
     landing.receiveShadow = !isSoftwareGl;
     westGate.add(landing);
 
@@ -3845,7 +3845,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     for (const px of [-2.2, 2.2]) {
       const p = buildPottedAgave();
-      p.position.set(px, 0, -1.35);
+      p.position.set(px, 0.015, -1.35);
       westGate.add(p);
     }
 
