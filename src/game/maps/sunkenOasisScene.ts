@@ -1932,53 +1932,55 @@ function createCanyonRockGeometry(seed: number): THREE.BufferGeometry {
   return geo;
 }
 
+const DUNE_R_MIN = 33.8;
+const DUNE_WF_ANGLES = [0, Math.PI, (3 * Math.PI) / 2];
+
+function angularDist(a: number, b: number): number {
+  let d = Math.abs((a - b) % (Math.PI * 2));
+  if (d > Math.PI) d = Math.PI * 2 - d;
+  return d;
+}
+
+function sampleDuneHeight(r: number, a: number): number {
+  const distFromTerrace = Math.max(0, r - DUNE_R_MIN);
+  const blend = Math.min(1, distFromTerrace / 24);
+  const farScale = 1 + Math.max(0, r - 62) / 150;
+  const x = r * Math.cos(a);
+  const z = r * Math.sin(a);
+  const duneA = Math.sin(x * 0.038 + Math.cos(z * 0.028) * 1.6);
+  const duneB = Math.cos(z * 0.044 - x * 0.024);
+  const ridge = Math.abs(Math.sin(a * 5 + r * 0.02)) * 1.1;
+  const h = (duneA * 1.35 + duneB * 1.05 + ridge + 0.9) * farScale * blend;
+  let y = 1.56 + Math.max(-0.1, h);
+
+  // Depress dune lip smoothly around each waterfall aqueduct channel so water flows unobstructed
+  if (r < 38.5) {
+    let minD = Math.PI;
+    for (const wa of DUNE_WF_ANGLES) {
+      const d = angularDist(a, wa);
+      if (d < minD) minD = d;
+    }
+    if (minD < 0.14) {
+      const rWeight = Math.min(1, Math.max(0, (38.5 - r) / 2.2));
+      const aWeight = Math.min(1, Math.max(0, (0.14 - minD) / 0.05));
+      const cut = rWeight * aWeight;
+      y = y * (1 - cut) + 1.15 * cut;
+    }
+  }
+  return y;
+}
+
 function createRollingDunesGeometry(): THREE.BufferGeometry {
   const rSegs = 28;
   const aSegs = 96;
-  const rMin = 33.8;
+  const rMin = DUNE_R_MIN;
   const rMax = 235;
-  const wfAngles = [0, Math.PI, (3 * Math.PI) / 2];
 
   const positions: number[] = [];
   const colors: number[] = [];
   const brightSand = new THREE.Color(0xf2d9a8);
   const midSand = new THREE.Color(0xe7c58d);
   const warmShadowSand = new THREE.Color(0xd4a96e);
-
-  const angularDist = (a: number, b: number): number => {
-    let d = Math.abs((a - b) % (Math.PI * 2));
-    if (d > Math.PI) d = Math.PI * 2 - d;
-    return d;
-  };
-
-  const sampleHeight = (r: number, a: number): number => {
-    const distFromTerrace = Math.max(0, r - rMin);
-    const blend = Math.min(1, distFromTerrace / 24);
-    const farScale = 1 + Math.max(0, r - 62) / 150;
-    const x = r * Math.cos(a);
-    const z = r * Math.sin(a);
-    const duneA = Math.sin(x * 0.038 + Math.cos(z * 0.028) * 1.6);
-    const duneB = Math.cos(z * 0.044 - x * 0.024);
-    const ridge = Math.abs(Math.sin(a * 5 + r * 0.02)) * 1.1;
-    const h = (duneA * 1.35 + duneB * 1.05 + ridge + 0.9) * farScale * blend;
-    let y = 1.56 + Math.max(-0.1, h);
-
-    // Depress dune lip smoothly around each waterfall aqueduct channel so water flows unobstructed
-    if (r < 38.5) {
-      let minD = Math.PI;
-      for (const wa of wfAngles) {
-        const d = angularDist(a, wa);
-        if (d < minD) minD = d;
-      }
-      if (minD < 0.14) {
-        const rWeight = Math.min(1, Math.max(0, (38.5 - r) / 2.2));
-        const aWeight = Math.min(1, Math.max(0, (0.14 - minD) / 0.05));
-        const cut = rWeight * aWeight;
-        y = y * (1 - cut) + 1.15 * cut;
-      }
-    }
-    return y;
-  };
 
   for (let ir = 0; ir < rSegs; ir++) {
     const t0 = ir / rSegs;
@@ -1990,10 +1992,10 @@ function createRollingDunesGeometry(): THREE.BufferGeometry {
       const a0 = (ia / aSegs) * Math.PI * 2;
       const a1 = ((ia + 1) / aSegs) * Math.PI * 2;
 
-      const p00: [number, number, number] = [r0 * Math.cos(a0), sampleHeight(r0, a0), r0 * Math.sin(a0)];
-      const p10: [number, number, number] = [r1 * Math.cos(a0), sampleHeight(r1, a0), r1 * Math.sin(a0)];
-      const p11: [number, number, number] = [r1 * Math.cos(a1), sampleHeight(r1, a1), r1 * Math.sin(a1)];
-      const p01: [number, number, number] = [r0 * Math.cos(a1), sampleHeight(r0, a1), r0 * Math.sin(a1)];
+      const p00: [number, number, number] = [r0 * Math.cos(a0), sampleDuneHeight(r0, a0), r0 * Math.sin(a0)];
+      const p10: [number, number, number] = [r1 * Math.cos(a0), sampleDuneHeight(r1, a0), r1 * Math.sin(a0)];
+      const p11: [number, number, number] = [r1 * Math.cos(a1), sampleDuneHeight(r1, a1), r1 * Math.sin(a1)];
+      const p01: [number, number, number] = [r0 * Math.cos(a1), sampleDuneHeight(r0, a1), r0 * Math.sin(a1)];
 
       const pushTri = (v1: [number, number, number], v2: [number, number, number], v3: [number, number, number]) => {
         positions.push(...v1, ...v2, ...v3);
@@ -2086,10 +2088,22 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     baseY: number;
     bobOffset: number;
   }
+  interface CamelRig {
+    group: THREE.Group;
+    orbitRadius: number;
+    angle: number;
+    angularSpeed: number;
+    direction: 1 | -1;
+    phase: number;
+    legs: THREE.Group[]; // [frontLeft, frontRight, backLeft, backRight]
+    neckGroup: THREE.Group;
+  }
 
   const palmRigs: PalmRig[] = [];
   const foamRigs: FoamRig[] = [];
   const desertCloudRigs: DesertCloudRig[] = [];
+  const camelRigs: CamelRig[] = [];
+  const _camelNextTarget = new THREE.Vector3();
 
   let elapsedSec = 0;
 
@@ -2434,6 +2448,33 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     metalness: 0.0,
     flatShading: true,
     fog: false,
+  });
+  const camelFurMat = new THREE.MeshStandardMaterial({
+    color: 0xd8a86e,
+    roughness: 0.9,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const camelDarkMat = new THREE.MeshStandardMaterial({
+    color: 0xb6824c,
+    roughness: 0.92,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const camelBlanketBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x2b5ab0,
+    roughness: 0.85,
+    flatShading: true,
+  });
+  const camelBlanketTealMat = new THREE.MeshStandardMaterial({
+    color: 0x3fa89e,
+    roughness: 0.85,
+    flatShading: true,
+  });
+  const camelGoldTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xebd07a,
+    roughness: 0.78,
+    flatShading: true,
   });
   const blueBannerMat = new THREE.MeshStandardMaterial({
     map: blueBannerTex,
@@ -4412,6 +4453,177 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     });
   }
 
+  // Stylized Low-Poly Desert Camel Caravans Strolling the Outer Dunes
+  const camelTorsoGeo = new THREE.BoxGeometry(0.76, 0.72, 1.56);
+  const camelHumpGeo = new THREE.DodecahedronGeometry(0.42, 0);
+  const camelBlanketGeo = new THREE.BoxGeometry(0.84, 0.46, 0.88);
+  const camelTrimGeo = new THREE.BoxGeometry(0.86, 0.08, 0.92);
+  const camelLowerNeckGeo = new THREE.BoxGeometry(0.3, 0.74, 0.34);
+  const camelUpperNeckGeo = new THREE.BoxGeometry(0.26, 0.68, 0.28);
+  const camelHeadGeo = new THREE.BoxGeometry(0.28, 0.28, 0.56);
+  const camelEarGeo = new THREE.BoxGeometry(0.08, 0.12, 0.08);
+  const camelTailGeo = new THREE.BoxGeometry(0.08, 0.46, 0.08);
+  const camelUpperLegGeo = new THREE.BoxGeometry(0.16, 0.58, 0.18);
+  const camelLowerLegGeo = new THREE.BoxGeometry(0.12, 0.58, 0.14);
+  const camelHoofGeo = new THREE.BoxGeometry(0.18, 0.09, 0.22);
+
+  const buildLowPolyCamel = (
+    scale: number,
+    useBlueBlanket: boolean,
+  ): { group: THREE.Group; legs: THREE.Group[]; neckGroup: THREE.Group } => {
+    const group = new THREE.Group();
+
+    const torso = new THREE.Mesh(camelTorsoGeo, camelFurMat);
+    torso.position.set(0, 1.38, 0);
+    torso.castShadow = !isSoftwareGl;
+    torso.receiveShadow = !isSoftwareGl;
+    group.add(torso);
+
+    const hump = new THREE.Mesh(camelHumpGeo, camelDarkMat);
+    hump.position.set(0, 1.88, -0.04);
+    hump.scale.set(0.85, 1.05, 1.05);
+    hump.castShadow = !isSoftwareGl;
+    hump.receiveShadow = !isSoftwareGl;
+    group.add(hump);
+
+    const blanket = new THREE.Mesh(
+      camelBlanketGeo,
+      useBlueBlanket ? camelBlanketBlueMat : camelBlanketTealMat,
+    );
+    blanket.position.set(0, 1.5, -0.04);
+    group.add(blanket);
+
+    const blanketTrim = new THREE.Mesh(camelTrimGeo, camelGoldTrimMat);
+    blanketTrim.position.set(0, 1.28, -0.04);
+    group.add(blanketTrim);
+
+    const neckGroup = new THREE.Group();
+    neckGroup.position.set(0, 1.48, 0.72);
+
+    const lowerNeck = new THREE.Mesh(camelLowerNeckGeo, camelFurMat);
+    lowerNeck.position.set(0, 0.12, 0.28);
+    lowerNeck.rotation.x = 0.55;
+    lowerNeck.castShadow = !isSoftwareGl;
+    lowerNeck.receiveShadow = !isSoftwareGl;
+    neckGroup.add(lowerNeck);
+
+    const upperNeck = new THREE.Mesh(camelUpperNeckGeo, camelFurMat);
+    upperNeck.position.set(0, 0.56, 0.52);
+    upperNeck.rotation.x = -0.12;
+    upperNeck.castShadow = !isSoftwareGl;
+    upperNeck.receiveShadow = !isSoftwareGl;
+    neckGroup.add(upperNeck);
+
+    const head = new THREE.Mesh(camelHeadGeo, camelFurMat);
+    head.position.set(0, 0.86, 0.72);
+    head.castShadow = !isSoftwareGl;
+    head.receiveShadow = !isSoftwareGl;
+    neckGroup.add(head);
+
+    for (const earX of [-0.14, 0.14]) {
+      const ear = new THREE.Mesh(camelEarGeo, camelDarkMat);
+      ear.position.set(earX, 1.02, 0.54);
+      neckGroup.add(ear);
+    }
+    group.add(neckGroup);
+
+    const tail = new THREE.Mesh(camelTailGeo, camelDarkMat);
+    tail.position.set(0, 1.24, -0.82);
+    tail.rotation.x = 0.25;
+    group.add(tail);
+
+    const legs: THREE.Group[] = [];
+    const legPivots: Array<[number, number, number]> = [
+      [0.26, 1.12, 0.56],
+      [-0.26, 1.12, 0.56],
+      [0.26, 1.12, -0.56],
+      [-0.26, 1.12, -0.56],
+    ];
+    for (const [lx, ly, lz] of legPivots) {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(lx, ly, lz);
+
+      const upperLeg = new THREE.Mesh(camelUpperLegGeo, camelFurMat);
+      upperLeg.position.set(0, -0.28, 0);
+      legGroup.add(upperLeg);
+
+      const lowerLeg = new THREE.Mesh(camelLowerLegGeo, camelDarkMat);
+      lowerLeg.position.set(0, -0.8, 0);
+      legGroup.add(lowerLeg);
+
+      const hoof = new THREE.Mesh(camelHoofGeo, camelDarkMat);
+      hoof.position.set(0, -1.08, 0.02);
+      legGroup.add(hoof);
+
+      group.add(legGroup);
+      legs.push(legGroup);
+    }
+
+    group.scale.setScalar(scale);
+    return { group, legs, neckGroup };
+  };
+
+  const caravanConfigs: Array<{
+    orbitRadius: number;
+    direction: 1 | -1;
+    angularSpeed: number;
+    startAngle: number;
+    spacing: number;
+    scales: number[];
+    blueFirst: boolean;
+  }> = [
+    {
+      orbitRadius: 58,
+      direction: 1,
+      angularSpeed: 0.015,
+      startAngle: 0.65,
+      spacing: 0.068,
+      scales: [1.25, 1.18, 1.12],
+      blueFirst: true,
+    },
+    {
+      orbitRadius: 67,
+      direction: -1,
+      angularSpeed: 0.013,
+      startAngle: 3.78,
+      spacing: 0.062,
+      scales: [1.28, 1.2, 1.14],
+      blueFirst: false,
+    },
+  ];
+
+  for (const caravan of caravanConfigs) {
+    for (let i = 0; i < caravan.scales.length; i++) {
+      const angle = caravan.startAngle - i * caravan.spacing * caravan.direction;
+      const useBlue = caravan.blueFirst ? i % 2 === 0 : i % 2 === 1;
+      const camel = buildLowPolyCamel(caravan.scales[i], useBlue);
+      camel.group.position.set(
+        caravan.orbitRadius * Math.cos(angle),
+        sampleDuneHeight(caravan.orbitRadius, angle) - 0.04,
+        caravan.orbitRadius * Math.sin(angle),
+      );
+      const nextA = angle + caravan.direction * 0.02;
+      _camelNextTarget.set(
+        caravan.orbitRadius * Math.cos(nextA),
+        sampleDuneHeight(caravan.orbitRadius, nextA) - 0.04,
+        caravan.orbitRadius * Math.sin(nextA),
+      );
+      camel.group.lookAt(_camelNextTarget);
+      root.add(camel.group);
+
+      camelRigs.push({
+        group: camel.group,
+        orbitRadius: caravan.orbitRadius,
+        angle,
+        angularSpeed: caravan.angularSpeed,
+        direction: caravan.direction,
+        phase: i * 1.45 + (caravan.direction > 0 ? 0 : 2.1),
+        legs: camel.legs,
+        neckGroup: camel.neckGroup,
+      });
+    }
+  }
+
   // Baseline Night Mode warm accent lights near bridges (expanded in Pass 3)
   for (const a of bridgeAngles) {
     const pLight = new THREE.PointLight(0xffb85c, 2.8, 24, 1.6);
@@ -4458,6 +4670,11 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       desertCloudMat.color.setHex(0x5a77b5);
       desertCloudMat.emissive.setHex(0x2b4580);
       desertCloudMat.emissiveIntensity = 0.65;
+      camelFurMat.color.setHex(0x6b5a68);
+      camelDarkMat.color.setHex(0x524554);
+      camelBlanketBlueMat.color.setHex(0x1f3668);
+      camelBlanketTealMat.color.setHex(0x255e5c);
+      camelGoldTrimMat.color.setHex(0x8c7b4d);
       for (const l of nightAccentLights) l.visible = true;
     } else {
       floorMat.color.setHex(0xffffff);
@@ -4495,6 +4712,11 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       desertCloudMat.color.setHex(0xffffff);
       desertCloudMat.emissive.setHex(0xffecd4);
       desertCloudMat.emissiveIntensity = 0.26;
+      camelFurMat.color.setHex(0xd8a86e);
+      camelDarkMat.color.setHex(0xb6824c);
+      camelBlanketBlueMat.color.setHex(0x2b5ab0);
+      camelBlanketTealMat.color.setHex(0x3fa89e);
+      camelGoldTrimMat.color.setHex(0xebd07a);
       for (const l of nightAccentLights) l.visible = false;
     }
   };
@@ -4550,6 +4772,30 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       );
       c.group.rotation.y = -c.angle + Math.PI / 2;
     }
+
+    for (let i = 0; i < camelRigs.length; i++) {
+      const c = camelRigs[i];
+      c.angle += c.angularSpeed * c.direction * dt;
+      c.group.position.set(
+        c.orbitRadius * Math.cos(c.angle),
+        sampleDuneHeight(c.orbitRadius, c.angle) - 0.04,
+        c.orbitRadius * Math.sin(c.angle),
+      );
+      const nextA = c.angle + c.direction * 0.02;
+      _camelNextTarget.set(
+        c.orbitRadius * Math.cos(nextA),
+        sampleDuneHeight(c.orbitRadius, nextA) - 0.04,
+        c.orbitRadius * Math.sin(nextA),
+      );
+      c.group.lookAt(_camelNextTarget);
+
+      const gait = elapsedSec * 3.4 + c.phase;
+      c.legs[0].rotation.x = Math.sin(gait) * 0.34;
+      c.legs[2].rotation.x = Math.sin(gait + 0.35) * 0.32;
+      c.legs[1].rotation.x = -Math.sin(gait) * 0.34;
+      c.legs[3].rotation.x = -Math.sin(gait + 0.35) * 0.32;
+      c.neckGroup.rotation.x = Math.sin(gait * 2) * 0.06;
+    }
   };
 
   const dispose = (): void => {
@@ -4578,6 +4824,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     palmRigs.length = 0;
     foamRigs.length = 0;
     desertCloudRigs.length = 0;
+    camelRigs.length = 0;
     ownedTextures.length = 0;
   };
 
