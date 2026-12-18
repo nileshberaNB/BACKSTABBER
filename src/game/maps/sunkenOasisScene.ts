@@ -395,16 +395,14 @@ function createSingleCourseStairTextures(
 }
 
 /**
- * High-resolution 1024px matte carved stone-slab royal-blue mosaic + deep recessed-grout bump map.
- * Draws individual wedge stone slabs with tile-to-tile tonal variation so it reads as laid masonry
- * instead of a flat printed sticker.
+ * High-resolution 2048x2048 concentric stone-slab central mosaic with physically separated slabs.
  */
 function createRoyalMosaicTextures(
   maxAnisotropy: number,
 ): { colorTex: THREE.CanvasTexture; bumpTex: THREE.CanvasTexture } {
-  const size = 1024;
-  const cx = size / 2;
-  const cy = size / 2;
+  const size = 2048;
+  const cx = 1024;
+  const cy = 1024;
 
   const c = document.createElement('canvas');
   c.width = size;
@@ -416,146 +414,199 @@ function createRoyalMosaicTextures(
   b.height = size;
   const bctx = b.getContext('2d')!;
 
-  // Recessed pale dusty sandstone grout background
-  ctx.fillStyle = '#cfc3a8';
+  // Warm sun-washed pale sandstone mortar bed + deep recessed bump grooves
+  ctx.fillStyle = '#d6c8ad';
   ctx.fillRect(0, 0, size, size);
-  bctx.fillStyle = '#242424';
+  bctx.fillStyle = '#1c1c1c';
   bctx.fillRect(0, 0, size, size);
 
-  const drawSlabRing = (
-    rInner: number,
-    rOuter: number,
-    segments: number,
-    palette: string[],
-    groutRad = 0.008,
-    groutRadial = 3.5,
-    angleOffset = 0,
-  ) => {
-    const step = (Math.PI * 2) / segments;
-    for (let i = 0; i < segments; i++) {
-      const a0 = angleOffset + i * step + groutRad;
-      const a1 = angleOffset + (i + 1) * step - groutRad;
-      const ri = rInner + groutRadial;
-      const ro = rOuter - groutRadial;
+  // Distinct sun-washed cerulean/cobalt stone tones so neighboring slabs never fuse together
+  const blueSlabs = ['#3963ab', '#5280c9', '#436fb8', '#608ed4', '#335a9e', '#4c79c2'];
+  const innerBlueSlabs = ['#3b65ad', '#507ec7', '#4470b9', '#345c9f'];
+  const tealSlabs = ['#4493a3', '#55a6b5', '#3c8594', '#5fb0bf'];
+  const skySlabs = ['#5a89c9', '#4977bd', '#4c96a6', '#6796d4'];
 
+  const drawSlabRing = (
+    rIn: number,
+    rOut: number,
+    count: number,
+    palette: string[],
+    angleOffset = 0,
+    groutPx = 14,
+    seed = 1,
+  ) => {
+    const step = (Math.PI * 2) / count;
+    const rMid = (rIn + rOut) * 0.5;
+    const halfRadialGap = groutPx * 0.5;
+    const halfAngleGap = (groutPx * 0.5) / Math.max(48, rMid);
+    const ri = rIn + halfRadialGap;
+    const ro = rOut - halfRadialGap;
+
+    for (let i = 0; i < count; i++) {
+      const a0 = angleOffset + i * step + halfAngleGap;
+      const a1 = angleOffset + (i + 1) * step - halfAngleGap;
+      if (a1 <= a0 || ro <= ri) continue;
+
+      const fill = palette[(i * 5 + seed * 7 + (i % 3) * 2) % palette.length];
+
+      // Individual carved stone slab face
       ctx.beginPath();
       ctx.arc(cx, cy, ro, a0, a1);
       ctx.arc(cx, cy, ri, a1, a0, true);
       ctx.closePath();
-      ctx.fillStyle = palette[(i * 7 + segments) % palette.length];
+      ctx.fillStyle = fill;
       ctx.fill();
 
-      // Subtle light inner edge bevel on each carved stone slab
-      ctx.strokeStyle = 'rgba(220, 236, 255, 0.12)';
-      ctx.lineWidth = 1.5;
+      // Sunlit inner-arc stone bevel highlight
+      ctx.beginPath();
+      ctx.arc(cx, cy, ri + 3.5, a0 + 0.002, a1 - 0.002);
+      ctx.strokeStyle = 'rgba(232, 245, 255, 0.28)';
+      ctx.lineWidth = 4;
       ctx.stroke();
 
-      // Raised stone slab face in bump map
-      const bv = 192 + ((i * 19) % 34);
+      // Shaded outer-arc stone bevel lip
+      ctx.beginPath();
+      ctx.arc(cx, cy, ro - 3.5, a0 + 0.002, a1 - 0.002);
+      ctx.strokeStyle = 'rgba(16, 32, 70, 0.28)';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+
+      // Crisp recessed edge outline separating every slab from the mortar bed
+      ctx.beginPath();
+      ctx.arc(cx, cy, ro, a0, a1);
+      ctx.arc(cx, cy, ri, a1, a0, true);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(20, 38, 76, 0.30)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Raised individual slab height with beveled edge on bump map
+      const bv = 182 + ((i * 29 + seed * 17) % 48);
       bctx.beginPath();
       bctx.arc(cx, cy, ro, a0, a1);
       bctx.arc(cx, cy, ri, a1, a0, true);
       bctx.closePath();
       bctx.fillStyle = `rgb(${bv}, ${bv}, ${bv})`;
       bctx.fill();
+      bctx.strokeStyle = '#505050';
+      bctx.lineWidth = 5;
+      bctx.stroke();
     }
   };
 
-  // Outer sun-washed cerulean border stone slabs
-  drawSlabRing(434, 496, 32, ['#4a73b5', '#557fc2', '#4268a8', '#628ccb'], 0.007, 3.5, 0);
+  // 4 outer concentric cerulean stone-slab rings (6 / 5 / 4 / 3 slabs per 45° sector):
+  // angleOffset = 0 keeps natural running-bond staggering while ending every slab cleanly at the 8 radial dividers
+  drawSlabRing(856, 996, 48, blueSlabs, 0, 14, 1);
+  drawSlabRing(704, 844, 40, blueSlabs, 0, 14, 2);
+  drawSlabRing(524, 692, 32, blueSlabs, 0, 14, 3);
+  drawSlabRing(356, 512, 24, blueSlabs, 0, 14, 4);
 
-  // Outer main geometric wedge slab tier
-  drawSlabRing(346, 430, 24, ['#557fc2', '#4a73b5', '#628ccb', '#4268a8'], 0.008, 3.5, Math.PI / 24);
-
-  // Mid geometric wedge slab tier
-  drawSlabRing(256, 342, 16, ['#4a73b5', '#628ccb', '#4268a8', '#557fc2'], 0.009, 3.5, 0);
-
-  // Inner blue field around sandstone collar
-  drawSlabRing(194, 252, 16, ['#557fc2', '#4a73b5', '#628ccb', '#4268a8'], 0.01, 3.5, Math.PI / 16);
-
-  // 8 Ornate carved turquoise & slate-blue square inlay stones around the plaza
-  const medallionTeals = ['#4c8da0', '#589db0', '#448092'];
-  ctx.save();
-  ctx.translate(cx, cy);
-  bctx.save();
-  bctx.translate(cx, cy);
+  // 8 crisp pale-sandstone radial divider seams aligned cleanly with all 4 rings
   for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    const a = i * (Math.PI / 4);
+    const x0 = cx + 340 * Math.cos(a);
+    const y0 = cy + 340 * Math.sin(a);
+    const x1 = cx + 1004 * Math.cos(a);
+    const y1 = cy + 1004 * Math.sin(a);
 
-    // Subtle dusty sandstone radial divider seams
-    ctx.save();
-    ctx.rotate((i * Math.PI) / 4);
-    ctx.fillStyle = '#cfc3a8';
-    ctx.fillRect(190, -3, 310, 6);
-    ctx.restore();
+    ctx.strokeStyle = '#d8cab0';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
 
-    bctx.save();
-    bctx.rotate((i * Math.PI) / 4);
-    bctx.fillStyle = '#242424';
-    bctx.fillRect(190, -3, 310, 6);
-    bctx.restore();
-
-    // Square turquoise-framed medallion block
-    ctx.save();
-    ctx.rotate(a);
-    ctx.fillStyle = '#cfc3a8';
-    ctx.fillRect(298, -42, 84, 84);
-    ctx.fillStyle = medallionTeals[i % medallionTeals.length];
-    ctx.fillRect(305, -35, 70, 70);
-    ctx.fillStyle = '#cfc3a8';
-    ctx.fillRect(320, -20, 40, 40);
-    ctx.fillStyle = '#4772b2';
-    ctx.fillRect(325, -15, 30, 30);
-    ctx.restore();
-
-    bctx.save();
-    bctx.rotate(a);
-    bctx.fillStyle = '#282828';
-    bctx.fillRect(298, -42, 84, 84);
-    bctx.fillStyle = '#d4d4d4';
-    bctx.fillRect(305, -35, 70, 70);
-    bctx.fillStyle = '#323232';
-    bctx.fillRect(320, -20, 40, 40);
-    bctx.fillStyle = '#dfdfdf';
-    bctx.fillRect(325, -15, 30, 30);
-    bctx.restore();
+    bctx.strokeStyle = '#1c1c1c';
+    bctx.lineWidth = 18;
+    bctx.beginPath();
+    bctx.moveTo(x0, y0);
+    bctx.lineTo(x1, y1);
+    bctx.stroke();
   }
-  ctx.restore();
-  bctx.restore();
 
-  // Inner carved dusty-turquoise & cerulean medallion stone rings
-  drawSlabRing(132, 166, 16, ['#4a73b5', '#557fc2', '#4268a8'], 0.012, 3, 0);
-  drawSlabRing(96, 128, 12, ['#4c8da0', '#589db0', '#448092'], 0.016, 3, Math.PI / 12);
-  drawSlabRing(48, 86, 8, ['#4a73b5', '#557fc2', '#4268a8'], 0.022, 3, 0);
+  // 8 square turquoise-framed medallions (exact same placement in each 45° sector, sharper at 2048)
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * (Math.PI / 4);
+    const dist = 608;
+    for (const [target, isBump] of [
+      [ctx, false],
+      [bctx, true],
+    ] as Array<[CanvasRenderingContext2D, boolean]>) {
+      target.save();
+      target.translate(cx, cy);
+      target.rotate(a);
+      target.translate(dist, 0);
+      target.rotate(Math.PI / 4);
 
-  // Center carved stone core disc
+      target.fillStyle = isBump ? '#1e1e1e' : '#d6c8ad';
+      target.fillRect(-72, -72, 144, 144);
+
+      target.fillStyle = isBump ? '#d4d4d4' : '#4a95a6';
+      target.fillRect(-58, -58, 116, 116);
+      if (!isBump) {
+        target.strokeStyle = 'rgba(20, 48, 66, 0.28)';
+        target.lineWidth = 3;
+        target.strokeRect(-58, -58, 116, 116);
+      }
+
+      target.fillStyle = isBump ? '#222222' : '#d6c8ad';
+      target.fillRect(-34, -34, 68, 68);
+
+      target.fillStyle = isBump ? '#e0e0e0' : '#426eb6';
+      target.fillRect(-23, -23, 46, 46);
+      if (!isBump) {
+        target.strokeStyle = 'rgba(20, 38, 76, 0.28)';
+        target.lineWidth = 2.5;
+        target.strokeRect(-23, -23, 46, 46);
+      }
+
+      target.restore();
+    }
+  }
+
+  // 3 inner concentric separated stone-slab rings
+  drawSlabRing(262, 332, 24, innerBlueSlabs, 0, 12, 5);
+  drawSlabRing(190, 254, 20, tealSlabs, Math.PI / 20, 12, 6);
+  drawSlabRing(96, 174, 16, skySlabs, 0, 11, 7);
+
+  // Center carved stone disc + inner mortar groove
   ctx.beginPath();
-  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
-  ctx.fillStyle = '#639bc2';
+  ctx.arc(cx, cy, 84, 0, Math.PI * 2);
+  ctx.fillStyle = '#5c8bc9';
   ctx.fill();
+  ctx.strokeStyle = 'rgba(20, 38, 76, 0.26)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
   ctx.beginPath();
-  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-  ctx.fillStyle = '#4772b2';
-  ctx.fill();
+  ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+  ctx.strokeStyle = '#d6c8ad';
+  ctx.lineWidth = 9;
+  ctx.stroke();
 
   bctx.beginPath();
-  bctx.arc(cx, cy, 42, 0, Math.PI * 2);
-  bctx.fillStyle = '#d8d8d8';
+  bctx.arc(cx, cy, 84, 0, Math.PI * 2);
+  bctx.fillStyle = '#d6d6d6';
   bctx.fill();
+  bctx.beginPath();
+  bctx.arc(cx, cy, 44, 0, Math.PI * 2);
+  bctx.strokeStyle = '#202020';
+  bctx.lineWidth = 9;
+  bctx.stroke();
 
-  // Subtle carved stone surface grain & sand dust blown lightly over slabs
-  for (let i = 0; i < 2400; i++) {
-    const gx = (i * 397) % size;
-    const gy = (i * 613) % size;
-    const isDust = i % 5 === 0;
+  // Subtle matte stone grain & fine sun-bleached desert dust flecks
+  for (let i = 0; i < 4200; i++) {
+    const gx = (i * 733 + 19) % size;
+    const gy = (i * 1117 + 37) % size;
+    const isDust = i % 3 === 0;
     ctx.fillStyle = isDust
-      ? 'rgba(238, 212, 164, 0.16)'
+      ? 'rgba(232, 214, 182, 0.09)'
       : i % 2 === 0
-        ? 'rgba(255, 255, 255, 0.06)'
-        : 'rgba(14, 28, 66, 0.08)';
-    ctx.fillRect(gx, gy, isDust ? 4 : 3, isDust ? 3 : 2);
-    bctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(25, 25, 25, 0.10)';
-    bctx.fillRect(gx, gy, 3, 3);
+        ? 'rgba(255, 255, 255, 0.05)'
+        : 'rgba(18, 34, 68, 0.06)';
+    ctx.fillRect(gx, gy, isDust ? 5 : 4, 4);
+    bctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.05)' : 'rgba(30, 30, 30, 0.06)';
+    bctx.fillRect(gx, gy, 4, 4);
   }
 
   const colorTex = new THREE.CanvasTexture(c);
@@ -1936,7 +1987,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const mosaicMat = new THREE.MeshStandardMaterial({
     map: mosaicTextures.colorTex,
     bumpMap: mosaicTextures.bumpTex,
-    bumpScale: 0.14,
+    bumpScale: 0.11,
     color: 0xffffff,
     roughness: 0.88,
     metalness: 0.0,
@@ -2165,56 +2216,78 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   mosaicDisc.receiveShadow = !isSoftwareGl;
   root.add(mosaicDisc);
 
-  // 3D segmented sandstone curb slabs ringing the mosaic
-  const mosaicCurbCount = 36;
-  const mosaicCurbGeo = new THREE.BoxGeometry(0.56, 0.07, 1.04);
-  const mosaicCurbInst = new THREE.InstancedMesh(mosaicCurbGeo, paverMat, mosaicCurbCount);
-  mosaicCurbInst.receiveShadow = !isSoftwareGl;
-  for (let i = 0; i < mosaicCurbCount; i++) {
-    const a = (i / mosaicCurbCount) * Math.PI * 2;
-    const r = SUNKEN_OASIS_MOSAIC_RADIUS + 0.22;
-    dummy.position.set(r * Math.cos(a), 0.032, r * Math.sin(a));
-    dummy.rotation.set(0, -a, 0);
-    dummy.scale.set(1, 0.92 + (i % 3) * 0.08, 0.96);
-    dummy.updateMatrix();
-    mosaicCurbInst.setMatrixAt(i, dummy.matrix);
-    tmpColor.copy(cLight).lerp(cWarm, ((i * 13) % 8) / 8);
-    mosaicCurbInst.setColorAt(i, tmpColor);
-  }
-  mosaicCurbInst.instanceMatrix.needsUpdate = true;
-  if (mosaicCurbInst.instanceColor) mosaicCurbInst.instanceColor.needsUpdate = true;
-  root.add(mosaicCurbInst);
-
-  // 3D raised dusty sandstone medallion rings + 8 slim radial divider ribs
+  // Inner sandstone separator material + 48 tightly fitted curved sandstone curb blocks
   const mosaicTrimMat = new THREE.MeshStandardMaterial({
     color: 0xdfd0b2,
     roughness: 0.86,
     metalness: 0.0,
     flatShading: true,
   });
-  const innerMosaicStoneRing = new THREE.Mesh(
-    createCurvedArcPrismGeometry(2.02, 2.2, 0, Math.PI * 2, 0.015, 0.036, 48, 3.5),
-    mosaicTrimMat,
-  );
-  innerMosaicStoneRing.receiveShadow = !isSoftwareGl;
-  root.add(innerMosaicStoneRing);
 
-  const outerMedallionRing = new THREE.Mesh(
-    createCurvedArcPrismGeometry(0.76, 0.88, 0, Math.PI * 2, 0.015, 0.036, 32, 2.5),
-    mosaicTrimMat,
+  const mosaicCurbCount = 48;
+  const mosaicCurbHalfSpan = (Math.PI * 2) / mosaicCurbCount * 0.5 - 0.0025;
+  const mosaicCurbGeo = createCurvedArcPrismGeometry(
+    SUNKEN_OASIS_MOSAIC_RADIUS - 0.02,
+    SUNKEN_OASIS_MOSAIC_RADIUS + 0.44,
+    -mosaicCurbHalfSpan,
+    mosaicCurbHalfSpan,
+    0,
+    0.055,
+    2,
+    2.5,
   );
-  outerMedallionRing.receiveShadow = !isSoftwareGl;
-  root.add(outerMedallionRing);
-
-  const radialRibGeo = new THREE.BoxGeometry(3.96, 0.016, 0.055);
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    const rib = new THREE.Mesh(radialRibGeo, mosaicTrimMat);
-    rib.position.set(4.22 * Math.cos(a), 0.022, 4.22 * Math.sin(a));
-    rib.rotation.y = -a;
-    rib.receiveShadow = !isSoftwareGl;
-    root.add(rib);
+  const mosaicCurbInst = new THREE.InstancedMesh(mosaicCurbGeo, mosaicTrimMat, mosaicCurbCount);
+  mosaicCurbInst.receiveShadow = !isSoftwareGl;
+  mosaicCurbInst.castShadow = !isSoftwareGl;
+  const curbShadeWarm = new THREE.Color(0xf0dfc4);
+  for (let i = 0; i < mosaicCurbCount; i++) {
+    const a = (i / mosaicCurbCount) * Math.PI * 2;
+    dummy.position.set(0, 0, 0);
+    dummy.rotation.set(0, -a, 0);
+    dummy.scale.set(1, 0.94 + (i % 3) * 0.06, 1);
+    dummy.updateMatrix();
+    mosaicCurbInst.setMatrixAt(i, dummy.matrix);
+    tmpColor.setHex(0xffffff).lerp(curbShadeWarm, ((i * 13) % 8) / 8);
+    mosaicCurbInst.setColorAt(i, tmpColor);
   }
+  mosaicCurbInst.instanceMatrix.needsUpdate = true;
+  if (mosaicCurbInst.instanceColor) mosaicCurbInst.instanceColor.needsUpdate = true;
+  root.add(mosaicCurbInst);
+
+  // Inner sandstone separator rings aligned cleanly inside texture mortar gaps
+  const innerMosaicRing = new THREE.Mesh(
+    createCurvedArcPrismGeometry(
+      SUNKEN_OASIS_MOSAIC_RADIUS * 0.324,
+      SUNKEN_OASIS_MOSAIC_RADIUS * 0.348,
+      0,
+      Math.PI * 2,
+      0.015,
+      0.036,
+      48,
+      3.5,
+    ),
+    mosaicTrimMat,
+  );
+  innerMosaicRing.receiveShadow = !isSoftwareGl;
+  innerMosaicRing.castShadow = !isSoftwareGl;
+  root.add(innerMosaicRing);
+
+  const centerMedallionRing = new THREE.Mesh(
+    createCurvedArcPrismGeometry(
+      SUNKEN_OASIS_MOSAIC_RADIUS * 0.17,
+      SUNKEN_OASIS_MOSAIC_RADIUS * 0.186,
+      0,
+      Math.PI * 2,
+      0.015,
+      0.036,
+      32,
+      2.5,
+    ),
+    mosaicTrimMat,
+  );
+  centerMedallionRing.receiveShadow = !isSoftwareGl;
+  centerMedallionRing.castShadow = !isSoftwareGl;
+  root.add(centerMedallionRing);
 
   // 4 Sunken mini-mosaic square slabs with beveled sandstone borders
   const miniTileGeo = new THREE.PlaneGeometry(1.16, 1.16);
