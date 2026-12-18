@@ -3581,13 +3581,47 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     gate.add(parapetLedge);
 
     for (let m = -5; m <= 5; m += 2) {
-      const merlon = new THREE.Mesh(
-        createWorldScaledBoxGeometry(1.18, 0.86, 0.72, 2.6),
-        masonryPlainMat,
+      const mx = m * 1.0;
+
+      // 1. Carved sandstone crown base seated flush on parapetLedge (y = 5.92)
+      const merlonBase = new THREE.Mesh(
+        createCarvedStairStepGeometry(1.18, 0.56, 0.76, 1.6, (m + 5) * 0.17),
+        ruinStoneMat,
       );
-      merlon.position.set(m * 1.0, 6.32, -1.08);
-      merlon.castShadow = !isSoftwareGl;
-      gate.add(merlon);
+      merlonBase.position.set(mx, 6.2, -1.08);
+      merlonBase.castShadow = !isSoftwareGl;
+      merlonBase.receiveShadow = !isSoftwareGl;
+      gate.add(merlonBase);
+
+      // 2. Centered turquoise accent inlay (proud front & back)
+      const merlonInlay = new THREE.Mesh(
+        new THREE.BoxGeometry(0.44, 0.22, 0.8),
+        turquoiseTrimMat,
+      );
+      merlonInlay.position.set(mx, 6.22, -1.08);
+      gate.add(merlonInlay);
+
+      // 3. Overhanging beveled sandstone cap ledge
+      const merlonCap = new THREE.Mesh(
+        new THREE.BoxGeometry(1.28, 0.12, 0.86),
+        capStoneMat,
+      );
+      merlonCap.position.set(mx, 6.54, -1.08);
+      merlonCap.castShadow = !isSoftwareGl;
+      merlonCap.receiveShadow = !isSoftwareGl;
+      gate.add(merlonCap);
+
+      // 4. Twin stepped crenellation teeth on top of each crown
+      for (const toothOffset of [-0.36, 0.36]) {
+        const tooth = new THREE.Mesh(
+          new THREE.BoxGeometry(0.4, 0.24, 0.74),
+          capStoneMat,
+        );
+        tooth.position.set(mx + toothOffset, 6.72, -1.08);
+        tooth.castShadow = !isSoftwareGl;
+        tooth.receiveShadow = !isSoftwareGl;
+        gate.add(tooth);
+      }
     }
 
     for (const px of [-2.45, 2.45, -5.3, 5.3]) {
