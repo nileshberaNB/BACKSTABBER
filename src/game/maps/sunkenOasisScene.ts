@@ -2927,7 +2927,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   root.add(canalWater);
 
   const innerCanalLining = new THREE.Mesh(
-    createCurvedArcPrismGeometry(canalInnerR - 0.4, canalInnerR + 0.05, 0, Math.PI * 2, -2.45, 0.04, 72, 6),
+    createCurvedArcPrismGeometry(canalInnerR - 0.4, canalInnerR + 0.05, 0, Math.PI * 2, -2.45, -0.02, 72, 6),
     masonryPlainMat,
   );
   innerCanalLining.receiveShadow = !isSoftwareGl;
@@ -3042,8 +3042,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     const upperCourse = new THREE.Mesh(
       createCarvedFracturedArcCourseGeometry(
-        rIn,
-        rOut,
+        rIn + 0.015,
+        rOut - 0.015,
         ua0,
         ua1,
         0.44,
@@ -3388,10 +3388,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     bridge.add(archSub);
 
     const deck = new THREE.Mesh(
-      createWorldScaledBoxGeometry(5.18, 0.16, widthZ - 0.04, 2.5),
+      createWorldScaledBoxGeometry(5.18, 0.16, widthZ - 0.36, 2.5),
       stepPaverMat,
     );
-    deck.position.set(-0.89, -0.04, 0);
+    deck.position.set(-0.89, -0.03, 0);
     deck.castShadow = !isSoftwareGl;
     deck.receiveShadow = !isSoftwareGl;
     bridge.add(deck);
@@ -3488,7 +3488,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   // 5. Outer Canal Retaining Wall (Wide Clean Cutouts for Stairs & Waterfalls)
   // ---------------------------------------------------------------------------
   const outerCanalBaseWall = new THREE.Mesh(
-    createCurvedArcPrismGeometry(canalOuterR - 0.1, canalOuterR + 1.0, 0, Math.PI * 2, -2.45, -1.34, 72, 6),
+    createCurvedArcPrismGeometry(canalOuterR - 0.1, canalOuterR + 1.0, 0, Math.PI * 2, -2.45, -1.39, 72, 6),
     masonryPlainMat,
   );
   root.add(outerCanalBaseWall);
@@ -3536,7 +3536,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   for (const [tStart, tEnd] of terraceSectorArcs) {
     const segs = Math.max(12, Math.round(((tEnd - tStart) / (Math.PI * 2)) * 72));
     const terraceSector = new THREE.Mesh(
-      createAnnularArcGeometry(canalOuterR + 0.85, 36.2, tStart, tEnd, 1.6, segs),
+      createAnnularArcGeometry(canalOuterR + 1.06, 36.2, tStart, tEnd, 1.6, segs),
       terraceSandMat,
     );
     terraceSector.receiveShadow = !isSoftwareGl;
