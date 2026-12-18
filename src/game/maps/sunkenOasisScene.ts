@@ -2946,14 +2946,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     (7 * Math.PI) / 4,
   ];
   const waterfallAngles = [0, Math.PI, (3 * Math.PI) / 2];
-  const bridgeHalfGap = 0.145;
+  const bridgeHalfGaps = [0.108, 0.145, 0.108, 0.145];
 
   const rimInnerR = canalInnerR - 0.56;
   const rimOuterR = canalInnerR + 0.04;
 
   for (let q = 0; q < 4; q++) {
-    const aStart = bridgeAngles[q] + bridgeHalfGap;
-    const aEnd = (q < 3 ? bridgeAngles[q + 1] : bridgeAngles[0] + Math.PI * 2) - bridgeHalfGap;
+    const nextQ = (q + 1) % 4;
+    const aStart = bridgeAngles[q] + bridgeHalfGaps[q];
+    const aEnd =
+      (q < 3 ? bridgeAngles[nextQ] : bridgeAngles[0] + Math.PI * 2) - bridgeHalfGaps[nextQ];
 
     const lowCurb = new THREE.Mesh(
       createCarvedFracturedArcCourseGeometry(
@@ -3375,7 +3377,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     bridge.add(entryContact);
 
     const innerAbutment = new THREE.Mesh(
-      createWorldScaledBoxGeometry(0.95, 2.42, widthZ, 2.6),
+      createWorldScaledBoxGeometry(0.95, 2.42, widthZ - 0.24, 2.6),
       masonryPlainMat,
     );
     innerAbutment.position.set(-3.02, -1.24, 0);
@@ -3398,10 +3400,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     for (const sideZ of [-2.02, 2.02]) {
       const curb = new THREE.Mesh(
-        createCarvedStairStepGeometry(4.82, 0.28, 0.36, 3.2, sideZ > 0 ? 0.25 : 0),
+        createCarvedStairStepGeometry(4.22, 0.28, 0.36, 3.2, sideZ > 0 ? 0.25 : 0),
         ruinStoneMat,
       );
-      curb.position.set(-0.8, 0.14, sideZ);
+      curb.position.set(-1.1, 0.14, sideZ);
       curb.castShadow = !isSoftwareGl;
       curb.receiveShadow = !isSoftwareGl;
       bridge.add(curb);
@@ -3412,18 +3414,18 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       cornerPlinth.receiveShadow = !isSoftwareGl;
       bridge.add(cornerPlinth);
 
-      const curbShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.56, 0.44), capStoneMat);
-      curbShoulder.position.set(1.58, 0.28, sideZ);
+      const curbShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.44), capStoneMat);
+      curbShoulder.position.set(1.25, 0.28, sideZ);
       curbShoulder.castShadow = !isSoftwareGl;
       curbShoulder.receiveShadow = !isSoftwareGl;
       bridge.add(curbShoulder);
     }
 
     const outerAbutment = new THREE.Mesh(
-      createWorldScaledBoxGeometry(2.35, 2.45, widthZ + 0.9, 2.6),
+      createWorldScaledBoxGeometry(2.26, 2.45, 3.8, 2.6),
       masonryPlainMat,
     );
-    outerAbutment.position.set(2.78, -1.22, 0);
+    outerAbutment.position.set(2.76, -1.23, 0);
     bridge.add(outerAbutment);
 
     const outerSteps = 6;
@@ -3493,7 +3495,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   );
   root.add(outerCanalBaseWall);
 
-  const wfGap = 0.092;
+  const wfGap = 0.084;
   const cwGap = 0.094;
   const outerWallArcs: Array<[number, number]> = [
     [wfGap, Math.PI / 4 - cwGap],
@@ -3899,20 +3901,20 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     for (const sx of [-1.92, 1.92]) {
       const sideSign = Math.sign(sx);
       const chuteWall = new THREE.Mesh(
-        createWorldScaledBoxGeometry(0.76, 3.6, 8.6, 5.5, 0, 0, true),
+        createWorldScaledBoxGeometry(0.76, 3.6, 9.16, 5.5, 0, 0, true),
         masonryTrimMat,
       );
-      chuteWall.position.set(sx, 0.35, 5.0);
+      chuteWall.position.set(sx, 0.35, 4.74);
       chuteWall.castShadow = !isSoftwareGl;
       chuteWall.receiveShadow = !isSoftwareGl;
       wfGroup.add(chuteWall);
 
-      const chuteCollar = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 8.66), turquoiseTrimMat);
-      chuteCollar.position.set(sx, 1.92, 5.0);
+      const chuteCollar = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 9.22), turquoiseTrimMat);
+      chuteCollar.position.set(sx, 1.92, 4.74);
       wfGroup.add(chuteCollar);
 
-      const chuteCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 8.8), capStoneMat);
-      chuteCap.position.set(sx, 2.22, 5.0);
+      const chuteCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 9.34), capStoneMat);
+      chuteCap.position.set(sx, 2.22, 4.74);
       chuteCap.castShadow = !isSoftwareGl;
       wfGroup.add(chuteCap);
 
