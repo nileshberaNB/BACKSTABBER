@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { RoomSimulation } from './src/shared/simulation.ts';
 import { GAME_CONSTANTS } from './src/shared/types.ts';
-import type { ClientMessage, GameEvent, ServerMessage } from './src/shared/types.ts';
+import type { ArenaMapId, ClientMessage, GameEvent, ServerMessage } from './src/shared/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -71,7 +71,11 @@ function leaveCurrentRoom(session: ClientSession): void {
   }
 }
 
-function createRoomEntry(code: string): RoomEntry {
+function isValidMapId(id: unknown): id is ArenaMapId {
+  return id === 'sports_yard' || id === 'sunken_oasis';
+}
+
+function createRoomEntry(code: string, mapId: ArenaMapId = 'sports_yard'): RoomEntry {
   const entry: RoomEntry = {
     clients: new Map(),
     sim: new RoomSimulation(
@@ -85,6 +89,7 @@ function createRoomEntry(code: string): RoomEntry {
         }
       },
       true,
+      mapId,
     ),
   };
   rooms.set(code, entry);
@@ -106,7 +111,8 @@ function handleMessage(session: ClientSession, raw: string): void {
     case 'CREATE_ROOM': {
       leaveCurrentRoom(session);
       const code = generateRoomCode();
-      const room = createRoomEntry(code);
+      const mapId: ArenaMapId = isValidMapId(msg.mapId) ? msg.mapId : 'sports_yard';
+      const room = createRoomEntry(code, mapId);
       const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now);
       if (!added) {
         sendJson(session.ws, { type: 'ERROR', message: 'Unable to create room.' });
@@ -159,6 +165,20 @@ function handleMessage(session: ClientSession, raw: string): void {
       const room = rooms.get(session.roomCode);
       if (!room || room.sim.hostId !== session.playerId) return;
       room.sim.setFillWithBots(Boolean(msg.enabled), now);
+      broadcastRoom(room, {
+        type: 'ROOM_SNAPSHOT',
+        snapshot: room.sim.getSnapshot(now),
+      });
+      break;
+    }
+
+    case 'SET_MAP': {
+      if (!session.roomCode) return;
+      const room = rooms.get(session.roomCode);
+      if (!room || room.sim.hostId !== session.playerId) return;
+      if (room.sim.phase !== 'lobby') return;
+      if (!isValidMapId(msg.mapId)) return;
+      if (!room.sim.setMap(msg.mapId)) return;
       broadcastRoom(room, {
         type: 'ROOM_SNAPSHOT',
         snapshot: room.sim.getSnapshot(now),

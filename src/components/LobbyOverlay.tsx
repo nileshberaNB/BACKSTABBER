@@ -25,6 +25,7 @@ interface LobbyOverlayProps {
   stagingSnapshot: RoomSnapshot | null;
   localPlayerId: string | null;
   onToggleFillBots: (enabled: boolean) => void;
+  onSetRoomMap: (mapId: ArenaMapId) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
 }
@@ -230,6 +231,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   stagingSnapshot,
   localPlayerId,
   onToggleFillBots,
+  onSetRoomMap,
   onStartMatch,
   onLeaveRoom,
 }) => {
@@ -243,7 +245,8 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   };
 
   const isHost = stagingSnapshot !== null && stagingSnapshot.hostId === localPlayerId;
-  const activeMapLabel = selectedMap === 'sunken_oasis' ? 'Sunken Oasis' : 'Sports Yard';
+  const stagingMapId: ArenaMapId = stagingSnapshot?.mapId ?? selectedMap;
+  const activeMapLabel = stagingMapId === 'sunken_oasis' ? 'Sunken Oasis' : 'Sports Yard';
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between p-5 md:p-8 pointer-events-none">
@@ -344,6 +347,54 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Room Arena Map Selector (host editable, guest read-only) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm mb-3">
+              <div>
+                <div className="text-sm md:text-base font-bold text-slate-900">Arena Map</div>
+                <div className="text-xs font-medium text-slate-600">
+                  {isHost
+                    ? 'Applies to everyone in this room'
+                    : 'Selected by the room host'}
+                </div>
+              </div>
+              {isHost ? (
+                <div
+                  role="group"
+                  aria-label="Arena Map"
+                  className="inline-flex items-center gap-1.5 p-1 rounded-full bg-slate-100 border border-slate-200"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={stagingMapId === 'sports_yard'}
+                    onClick={() => onSetRoomMap('sports_yard')}
+                    className={`px-4 py-1.5 rounded-full text-xs md:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      stagingMapId === 'sports_yard'
+                        ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-2 border-sky-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    Sports Yard
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={stagingMapId === 'sunken_oasis'}
+                    onClick={() => onSetRoomMap('sunken_oasis')}
+                    className={`px-4 py-1.5 rounded-full text-xs md:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                      stagingMapId === 'sunken_oasis'
+                        ? 'bg-gradient-to-b from-amber-300 to-orange-400 text-slate-900 border-2 border-amber-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    Sunken Oasis
+                  </button>
+                </div>
+              ) : (
+                <span className="px-4 py-1.5 rounded-full bg-sky-100 border border-sky-200 text-sky-800 text-xs md:text-sm font-extrabold whitespace-nowrap">
+                  {activeMapLabel}
+                </span>
+              )}
             </div>
 
             {/* Host Bot Fill Option */}

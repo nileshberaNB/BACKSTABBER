@@ -453,7 +453,7 @@ export default function App() {
     const myId = 'solo-human';
     const sim = new RoomSimulation('SOLO', (event) => {
       processGameEvent(event);
-    }, true);
+    }, true, selectedMapRef.current);
 
     sim.addHumanPlayer(myId, playerName.trim() || 'Guest', Date.now());
     sim.startMatch(Date.now(), GAME_CONSTANTS.SOLO_BOT_COUNT);
@@ -514,6 +514,12 @@ export default function App() {
           return;
         }
         if (msg.type === 'JOINED_ROOM') {
+          if (msg.snapshot.mapId !== selectedMapRef.current) {
+            setActiveArenaMap(msg.snapshot.mapId);
+            selectedMapRef.current = msg.snapshot.mapId;
+            setSelectedMap(msg.snapshot.mapId);
+            engineRef.current?.loadMap(msg.snapshot.mapId);
+          }
           setMode('multiplayer');
           setLocalPlayerId(msg.playerId);
           localIdRef.current = msg.playerId;
@@ -521,6 +527,12 @@ export default function App() {
           snapshotRef.current = msg.snapshot;
           setError(null);
         } else if (msg.type === 'ROOM_SNAPSHOT') {
+          if (msg.snapshot.mapId !== selectedMapRef.current) {
+            setActiveArenaMap(msg.snapshot.mapId);
+            selectedMapRef.current = msg.snapshot.mapId;
+            setSelectedMap(msg.snapshot.mapId);
+            engineRef.current?.loadMap(msg.snapshot.mapId);
+          }
           setSnapshot(msg.snapshot);
           snapshotRef.current = msg.snapshot;
           engineRef.current?.applySnapshot(msg.snapshot);
@@ -553,8 +565,25 @@ export default function App() {
   );
 
   const handleCreateRoom = useCallback(() => {
-    openMultiplayerSocket({ type: 'CREATE_ROOM', name: playerName.trim() || 'Guest' });
+    openMultiplayerSocket({
+      type: 'CREATE_ROOM',
+      name: playerName.trim() || 'Guest',
+      mapId: selectedMapRef.current,
+    });
   }, [openMultiplayerSocket, playerName]);
+
+  const handleSetRoomMap = useCallback(
+    (mapId: ArenaMapId) => {
+      if (
+        modeRef.current === 'multiplayer' &&
+        snapshotRef.current?.phase === 'lobby' &&
+        snapshotRef.current.hostId === localIdRef.current
+      ) {
+        sendWs({ type: 'SET_MAP', mapId });
+      }
+    },
+    [sendWs],
+  );
 
   const handleJoinRoom = useCallback(() => {
     const clean = joinCode.trim().toUpperCase().slice(0, 4);
@@ -646,6 +675,7 @@ export default function App() {
           stagingSnapshot={mode === 'multiplayer' && snapshot?.phase === 'lobby' ? snapshot : null}
           localPlayerId={localPlayerId}
           onToggleFillBots={(enabled) => sendWs({ type: 'SET_FILL_BOTS', enabled })}
+          onSetRoomMap={handleSetRoomMap}
           onStartMatch={() => {
             engineRef.current?.audio.unlock();
             sendWs({ type: 'START_MATCH' });

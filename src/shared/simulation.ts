@@ -11,10 +11,12 @@ import {
   normalizeAngle,
   resolveArenaCollision,
   resolvePlayerSeparation,
+  setActiveArenaMap,
   shortestAngleDelta,
 } from './arena.ts';
 import { GAME_CONSTANTS } from './types.ts';
 import type {
+  ArenaMapId,
   DecoySnapshot,
   GameEvent,
   KillFeedItem,
@@ -64,6 +66,7 @@ export type EventSink = (event: GameEvent) => void;
 
 export class RoomSimulation {
   code: string;
+  mapId: ArenaMapId;
   phase: RoomPhase = 'lobby';
   hostId = '';
   fillWithBots = true;
@@ -82,10 +85,29 @@ export class RoomSimulation {
   private idCounter = 1;
   private onEvent: EventSink;
 
-  constructor(code: string, onEvent: EventSink, initialFillWithBots = true) {
+  constructor(
+    code: string,
+    onEvent: EventSink,
+    initialFillWithBots = true,
+    initialMapId: ArenaMapId = 'sports_yard',
+  ) {
     this.code = code;
     this.onEvent = onEvent;
     this.fillWithBots = initialFillWithBots;
+    this.mapId = initialMapId;
+    this.syncArenaMap();
+  }
+
+  private syncArenaMap(): void {
+    setActiveArenaMap(this.mapId);
+  }
+
+  setMap(mapId: ArenaMapId): boolean {
+    if (this.phase !== 'lobby') return false;
+    if (mapId !== 'sports_yard' && mapId !== 'sunken_oasis') return false;
+    this.mapId = mapId;
+    this.syncArenaMap();
+    return true;
   }
 
   private nextId(prefix: string): string {
@@ -115,6 +137,7 @@ export class RoomSimulation {
   }
 
   private pickSafeSpawn(excludeId?: string): { x: number; z: number; rotY: number } {
+    this.syncArenaMap();
     const spawns = getActiveSpawnPoints();
     let best = spawns[0];
     let bestMinDist = -1;
@@ -146,6 +169,7 @@ export class RoomSimulation {
   }
 
   addHumanPlayer(id: string, rawName: string, now = Date.now()): InternalPlayer | null {
+    this.syncArenaMap();
     const humanCount = this.getHumanCount();
     if (humanCount >= GAME_CONSTANTS.MAX_PLAYERS) return null;
 
@@ -225,6 +249,7 @@ export class RoomSimulation {
   }
 
   syncLobbyBots(now = Date.now(), explicitBotCount?: number): void {
+    this.syncArenaMap();
     // Remove existing bots first if disabled
     if (!this.fillWithBots && explicitBotCount === undefined) {
       for (const [id, p] of this.players.entries()) {
@@ -318,6 +343,7 @@ export class RoomSimulation {
   }
 
   startMatch(now = Date.now(), explicitBotCount?: number): void {
+    this.syncArenaMap();
     if (explicitBotCount !== undefined) {
       this.fillWithBots = explicitBotCount > 0;
       this.syncLobbyBots(now, explicitBotCount);
@@ -386,6 +412,7 @@ export class RoomSimulation {
   }
 
   returnToLobby(now = Date.now()): void {
+    this.syncArenaMap();
     this.phase = 'lobby';
     this.winnerId = null;
     this.decoys = [];
@@ -407,6 +434,7 @@ export class RoomSimulation {
     rotY: number,
     now = Date.now(),
   ): void {
+    this.syncArenaMap();
     if (this.phase !== 'playing') return;
     const player = this.players.get(playerId);
     if (!player || !player.alive) return;
@@ -467,6 +495,7 @@ export class RoomSimulation {
   }
 
   useDash(playerId: string, now = Date.now()): boolean {
+    this.syncArenaMap();
     if (this.phase !== 'playing') return false;
     const player = this.players.get(playerId);
     if (!player || !player.alive || player.stunnedUntil > now) return false;
@@ -485,6 +514,7 @@ export class RoomSimulation {
   }
 
   useDecoy(playerId: string, now = Date.now()): boolean {
+    this.syncArenaMap();
     if (this.phase !== 'playing') return false;
     const player = this.players.get(playerId);
     if (!player || !player.alive || player.stunnedUntil > now) return false;
@@ -519,6 +549,7 @@ export class RoomSimulation {
   }
 
   useSmoke(playerId: string, now = Date.now()): boolean {
+    this.syncArenaMap();
     if (this.phase !== 'playing') return false;
     const player = this.players.get(playerId);
     if (!player || !player.alive || player.stunnedUntil > now) return false;
@@ -551,6 +582,7 @@ export class RoomSimulation {
   }
 
   usePunch(attackerId: string, targetId: string, now = Date.now()): boolean {
+    this.syncArenaMap();
     if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return false;
     if (this.phase !== 'playing') return false;
     const attacker = this.players.get(attackerId);
@@ -589,6 +621,7 @@ export class RoomSimulation {
   }
 
   submitCode(playerId: string, rawCode: string, now = Date.now()): 'elimination' | 'decoy' | 'miss' | 'ignored' {
+    this.syncArenaMap();
     if (this.phase !== 'playing') return 'ignored';
     const typer = this.players.get(playerId);
     if (!typer || !typer.alive || typer.stunnedUntil > now) return 'ignored';
@@ -715,6 +748,7 @@ export class RoomSimulation {
   }
 
   step(dtSeconds: number, now = Date.now()): void {
+    this.syncArenaMap();
     if (this.phase !== 'playing') return;
 
     const dt = Math.min(0.1, Math.max(0.005, dtSeconds));
@@ -1399,6 +1433,7 @@ export class RoomSimulation {
 
     return {
       code: this.code,
+      mapId: this.mapId,
       phase: this.phase,
       hostId: this.hostId,
       fillWithBots: this.fillWithBots,

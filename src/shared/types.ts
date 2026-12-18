@@ -1,3 +1,7 @@
+import type { ArenaMapId } from '../game/maps/types.ts';
+
+export type { ArenaMapId };
+
 export const GAME_CONSTANTS = {
   TICK_RATE_HZ: 20,
   TICK_INTERVAL_MS: 50,
@@ -101,6 +105,7 @@ export interface RedZoneSnapshot {
 
 export interface RoomSnapshot {
   code: string;
+  mapId: ArenaMapId;
   phase: RoomPhase;
   hostId: string;
   fillWithBots: boolean;
@@ -178,9 +183,10 @@ export type GameEvent =
     };
 
 export type ClientMessage =
-  | { type: 'CREATE_ROOM'; name: string }
+  | { type: 'CREATE_ROOM'; name: string; mapId?: ArenaMapId }
   | { type: 'JOIN_ROOM'; code: string; name: string }
   | { type: 'SET_FILL_BOTS'; enabled: boolean }
+  | { type: 'SET_MAP'; mapId: ArenaMapId }
   | { type: 'START_MATCH' }
   | { type: 'PLAY_AGAIN' }
   | { type: 'LEAVE_ROOM' }
