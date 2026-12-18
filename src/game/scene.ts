@@ -103,6 +103,7 @@ export interface EngineCallbacks {
   onWebglContextChange?: (lost: boolean) => void;
   initialNightMode?: boolean;
   initialMapId?: ArenaMapId;
+  initialGraphicsQuality?: 'high' | 'low';
 }
 
 function detectSoftwareGl(): boolean {
@@ -381,12 +382,20 @@ export class BackstabberEngine {
   private sportsYardMap: ArenaMapInstance | null = null;
   private customMap: CustomMapInstance | null = null;
   private currentNightMode = false;
+  private graphicsQuality: 'high' | 'low' = 'high';
 
   // Lifecycle & loop
   private disposed = false;
   private frameId = 0;
   private lastFrameTime = performance.now();
   private lastMoveEmitAt = 0;
+  private perfFrameCount = 0;
+  private perfLastLogMs = performance.now();
+  private perfLogEnabled = true;
+  private togglePerfLog = (): boolean => {
+    this.perfLogEnabled = !this.perfLogEnabled;
+    return this.perfLogEnabled;
+  };
 
   // Game mode & state
   private activePlaying = false;
@@ -577,6 +586,9 @@ export class BackstabberEngine {
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
     this.setNightMode(callbacks.initialNightMode ?? this.currentNightMode);
+    if (callbacks.initialGraphicsQuality && callbacks.initialGraphicsQuality !== 'high') {
+      this.setGraphicsQuality(callbacks.initialGraphicsQuality);
+    }
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -584,7 +596,26 @@ export class BackstabberEngine {
 
     this.bindEvents();
     this.lastFrameTime = performance.now();
+    this.perfLastLogMs = this.lastFrameTime;
+    (window as unknown as { __togglePerfLog?: () => boolean }).__togglePerfLog = this.togglePerfLog;
     this.tick();
+  }
+
+  /**
+   * Switches between High (full resolution + shadows) and Low (1x DPR + no shadows) quality.
+   */
+  public setGraphicsQuality(quality: 'high' | 'low'): void {
+    this.graphicsQuality = quality;
+    if (quality === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.shadowMap.needsUpdate = true;
+    } else {
+      this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.handleResize();
   }
 
   /**
@@ -2540,6 +2571,22 @@ export class BackstabberEngine {
 
     this.renderer.render(this.scene, this.camera);
 
+    this.perfFrameCount++;
+    const nowMs = performance.now();
+    const elapsed = nowMs - this.perfLastLogMs;
+    if (elapsed >= 1000) {
+      if (this.perfLogEnabled) {
+        const fps = Math.round((this.perfFrameCount * 1000) / elapsed);
+        const { calls, triangles } = this.renderer.info.render;
+        const { geometries, textures } = this.renderer.info.memory;
+        console.log(
+          `[PERF] map=${this.activeMapId} mode=${this.currentNightMode ? 'night' : 'day'} gfx=${this.graphicsQuality} | FPS: ${fps} | calls: ${calls} | tris: ${triangles} | geos: ${geometries} | tex: ${textures}`,
+        );
+      }
+      this.perfFrameCount = 0;
+      this.perfLastLogMs = nowMs;
+    }
+
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
     } else {
@@ -2549,6 +2596,10 @@ export class BackstabberEngine {
 
   dispose(): void {
     this.disposed = true;
+    const win = window as unknown as { __togglePerfLog?: () => boolean };
+    if (win.__togglePerfLog === this.togglePerfLog) {
+      delete win.__togglePerfLog;
+    }
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
 

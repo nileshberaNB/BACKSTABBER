@@ -12,6 +12,8 @@ interface LobbyOverlayProps {
   onMouseSensitivityChange: (value: number) => void;
   nightMode: boolean;
   onNightModeChange: (enabled: boolean) => void;
+  graphicsQuality: 'high' | 'low';
+  onGraphicsQualityChange: (quality: 'high' | 'low') => void;
   selectedMap: ArenaMapId;
   onSelectMap: (mapId: ArenaMapId) => void;
   error: string | null;
@@ -219,6 +221,8 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onMouseSensitivityChange,
   nightMode,
   onNightModeChange,
+  graphicsQuality,
+  onGraphicsQualityChange,
   selectedMap,
   onSelectMap,
   error,
@@ -598,42 +602,82 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
             </div>
 
-            {/* MODE Day / Night Row */}
-            <div className="mt-3.5 px-4 py-2 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-4">
-              <span className="text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
-                MODE
-              </span>
-              <div
-                role="group"
-                aria-label="Mode"
-                className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
-              >
-                <button
-                  type="button"
-                  aria-pressed={!nightMode}
-                  onClick={() => onNightModeChange(false)}
-                  className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    !nightMode
-                      ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
-                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
-                  }`}
+            {/* MODE & GRAPHICS Row */}
+            <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* MODE Day / Night Toggle */}
+              <div className="px-4 py-2 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">
+                <span className="text-xs md:text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+                  MODE
+                </span>
+                <div
+                  role="group"
+                  aria-label="Mode"
+                  className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
                 >
-                  <Sun className="w-4 h-4 stroke-[2.5]" />
-                  <span>Day</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={nightMode}
-                  onClick={() => onNightModeChange(true)}
-                  className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    nightMode
-                      ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 text-slate-900 border-b-2 border-amber-600/80 shadow-sm'
-                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-amber-50/70'
-                  }`}
+                  <button
+                    type="button"
+                    aria-pressed={!nightMode}
+                    onClick={() => onNightModeChange(false)}
+                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      !nightMode
+                        ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
+                    }`}
+                  >
+                    <Sun className="w-4 h-4 stroke-[2.5]" />
+                    <span>Day</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={nightMode}
+                    onClick={() => onNightModeChange(true)}
+                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      nightMode
+                        ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 text-slate-900 border-b-2 border-amber-600/80 shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-amber-50/70'
+                    }`}
+                  >
+                    <Moon className="w-4 h-4 stroke-[2.5]" />
+                    <span>Night</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* GRAPHICS High / Low Toggle */}
+              <div className="px-4 py-2 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">
+                <span className="text-xs md:text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+                  GRAPHICS
+                </span>
+                <div
+                  role="group"
+                  aria-label="Graphics Quality"
+                  className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
                 >
-                  <Moon className="w-4 h-4 stroke-[2.5]" />
-                  <span>Night</span>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={graphicsQuality === 'high'}
+                    onClick={() => onGraphicsQualityChange('high')}
+                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                      graphicsQuality === 'high'
+                        ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
+                    }`}
+                  >
+                    High
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={graphicsQuality === 'low'}
+                    onClick={() => onGraphicsQualityChange('low')}
+                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                      graphicsQuality === 'low'
+                        ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-b-2 border-teal-600/80 shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-emerald-50/70'
+                    }`}
+                  >
+                    Low
+                  </button>
+                </div>
               </div>
             </div>
 

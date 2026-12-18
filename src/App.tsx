@@ -49,6 +49,17 @@ export default function App() {
       return false;
     }
   });
+  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'low'>(() => {
+    try {
+      const saved = window.localStorage.getItem('backstabber_graphics_quality');
+      if (saved === 'high' || saved === 'low') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'high';
+  });
   const [selectedMap, setSelectedMap] = useState<ArenaMapId>(() => {
     try {
       const saved = window.localStorage.getItem('backstabber_arena_map');
@@ -84,6 +95,7 @@ export default function App() {
   const hackBufferRef = useRef<string>(hackBuffer);
   const mouseSensitivityRef = useRef<number>(mouseSensitivity);
   const nightModeRef = useRef<boolean>(nightMode);
+  const graphicsQualityRef = useRef<'high' | 'low'>(graphicsQuality);
   const selectedMapRef = useRef<ArenaMapId>(selectedMap);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -93,6 +105,7 @@ export default function App() {
   hackBufferRef.current = hackBuffer;
   mouseSensitivityRef.current = mouseSensitivity;
   nightModeRef.current = nightMode;
+  graphicsQualityRef.current = graphicsQuality;
   selectedMapRef.current = selectedMap;
 
   const handleNameChange = useCallback((name: string) => {
@@ -120,6 +133,16 @@ export default function App() {
     setNightMode(enabled);
     try {
       window.localStorage.setItem('backstabber_night_mode', enabled ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleGraphicsQualityChange = useCallback((quality: 'high' | 'low') => {
+    graphicsQualityRef.current = quality;
+    setGraphicsQuality(quality);
+    try {
+      window.localStorage.setItem('backstabber_graphics_quality', quality);
     } catch {
       // Ignore storage errors
     }
@@ -387,6 +410,7 @@ export default function App() {
       },
       initialNightMode: nightModeRef.current,
       initialMapId: selectedMapRef.current,
+      initialGraphicsQuality: graphicsQualityRef.current,
     });
 
     engineRef.current = engine;
@@ -404,6 +428,11 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setNightMode(nightMode);
   }, [nightMode]);
+
+  // Immediately sync High / Low graphics quality to the WebGL renderer
+  useEffect(() => {
+    engineRef.current?.setGraphicsQuality(graphicsQuality);
+  }, [graphicsQuality]);
 
   // Immediately sync active arena map between shared collision state & 3D engine
   useEffect(() => {
@@ -663,6 +692,8 @@ export default function App() {
           onMouseSensitivityChange={handleMouseSensitivityChange}
           nightMode={nightMode}
           onNightModeChange={handleNightModeChange}
+          graphicsQuality={graphicsQuality}
+          onGraphicsQualityChange={handleGraphicsQualityChange}
           selectedMap={selectedMap}
           onSelectMap={handleSelectMap}
           error={error}
