@@ -216,12 +216,12 @@ function createStoneStepPaverTextures(
   b.height = size;
   const bctx = b.getContext('2d')!;
 
-  // Warm-brown recessed mortar base
-  ctx.fillStyle = '#c5a16e';
+  // Soft sun-washed sandstone mortar base
+  ctx.fillStyle = '#dcc094';
   ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = 'rgba(128, 86, 46, 0.34)';
+  ctx.fillStyle = 'rgba(142, 104, 62, 0.24)';
   ctx.fillRect(0, 0, size, size);
-  bctx.fillStyle = '#404040';
+  bctx.fillStyle = '#747474';
   bctx.fillRect(0, 0, size, size);
 
   const slabPalette = ['#efd6a6', '#e5c48c', '#dcb67a', '#ebd09c'];
@@ -260,9 +260,9 @@ function createStoneStepPaverTextures(
         ctx.fillRect(drawX + 1, sy + sh - 3, sw - 2, 2);
         ctx.fillRect(drawX + sw - 3, sy + 1, 2, sh - 2);
 
-        // Soft recessed warm-brown slab joint border
-        ctx.strokeStyle = 'rgba(128, 86, 46, 0.34)';
-        ctx.lineWidth = 2.5;
+        // Soft sun-washed sandstone slab joint border
+        ctx.strokeStyle = 'rgba(142, 104, 62, 0.24)';
+        ctx.lineWidth = 2.0;
         ctx.strokeRect(drawX, sy, sw, sh);
 
         bctx.fillStyle = bumpHex;
@@ -270,8 +270,8 @@ function createStoneStepPaverTextures(
         bctx.fillStyle = '#efefef';
         bctx.fillRect(drawX + 1, sy + 1, sw - 2, 2);
         bctx.fillRect(drawX + 1, sy + 1, 2, sh - 2);
-        bctx.strokeStyle = '#525252';
-        bctx.lineWidth = 3;
+        bctx.strokeStyle = '#787878';
+        bctx.lineWidth = 2.5;
         bctx.strokeRect(drawX, sy, sw, sh);
       };
 
@@ -304,6 +304,90 @@ function createStoneStepPaverTextures(
   const bumpTex = new THREE.CanvasTexture(b);
   bumpTex.wrapS = THREE.RepeatWrapping;
   bumpTex.wrapT = THREE.RepeatWrapping;
+  bumpTex.anisotropy = maxAnisotropy;
+  bumpTex.needsUpdate = true;
+
+  return { colorTex, bumpTex };
+}
+
+function createSingleCourseStairTextures(
+  maxAnisotropy: number,
+): { colorTex: THREE.CanvasTexture; bumpTex: THREE.CanvasTexture } {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  const b = document.createElement('canvas');
+  b.width = size;
+  b.height = size;
+  const bctx = b.getContext('2d')!;
+
+  const slabColors = ['#efd7a8', '#e6c892', '#ebd19e', '#dfbe84'];
+  const slabWidths = [132, 120, 134, 126];
+  const bumpLevels = [220, 212, 224, 214];
+
+  let cursorX = 0;
+  for (let i = 0; i < slabWidths.length; i++) {
+    const sw = slabWidths[i];
+    ctx.fillStyle = slabColors[i];
+    ctx.fillRect(cursorX, 0, sw, size);
+
+    // Subtle vertical tonal sandstone wash spanning full height (zero horizontal seams)
+    const wash = ctx.createLinearGradient(cursorX, 0, cursorX + sw, 0);
+    wash.addColorStop(0.0, 'rgba(255, 249, 232, 0.14)');
+    wash.addColorStop(0.55, 'rgba(255, 249, 232, 0.0)');
+    wash.addColorStop(1.0, 'rgba(148, 108, 62, 0.08)');
+    ctx.fillStyle = wash;
+    ctx.fillRect(cursorX, 0, sw, size);
+
+    const bl = bumpLevels[i];
+    bctx.fillStyle = `rgb(${bl}, ${bl}, ${bl})`;
+    bctx.fillRect(cursorX, 0, sw, size);
+
+    cursorX += sw;
+  }
+
+  // Subtle desert sand grain spanning full height
+  for (let i = 0; i < 420; i++) {
+    const gx = (i * 193 + 11) % size;
+    const gy = (i * 281 + 23) % size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 248, 228, 0.09)' : 'rgba(138, 96, 52, 0.07)';
+    ctx.fillRect(gx, gy, 3, 2);
+    bctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.06)' : 'rgba(90, 90, 90, 0.07)';
+    bctx.fillRect(gx, gy, 3, 2);
+  }
+
+  // Subtle warm vertical slab joints only (seamless wrap at x = 0 / 512)
+  const seamPositions = [0, 132, 252, 386];
+  for (const sx of seamPositions) {
+    const drawSeam = (px: number) => {
+      ctx.fillStyle = 'rgba(255, 249, 232, 0.28)';
+      ctx.fillRect(px + 1.5, 0, 2, size);
+      ctx.fillStyle = 'rgba(136, 98, 56, 0.28)';
+      ctx.fillRect(px - 1.5, 0, 3, size);
+
+      bctx.fillStyle = '#ebebeb';
+      bctx.fillRect(px + 1.5, 0, 2, size);
+      bctx.fillStyle = '#888888';
+      bctx.fillRect(px - 1.5, 0, 3, size);
+    };
+
+    drawSeam(sx);
+    if (sx === 0) drawSeam(size);
+  }
+
+  const colorTex = new THREE.CanvasTexture(c);
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+  colorTex.wrapS = THREE.RepeatWrapping;
+  colorTex.wrapT = THREE.ClampToEdgeWrapping;
+  colorTex.anisotropy = maxAnisotropy;
+  colorTex.needsUpdate = true;
+
+  const bumpTex = new THREE.CanvasTexture(b);
+  bumpTex.wrapS = THREE.RepeatWrapping;
+  bumpTex.wrapT = THREE.ClampToEdgeWrapping;
   bumpTex.anisotropy = maxAnisotropy;
   bumpTex.needsUpdate = true;
 
@@ -1403,6 +1487,47 @@ function createWorldScaledBoxGeometry(
   return geo;
 }
 
+function createCarvedStairStepGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  uTileWidth = 3.2,
+  uOffset = 0,
+): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(width, height, depth);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const wideAlongZ = depth > width;
+
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+
+    if (wideAlongZ) {
+      if (ny > 0.5) {
+        uv.setXY(i, (pz + depth * 0.5) / uTileWidth + uOffset, (px + width * 0.5) / width);
+      } else if (nx > 0.5) {
+        uv.setXY(i, (pz + depth * 0.5) / uTileWidth + uOffset, (py + height * 0.5) / height);
+      } else {
+        uv.setXY(i, (px + width * 0.5) / uTileWidth + uOffset, (py + height * 0.5) / height);
+      }
+    } else if (ny > 0.5) {
+      uv.setXY(i, (px + width * 0.5) / uTileWidth + uOffset, (pz + depth * 0.5) / depth);
+    } else if (nx > 0.5) {
+      uv.setXY(i, (pz + depth * 0.5) / uTileWidth + uOffset, (py + height * 0.5) / height);
+    } else {
+      uv.setXY(i, (px + width * 0.5) / uTileWidth + uOffset, (py + height * 0.5) / height);
+    }
+  }
+
+  uv.needsUpdate = true;
+  return geo;
+}
+
 function createPointedBannerGeometry(width: number, height: number): THREE.BufferGeometry {
   const hw = width * 0.5;
   const tipY = -height;
@@ -1672,6 +1797,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const sandstoneTrim = createWeatheredSandstoneTextures(maxAnisotropy, true);
   const sandstonePlain = createWeatheredSandstoneTextures(maxAnisotropy, false);
   const stepPaverTextures = createStoneStepPaverTextures(maxAnisotropy);
+  const singleCourseStairTextures = createSingleCourseStairTextures(maxAnisotropy);
   const mosaicTextures = createRoyalMosaicTextures(maxAnisotropy);
   const miniMosaicTextures = createMiniMosaicTextures(maxAnisotropy);
   const waterTex = createCanalWaterTexture(maxAnisotropy);
@@ -1693,6 +1819,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     sandstonePlain.bumpTex,
     stepPaverTextures.colorTex,
     stepPaverTextures.bumpTex,
+    singleCourseStairTextures.colorTex,
+    singleCourseStairTextures.bumpTex,
     mosaicTextures.colorTex,
     mosaicTextures.bumpTex,
     miniMosaicTextures.colorTex,
@@ -1749,7 +1877,15 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const stepPaverMat = new THREE.MeshStandardMaterial({
     map: stepPaverTextures.colorTex,
     bumpMap: stepPaverTextures.bumpTex,
-    bumpScale: 0.075,
+    bumpScale: 0.05,
+    color: 0xfbf2e0,
+    roughness: 0.86,
+    metalness: 0.0,
+  });
+  const stairStepMat = new THREE.MeshStandardMaterial({
+    map: singleCourseStairTextures.colorTex,
+    bumpMap: singleCourseStairTextures.bumpTex,
+    bumpScale: 0.055,
     color: 0xfbf2e0,
     roughness: 0.86,
     metalness: 0.0,
@@ -2720,15 +2856,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const stepH = ((s + 1) / (stepCount + 0.35)) * 1.64;
       const sx = -3.63 + s * 0.36;
       const step = new THREE.Mesh(
-        createWorldScaledBoxGeometry(
-          0.37,
-          stepH,
-          widthZ - 0.68,
-          2.5,
-          (s * 0.36) / 2.5 + (s % 2) * 0.28,
-          0,
-        ),
-        stepPaverMat,
+        createCarvedStairStepGeometry(0.37, stepH, widthZ - 0.68, 3.2, s * 0.37),
+        stairStepMat,
       );
       step.position.set(sx, stepH * 0.5, 0);
       step.castShadow = !isSoftwareGl;
@@ -2862,15 +2991,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     for (let s = 0; s < 2; s++) {
       const sh = (s + 1) * 0.17;
       const step = new THREE.Mesh(
-        createWorldScaledBoxGeometry(
-          0.38,
-          sh,
-          widthZ - 0.12,
-          2.5,
-          (s * 0.36) / 2.5 + (s % 2) * 0.28,
-          0,
-        ),
-        stepPaverMat,
+        createCarvedStairStepGeometry(0.38, sh, widthZ - 0.12, 3.2, s * 0.37),
+        stairStepMat,
       );
       step.position.set(-3.66 + s * 0.36, sh * 0.5, 0);
       step.castShadow = !isSoftwareGl;
@@ -2905,15 +3027,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const stepH = 0.36 + ((s + 1) / outerSteps) * (1.6 - 0.36);
       const sx = 2.2 + s * 0.38;
       const step = new THREE.Mesh(
-        createWorldScaledBoxGeometry(
-          0.39,
-          stepH,
-          widthZ - 0.68,
-          2.5,
-          (s * 0.38) / 2.5 + (s % 2) * 0.28,
-          0,
-        ),
-        stepPaverMat,
+        createCarvedStairStepGeometry(0.39, stepH, widthZ - 0.68, 3.2, s * 0.37),
+        stairStepMat,
       );
       step.position.set(sx, stepH * 0.5, 0);
       step.castShadow = !isSoftwareGl;
@@ -3425,15 +3540,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         const stepH = 1.62 + ((st + 1) / 5) * 0.68;
         const stepX = sideSign * (4.58 - st * 0.49);
         const step = new THREE.Mesh(
-          createWorldScaledBoxGeometry(
-            0.52,
-            stepH,
-            3.1,
-            2.5,
-            (st * 0.49) / 2.5 + (st % 2) * 0.28,
-            0,
-          ),
-          stepPaverMat,
+          createCarvedStairStepGeometry(0.52, stepH, 3.1, 3.2, st * 0.37),
+          stairStepMat,
         );
         step.position.set(stepX, stepH * 0.5, 1.65);
         step.castShadow = !isSoftwareGl;
@@ -3775,6 +3883,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       masonryTrimMat.color.setHex(0x988ea6);
       masonryPlainMat.color.setHex(0x988ea6);
       stepPaverMat.color.setHex(0x7a708a);
+      stairStepMat.color.setHex(0x7a708a);
       capStoneMat.color.setHex(0x7a708a);
       turquoiseTrimMat.color.setHex(0x2dd4bf);
       turquoiseTrimMat.emissiveIntensity = 0.48;
@@ -3802,6 +3911,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       masonryTrimMat.color.setHex(0xfaf0dc);
       masonryPlainMat.color.setHex(0xfaf0dc);
       stepPaverMat.color.setHex(0xfbf2e0);
+      stairStepMat.color.setHex(0xfbf2e0);
       capStoneMat.color.setHex(0xe9cb9b);
       turquoiseTrimMat.color.setHex(0x50b8ad);
       turquoiseTrimMat.emissiveIntensity = 0.12;
