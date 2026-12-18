@@ -3452,8 +3452,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       stairPier.receiveShadow = !isSoftwareGl;
       bridge.add(stairPier);
 
-      const stairPierTrim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 0.84), turquoiseTrimMat);
-      stairPierTrim.position.set(2.72, 0.34, sideZ);
+      const stairPierTrim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 0.74), turquoiseTrimMat);
+      stairPierTrim.position.set(2.72, 0.34, sideZ + Math.sign(sideZ) * 0.05);
       bridge.add(stairPierTrim);
 
       const stairPierCap = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.16, 0.92), capStoneMat);
@@ -3678,15 +3678,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     landing.receiveShadow = !isSoftwareGl;
     westGate.add(landing);
 
-    const centerArch = new THREE.Mesh(createArchSpanGeometry(5.0, 5.1, 0, 1.55, 2.2, 1.5), masonryTrimMat);
+    const centerArch = new THREE.Mesh(createArchSpanGeometry(5.0, 5.1, 0, 1.55, 2.2, 1.5), masonryPlainMat);
     centerArch.castShadow = !isSoftwareGl;
     centerArch.receiveShadow = !isSoftwareGl;
     westGate.add(centerArch);
 
     for (const sideX of [-4.2, 4.2]) {
-      const sideArch = new THREE.Mesh(createArchSpanGeometry(3.6, 4.2, 0, 0.95, 1.85, 1.3), masonryTrimMat);
+      const sideArch = new THREE.Mesh(createArchSpanGeometry(3.6, 4.2, 0, 0.95, 1.85, 1.3), masonryPlainMat);
       sideArch.position.x = sideX;
       sideArch.castShadow = !isSoftwareGl;
+      sideArch.receiveShadow = !isSoftwareGl;
       westGate.add(sideArch);
 
       const pier = new THREE.Mesh(
@@ -3701,13 +3702,53 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       collar.position.set(sideX * 0.64, 4.7, 0);
       westGate.add(collar);
 
-      const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.62, 1.58), capStoneMat);
-      merlon.position.set(sideX * 0.64, 5.55, 0);
-      westGate.add(merlon);
+      const px = sideX * 0.64;
+
+      // 1. Overhanging beveled sandstone cornice directly above the pier
+      const pierCornice = new THREE.Mesh(
+        new THREE.BoxGeometry(1.38, 0.16, 1.84),
+        capStoneMat,
+      );
+      pierCornice.position.set(px, 5.34, 0);
+      pierCornice.castShadow = !isSoftwareGl;
+      pierCornice.receiveShadow = !isSoftwareGl;
+      westGate.add(pierCornice);
+
+      // 2. Sculpted upper crown block (stepped slightly inward)
+      const crownBase = new THREE.Mesh(
+        createCarvedStairStepGeometry(1.22, 0.44, 1.62, 1.6, sideX > 0 ? 0.25 : 0.05),
+        ruinStoneMat,
+      );
+      crownBase.position.set(px, 5.64, 0);
+      crownBase.castShadow = !isSoftwareGl;
+      crownBase.receiveShadow = !isSoftwareGl;
+      westGate.add(crownBase);
+
+      // 3. Recessed turquoise accent inlay centered on the front & back of the crown
+      const crownInlay = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.22, 1.66),
+        turquoiseTrimMat,
+      );
+      crownInlay.position.set(px, 5.64, 0);
+      westGate.add(crownInlay);
+
+      // 4. Twin stepped crenellation teeth crowning the left & right corners of each pier
+      for (const toothOffset of [-0.38, 0.38]) {
+        const tooth = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.24, 1.56),
+          capStoneMat,
+        );
+        tooth.position.set(px + toothOffset, 5.98, 0);
+        tooth.castShadow = !isSoftwareGl;
+        tooth.receiveShadow = !isSoftwareGl;
+        westGate.add(tooth);
+      }
     }
 
-    const centerCap = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.28, 1.74), capStoneMat);
-    centerCap.position.set(0, 5.2, 0);
+    const centerCap = new THREE.Mesh(new THREE.BoxGeometry(4.24, 0.22, 1.58), capStoneMat);
+    centerCap.position.set(0, 5.19, 0);
+    centerCap.castShadow = !isSoftwareGl;
+    centerCap.receiveShadow = !isSoftwareGl;
     westGate.add(centerCap);
 
     const smallBannerGeo = createPointedBannerGeometry(0.8, 2.35);
