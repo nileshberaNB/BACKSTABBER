@@ -3219,7 +3219,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   // ---------------------------------------------------------------------------
   const balusterPositions: Array<{ pos: THREE.Vector3; rotY: number }> = [];
   const bridgeArchSpanGeo = createArchSpanGeometry(5.8, 1.5, -2.4, 1.95, -1.05, 4.45);
-  const causewayArchSpanGeo = createArchSpanGeometry(5.2, 0.22, -2.4, 1.65, -1.75, 4.3);
+  const causewayArchSpanGeo = createArchSpanGeometry(4.8, -0.02, -2.42, 1.55, -1.78, 4.32);
   const portalArchGeo = createArchSpanGeometry(4.4, 4.62, 1.64, 1.38, 3.02, 0.74);
 
   const buildGatewayBridge = (angleRad: number) => {
@@ -3364,114 +3364,101 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     bridge.position.set(midR * Math.cos(angleRad), 0, midR * Math.sin(angleRad));
     bridge.rotation.y = -angleRad;
 
-    const widthZ = 4.35;
-
-    const innerAbutment = new THREE.Mesh(
-      createWorldScaledBoxGeometry(0.9, 2.45, widthZ, 2.6),
-      masonryPlainMat,
-    );
-    innerAbutment.position.set(-3.45, -1.22, 0);
-    bridge.add(innerAbutment);
+    const widthZ = 4.4;
 
     const entryContact = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.6, widthZ + 1.1),
+      new THREE.PlaneGeometry(2.4, widthZ + 1.0),
       contactRadialMat,
     );
     entryContact.rotation.x = -Math.PI / 2;
-    entryContact.position.set(-3.15, 0.01, 0);
+    entryContact.position.set(-3.45, 0.01, 0);
     bridge.add(entryContact);
 
-    // 2 crisp entry steps climbing cleanly onto raised deck, clear of corner bollards
-    for (let s = 0; s < 2; s++) {
-      const sh = (s + 1) * 0.17;
-      const step = new THREE.Mesh(
-        createCarvedStairStepGeometry(0.38, sh, widthZ - 0.12, 3.2, s * 0.37),
-        stairStepMat,
-      );
-      step.position.set(-3.66 + s * 0.36, sh * 0.5, 0);
-      step.castShadow = !isSoftwareGl;
-      step.receiveShadow = !isSoftwareGl;
-      bridge.add(step);
-    }
+    const innerAbutment = new THREE.Mesh(
+      createWorldScaledBoxGeometry(0.95, 2.42, widthZ, 2.6),
+      masonryPlainMat,
+    );
+    innerAbutment.position.set(-3.02, -1.24, 0);
+    bridge.add(innerAbutment);
 
     const archSub = new THREE.Mesh(causewayArchSpanGeo, masonryPlainMat);
-    archSub.position.set(-0.5, 0, 0);
+    archSub.position.set(-0.65, 0, 0);
     archSub.castShadow = !isSoftwareGl;
     archSub.receiveShadow = !isSoftwareGl;
     bridge.add(archSub);
 
     const deck = new THREE.Mesh(
-      createWorldScaledBoxGeometry(5.25, 0.16, widthZ + 0.18, 2.5),
+      createWorldScaledBoxGeometry(5.18, 0.16, widthZ - 0.04, 2.5),
       stepPaverMat,
     );
-    deck.position.set(-0.5, 0.28, 0);
+    deck.position.set(-0.89, -0.04, 0);
     deck.castShadow = !isSoftwareGl;
     deck.receiveShadow = !isSoftwareGl;
     bridge.add(deck);
 
+    for (const sideZ of [-2.02, 2.02]) {
+      const curb = new THREE.Mesh(
+        createCarvedStairStepGeometry(4.82, 0.28, 0.36, 3.2, sideZ > 0 ? 0.25 : 0),
+        ruinStoneMat,
+      );
+      curb.position.set(-0.8, 0.14, sideZ);
+      curb.castShadow = !isSoftwareGl;
+      curb.receiveShadow = !isSoftwareGl;
+      bridge.add(curb);
+
+      const cornerPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.46), capStoneMat);
+      cornerPlinth.position.set(-3.46, 0.17, sideZ);
+      cornerPlinth.castShadow = !isSoftwareGl;
+      cornerPlinth.receiveShadow = !isSoftwareGl;
+      bridge.add(cornerPlinth);
+
+      const curbShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.56, 0.44), capStoneMat);
+      curbShoulder.position.set(1.58, 0.28, sideZ);
+      curbShoulder.castShadow = !isSoftwareGl;
+      curbShoulder.receiveShadow = !isSoftwareGl;
+      bridge.add(curbShoulder);
+    }
+
     const outerAbutment = new THREE.Mesh(
-      createWorldScaledBoxGeometry(2.15, 2.5, widthZ + 1.4, 2.6),
+      createWorldScaledBoxGeometry(2.35, 2.45, widthZ + 0.9, 2.6),
       masonryPlainMat,
     );
-    outerAbutment.position.set(3.05, -1.2, 0);
+    outerAbutment.position.set(2.78, -1.22, 0);
     bridge.add(outerAbutment);
 
-    const outerSteps = 5;
+    const outerSteps = 6;
     for (let s = 0; s < outerSteps; s++) {
-      const stepH = 0.36 + ((s + 1) / outerSteps) * (1.6 - 0.36);
-      const sx = 2.2 + s * 0.38;
+      const stepH = ((s + 1) / outerSteps) * 1.61;
+      const sx = 1.66 + (s + 0.5) * 0.35;
       const step = new THREE.Mesh(
-        createCarvedStairStepGeometry(0.39, stepH, widthZ - 0.68, 3.2, s * 0.37),
+        createCarvedStairStepGeometry(0.36, stepH, 3.84, 3.2, s * 0.37),
         stairStepMat,
       );
       step.position.set(sx, stepH * 0.5, 0);
       step.castShadow = !isSoftwareGl;
       step.receiveShadow = !isSoftwareGl;
       bridge.add(step);
-
-      for (const sideZ of [-widthZ * 0.5 + 0.18, widthZ * 0.5 - 0.18]) {
-        const cheekH = stepH + 0.38;
-        const cheekBlock = new THREE.Mesh(
-          createWorldScaledBoxGeometry(0.4, cheekH, 0.36, 2.6, (s * 0.38) / 2.6, 0),
-          masonryPlainMat,
-        );
-        cheekBlock.position.set(sx, cheekH * 0.5, sideZ);
-        cheekBlock.castShadow = !isSoftwareGl;
-        cheekBlock.receiveShadow = !isSoftwareGl;
-        bridge.add(cheekBlock);
-
-        const cheekCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.48), capStoneMat);
-        cheekCap.position.set(sx, cheekH + 0.04, sideZ);
-        bridge.add(cheekCap);
-      }
     }
 
-    for (const sideZ of [-widthZ * 0.5 + 0.18, widthZ * 0.5 - 0.18]) {
-      const curb = new THREE.Mesh(
-        createWorldScaledBoxGeometry(5.15, 0.38, 0.36, 2.6),
-        masonryPlainMat,
+    for (const sideZ of [-2.26, 2.26]) {
+      const stairPier = new THREE.Mesh(
+        createWorldScaledBoxGeometry(2.44, 4.18, 0.78, 5.5, 0, 0, true),
+        masonryTrimMat,
       );
-      curb.position.set(-0.5, 0.55, sideZ);
-      curb.castShadow = !isSoftwareGl;
-      bridge.add(curb);
+      stairPier.position.set(2.72, -0.35, sideZ);
+      stairPier.castShadow = !isSoftwareGl;
+      stairPier.receiveShadow = !isSoftwareGl;
+      bridge.add(stairPier);
 
-      const curbCap = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.08, 0.42), capStoneMat);
-      curbCap.position.set(-0.5, 0.78, sideZ);
-      bridge.add(curbCap);
+      const stairPierTrim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 0.84), turquoiseTrimMat);
+      stairPierTrim.position.set(2.72, 0.34, sideZ);
+      bridge.add(stairPierTrim);
 
-      for (const bx of [-2.88, 1.88]) {
-        const bollard = new THREE.Mesh(
-          createWorldScaledBoxGeometry(0.52, 0.74, 0.52, 2.6),
-          masonryPlainMat,
-        );
-        bollard.position.set(bx, 0.73, sideZ);
-        bollard.castShadow = !isSoftwareGl;
-        bridge.add(bollard);
-
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.6), capStoneMat);
-        cap.position.set(bx, 1.16, sideZ);
-        bridge.add(cap);
-      }
+      const stairPierCap = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.16, 0.92), capStoneMat);
+      stairPierCap.position.set(2.72, 1.82, sideZ);
+      stairPierCap.castShadow = !isSoftwareGl;
+      stairPierCap.receiveShadow = !isSoftwareGl;
+      bridge.add(stairPierCap);
     }
 
     root.add(bridge);
@@ -3506,8 +3493,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   );
   root.add(outerCanalBaseWall);
 
-  const wfGap = 0.082;
-  const cwGap = 0.066;
+  const wfGap = 0.092;
+  const cwGap = 0.094;
   const outerWallArcs: Array<[number, number]> = [
     [wfGap, Math.PI / 4 - cwGap],
     [Math.PI / 4 + cwGap, Math.PI - wfGap],
@@ -3566,8 +3553,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     gate.position.set(gateR * Math.cos(angle), 1.6, gateR * Math.sin(angle));
     gate.rotation.y = -angle + Math.PI / 2;
 
-    const landing = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.14, 5.4), capStoneMat);
-    landing.position.set(0, 0.07, -2.1);
+    const landing = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.14, 4.64), capStoneMat);
+    landing.position.set(0, 0.07, -1.72);
     landing.receiveShadow = !isSoftwareGl;
     gate.add(landing);
 
@@ -3684,8 +3671,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     westContact.position.set(0, 0.012, -0.2);
     westGate.add(westContact);
 
-    const landing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 4.8), capStoneMat);
-    landing.position.set(0, 0.07, -1.9);
+    const landing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 4.34), capStoneMat);
+    landing.position.set(0, 0.07, -1.67);
     landing.receiveShadow = !isSoftwareGl;
     westGate.add(landing);
 
@@ -3912,48 +3899,48 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     for (const sx of [-1.92, 1.92]) {
       const sideSign = Math.sign(sx);
       const chuteWall = new THREE.Mesh(
-        createWorldScaledBoxGeometry(0.76, 3.6, 9.4, 5.5, 0, 0, true),
+        createWorldScaledBoxGeometry(0.76, 3.6, 8.6, 5.5, 0, 0, true),
         masonryTrimMat,
       );
-      chuteWall.position.set(sx, 0.35, 4.6);
+      chuteWall.position.set(sx, 0.35, 5.0);
       chuteWall.castShadow = !isSoftwareGl;
       chuteWall.receiveShadow = !isSoftwareGl;
       wfGroup.add(chuteWall);
 
-      const chuteCollar = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 9.46), turquoiseTrimMat);
-      chuteCollar.position.set(sx, 1.92, 4.6);
+      const chuteCollar = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 8.66), turquoiseTrimMat);
+      chuteCollar.position.set(sx, 1.92, 5.0);
       wfGroup.add(chuteCollar);
 
-      const chuteCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 9.6), capStoneMat);
-      chuteCap.position.set(sx, 2.22, 4.6);
+      const chuteCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 8.8), capStoneMat);
+      chuteCap.position.set(sx, 2.22, 5.0);
       chuteCap.castShadow = !isSoftwareGl;
       wfGroup.add(chuteCap);
 
       // Sculpted sandstone front spillway pier with beveled cap and potted agave
       const pierX = sideSign * 2.02;
       const frontPier = new THREE.Mesh(
-        createWorldScaledBoxGeometry(0.92, 3.85, 0.92, 5.5, 0, 0, true),
+        createWorldScaledBoxGeometry(1.04, 4.1, 1.24, 5.5, 0, 0, true),
         masonryTrimMat,
       );
-      frontPier.position.set(pierX, 0.48, 0.35);
+      frontPier.position.set(pierX, 0.5, -0.46);
       frontPier.castShadow = !isSoftwareGl;
       frontPier.receiveShadow = !isSoftwareGl;
       wfGroup.add(frontPier);
 
       const frontPierCollar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.96, 0.22, 0.96),
+        new THREE.BoxGeometry(1.1, 0.24, 1.3),
         turquoiseTrimMat,
       );
-      frontPierCollar.position.set(pierX, 2.04, 0.35);
+      frontPierCollar.position.set(pierX, 2.08, -0.46);
       wfGroup.add(frontPierCollar);
 
-      const frontPierCap = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.22, 1.06), capStoneMat);
-      frontPierCap.position.set(pierX, 2.5, 0.35);
+      const frontPierCap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.22, 1.4), capStoneMat);
+      frontPierCap.position.set(pierX, 2.66, -0.46);
       frontPierCap.castShadow = !isSoftwareGl;
       wfGroup.add(frontPierCap);
 
       const pierAgave = buildPottedAgave();
-      pierAgave.position.set(pierX, 2.61, 0.35);
+      pierAgave.position.set(pierX, 2.77, -0.46);
       wfGroup.add(pierAgave);
 
       // 5 clean wide terrace steps descending gracefully beside each spillway
