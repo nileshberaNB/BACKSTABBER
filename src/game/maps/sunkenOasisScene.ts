@@ -4563,65 +4563,61 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     return { group, legs, neckGroup };
   };
 
-  const caravanConfigs: Array<{
+  const camelSpawns: Array<{
     orbitRadius: number;
-    direction: 1 | -1;
+    angle: number;
     angularSpeed: number;
-    startAngle: number;
-    spacing: number;
-    scales: number[];
-    blueFirst: boolean;
+    direction: 1 | -1;
+    scale: number;
+    useBlueBlanket: boolean;
+    phase: number;
   }> = [
-    {
-      orbitRadius: 58,
-      direction: 1,
-      angularSpeed: 0.015,
-      startAngle: 0.65,
-      spacing: 0.068,
-      scales: [1.25, 1.18, 1.12],
-      blueFirst: true,
-    },
-    {
-      orbitRadius: 67,
-      direction: -1,
-      angularSpeed: 0.013,
-      startAngle: 3.78,
-      spacing: 0.062,
-      scales: [1.28, 1.2, 1.14],
-      blueFirst: false,
-    },
+    // Loose pair 1 — Northeast / East Fortress dunes (clockwise)
+    { orbitRadius: 57, angle: 0.48, angularSpeed: 0.015, direction: 1, scale: 1.3, useBlueBlanket: true, phase: 0.0 },
+    { orbitRadius: 60.5, angle: 0.34, angularSpeed: 0.015, direction: 1, scale: 1.18, useBlueBlanket: false, phase: 1.4 },
+
+    // Solo wanderer — Southeast dunes (counter-clockwise, slightly farther out)
+    { orbitRadius: 74, angle: 1.48, angularSpeed: 0.011, direction: -1, scale: 1.34, useBlueBlanket: false, phase: 2.3 },
+
+    // Solo wanderer — South / Southwest dunes (clockwise)
+    { orbitRadius: 63, angle: 2.52, angularSpeed: 0.014, direction: 1, scale: 1.24, useBlueBlanket: true, phase: 0.9 },
+
+    // Loose pair 2 — West Triple-Bay Arch dunes (counter-clockwise)
+    { orbitRadius: 66, angle: 3.68, angularSpeed: 0.013, direction: -1, scale: 1.28, useBlueBlanket: false, phase: 1.8 },
+    { orbitRadius: 70.5, angle: 3.84, angularSpeed: 0.013, direction: -1, scale: 1.16, useBlueBlanket: true, phase: 3.1 },
+
+    // Solo wanderer — Northwest high dunes (clockwise, silhouette on outer ridge)
+    { orbitRadius: 82, angle: 4.82, angularSpeed: 0.01, direction: 1, scale: 1.36, useBlueBlanket: true, phase: 2.6 },
+
+    // Solo wanderer — North / Northeast dunes (counter-clockwise)
+    { orbitRadius: 60, angle: 5.65, angularSpeed: 0.014, direction: -1, scale: 1.2, useBlueBlanket: false, phase: 0.5 },
   ];
 
-  for (const caravan of caravanConfigs) {
-    for (let i = 0; i < caravan.scales.length; i++) {
-      const angle = caravan.startAngle - i * caravan.spacing * caravan.direction;
-      const useBlue = caravan.blueFirst ? i % 2 === 0 : i % 2 === 1;
-      const camel = buildLowPolyCamel(caravan.scales[i], useBlue);
-      camel.group.position.set(
-        caravan.orbitRadius * Math.cos(angle),
-        sampleDuneHeight(caravan.orbitRadius, angle) - 0.04,
-        caravan.orbitRadius * Math.sin(angle),
-      );
-      const nextA = angle + caravan.direction * 0.02;
-      _camelNextTarget.set(
-        caravan.orbitRadius * Math.cos(nextA),
-        sampleDuneHeight(caravan.orbitRadius, nextA) - 0.04,
-        caravan.orbitRadius * Math.sin(nextA),
-      );
-      camel.group.lookAt(_camelNextTarget);
-      root.add(camel.group);
-
-      camelRigs.push({
-        group: camel.group,
-        orbitRadius: caravan.orbitRadius,
-        angle,
-        angularSpeed: caravan.angularSpeed,
-        direction: caravan.direction,
-        phase: i * 1.45 + (caravan.direction > 0 ? 0 : 2.1),
-        legs: camel.legs,
-        neckGroup: camel.neckGroup,
-      });
-    }
+  for (const cfg of camelSpawns) {
+    const { group, legs, neckGroup } = buildLowPolyCamel(cfg.scale, cfg.useBlueBlanket);
+    group.position.set(
+      cfg.orbitRadius * Math.cos(cfg.angle),
+      sampleDuneHeight(cfg.orbitRadius, cfg.angle) - 0.04,
+      cfg.orbitRadius * Math.sin(cfg.angle),
+    );
+    const nextA = cfg.angle + cfg.direction * 0.02;
+    _camelNextTarget.set(
+      cfg.orbitRadius * Math.cos(nextA),
+      sampleDuneHeight(cfg.orbitRadius, nextA) - 0.04,
+      cfg.orbitRadius * Math.sin(nextA),
+    );
+    group.lookAt(_camelNextTarget);
+    root.add(group);
+    camelRigs.push({
+      group,
+      orbitRadius: cfg.orbitRadius,
+      angle: cfg.angle,
+      angularSpeed: cfg.angularSpeed,
+      direction: cfg.direction,
+      phase: cfg.phase,
+      legs,
+      neckGroup,
+    });
   }
 
   // Baseline Night Mode warm accent lights near bridges (expanded in Pass 3)
