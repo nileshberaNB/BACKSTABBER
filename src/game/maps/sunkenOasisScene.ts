@@ -3287,7 +3287,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       createWorldScaledBoxGeometry(2.2, 2.45, widthZ, 2.6),
       masonryPlainMat,
     );
-    stairAbutment.position.set(-2.72, -1.22, 0);
+    stairAbutment.position.set(-2.72, -1.25, 0);
     bridge.add(stairAbutment);
 
     const entryContact = new THREE.Mesh(
@@ -3300,7 +3300,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     const stepCount = 6;
     for (let s = 0; s < stepCount; s++) {
-      const stepH = ((s + 1) / (stepCount + 0.35)) * 1.64;
+      const stepH = ((s + 1) / (stepCount + 1)) * 1.64;
       const sx = -3.63 + s * 0.36;
       const step = new THREE.Mesh(
         createCarvedStairStepGeometry(0.37, stepH, widthZ - 0.68, 3.2, s * 0.37),
@@ -4404,16 +4404,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     [76, 33.4, 1.18],
     [118, 31.0, 1.1],
     [150, 31.6, 1.2],
-    [164, 33.2, 1.04],
+    [158, 31.2, 1.06],
     [198, 31.4, 1.14],
     [212, 33.4, 1.05],
     [238, 32.2, 1.16],
-    [254, 34.0, 1.08],
-    [284, 33.6, 1.18],
+    [249, 31.6, 1.08],
+    [289, 31.6, 1.16],
     [300, 31.4, 1.1],
     [328, 31.2, 1.22],
-    [344, 33.5, 1.04],
-    [12, 33.2, 1.12],
+    [338, 31.2, 1.06],
+    [17, 31.4, 1.12],
     [96, 33.8, 1.12],
   ];
   palmPlacements.forEach(([deg, r, sc], idx) => {
