@@ -2476,6 +2476,16 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     roughness: 0.78,
     flatShading: true,
   });
+  const camelShadowMat = new THREE.MeshBasicMaterial({
+    map: contactRadialTex,
+    color: 0x5c3618,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   const blueBannerMat = new THREE.MeshStandardMaterial({
     map: blueBannerTex,
     roughness: 0.84,
@@ -4466,6 +4476,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const camelUpperLegGeo = new THREE.BoxGeometry(0.16, 0.58, 0.18);
   const camelLowerLegGeo = new THREE.BoxGeometry(0.12, 0.58, 0.14);
   const camelHoofGeo = new THREE.BoxGeometry(0.18, 0.09, 0.22);
+  const camelContactShadowGeo = new THREE.PlaneGeometry(1.45, 2.45);
+  const camelCastShadowGeo = new THREE.PlaneGeometry(1.75, 3.15);
 
   const buildLowPolyCamel = (
     scale: number,
@@ -4491,6 +4503,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       useBlueBlanket ? camelBlanketBlueMat : camelBlanketTealMat,
     );
     blanket.position.set(0, 1.5, -0.04);
+    blanket.castShadow = !isSoftwareGl;
     group.add(blanket);
 
     const blanketTrim = new THREE.Mesh(camelTrimGeo, camelGoldTrimMat);
@@ -4530,6 +4543,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const tail = new THREE.Mesh(camelTailGeo, camelDarkMat);
     tail.position.set(0, 1.24, -0.82);
     tail.rotation.x = 0.25;
+    tail.castShadow = !isSoftwareGl;
     group.add(tail);
 
     const legs: THREE.Group[] = [];
@@ -4545,19 +4559,35 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
       const upperLeg = new THREE.Mesh(camelUpperLegGeo, camelFurMat);
       upperLeg.position.set(0, -0.28, 0);
+      upperLeg.castShadow = !isSoftwareGl;
       legGroup.add(upperLeg);
 
       const lowerLeg = new THREE.Mesh(camelLowerLegGeo, camelDarkMat);
       lowerLeg.position.set(0, -0.8, 0);
+      lowerLeg.castShadow = !isSoftwareGl;
       legGroup.add(lowerLeg);
 
       const hoof = new THREE.Mesh(camelHoofGeo, camelDarkMat);
       hoof.position.set(0, -1.08, 0.02);
+      hoof.castShadow = !isSoftwareGl;
       legGroup.add(hoof);
 
       group.add(legGroup);
       legs.push(legGroup);
     }
+
+    // Tight contact shadow directly beneath the camel's body and hooves
+    const contactShadow = new THREE.Mesh(camelContactShadowGeo, camelShadowMat);
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.set(0, 0.08, 0.08);
+    group.add(contactShadow);
+
+    // Elongated sunlit cast shadow offset slightly to the side/rear on the dune
+    const castShadow = new THREE.Mesh(camelCastShadowGeo, camelShadowMat);
+    castShadow.rotation.x = -Math.PI / 2;
+    castShadow.position.set(0.55, 0.07, -0.22);
+    castShadow.rotation.z = 0.24;
+    group.add(castShadow);
 
     group.scale.setScalar(scale);
     return { group, legs, neckGroup };
@@ -4671,6 +4701,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelBlanketBlueMat.color.setHex(0x1f3668);
       camelBlanketTealMat.color.setHex(0x255e5c);
       camelGoldTrimMat.color.setHex(0x8c7b4d);
+      camelShadowMat.color.setHex(0x161426);
+      camelShadowMat.opacity = 0.36;
       for (const l of nightAccentLights) l.visible = true;
     } else {
       floorMat.color.setHex(0xffffff);
@@ -4713,6 +4745,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelBlanketBlueMat.color.setHex(0x2b5ab0);
       camelBlanketTealMat.color.setHex(0x3fa89e);
       camelGoldTrimMat.color.setHex(0xebd07a);
+      camelShadowMat.color.setHex(0x5c3618);
+      camelShadowMat.opacity = 0.52;
       for (const l of nightAccentLights) l.visible = false;
     }
   };
