@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -14,18 +15,28 @@ interface ClientSession {
   ws: WebSocket;
   playerId: string;
   roomCode: string | null;
+  reconnectToken: string;
+  msgCount: number;
+  msgWindowStart: number;
+  isAlive: boolean;
+}
+
+interface PendingReconnect {
+  token: string;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 interface RoomEntry {
   sim: RoomSimulation;
   clients: Map<string, WebSocket>;
+  pendingReconnects: Map<string, PendingReconnect>;
 }
 
 const rooms = new Map<string, RoomEntry>();
 const sessions = new Map<WebSocket, ClientSession>();
 let playerSeq = 1;
 
-function generateRoomCode(): string {
+function generateRoomCode(): string | null {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   for (let attempt = 0; attempt < 50; attempt++) {
     let code = '';
@@ -34,7 +45,7 @@ function generateRoomCode(): string {
     }
     if (!rooms.has(code)) return code;
   }
-  return 'CYBR';
+  return null;
 }
 
 function sendJson(ws: WebSocket, msg: ServerMessage): void {
@@ -58,10 +69,16 @@ function leaveCurrentRoom(session: ClientSession): void {
   session.roomCode = null;
   if (!room) return;
 
+  const pending = room.pendingReconnects.get(session.playerId);
+  if (pending) {
+    clearTimeout(pending.timer);
+    room.pendingReconnects.delete(session.playerId);
+  }
+
   room.clients.delete(session.playerId);
   room.sim.removePlayer(session.playerId, Date.now());
 
-  if (room.clients.size === 0) {
+  if (room.clients.size === 0 && room.pendingReconnects.size === 0) {
     rooms.delete(room.sim.code);
   } else {
     broadcastRoom(room, {
@@ -71,6 +88,35 @@ function leaveCurrentRoom(session: ClientSession): void {
   }
 }
 
+function handleUnexpectedDisconnect(session: ClientSession): void {
+  if (!session.roomCode) return;
+  const roomCode = session.roomCode;
+  const room = rooms.get(roomCode);
+  session.roomCode = null;
+  if (!room) return;
+  if (room.clients.get(session.playerId) !== session.ws) return;
+
+  room.clients.delete(session.playerId);
+  if (room.pendingReconnects.has(session.playerId)) return;
+
+  const playerId = session.playerId;
+  const token = session.reconnectToken;
+  const timer = setTimeout(() => {
+    room.pendingReconnects.delete(playerId);
+    room.sim.removePlayer(playerId, Date.now());
+    if (room.clients.size === 0 && room.pendingReconnects.size === 0) {
+      rooms.delete(roomCode);
+    } else {
+      broadcastRoom(room, {
+        type: 'ROOM_SNAPSHOT',
+        snapshot: room.sim.getSnapshot(Date.now()),
+      });
+    }
+  }, 10_000);
+
+  room.pendingReconnects.set(playerId, { token, timer });
+}
+
 function isValidMapId(id: unknown): id is ArenaMapId {
   return id === 'sports_yard' || id === 'sunken_oasis';
 }
@@ -78,6 +124,7 @@ function isValidMapId(id: unknown): id is ArenaMapId {
 function createRoomEntry(code: string, mapId: ArenaMapId = 'sports_yard'): RoomEntry {
   const entry: RoomEntry = {
     clients: new Map(),
+    pendingReconnects: new Map(),
     sim: new RoomSimulation(
       code,
       (event: GameEvent) => {
@@ -111,6 +158,10 @@ function handleMessage(session: ClientSession, raw: string): void {
     case 'CREATE_ROOM': {
       leaveCurrentRoom(session);
       const code = generateRoomCode();
+      if (!code) {
+        sendJson(session.ws, { type: 'ERROR', message: 'Servers busy, please try again.' });
+        return;
+      }
       const mapId: ArenaMapId = isValidMapId(msg.mapId) ? msg.mapId : 'sports_yard';
       const room = createRoomEntry(code, mapId);
       const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now);
@@ -123,6 +174,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       sendJson(session.ws, {
         type: 'JOINED_ROOM',
         playerId: session.playerId,
+        reconnectToken: session.reconnectToken,
         snapshot: room.sim.getSnapshot(now),
       });
       break;
@@ -154,6 +206,38 @@ function handleMessage(session: ClientSession, raw: string): void {
       sendJson(session.ws, {
         type: 'JOINED_ROOM',
         playerId: session.playerId,
+        reconnectToken: session.reconnectToken,
+        snapshot,
+      });
+      broadcastRoom(room, { type: 'ROOM_SNAPSHOT', snapshot });
+      break;
+    }
+
+    case 'RECONNECT_ROOM': {
+      leaveCurrentRoom(session);
+      const code = String(msg.code ?? '')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .slice(0, 4);
+      const room = rooms.get(code);
+      const playerId = String(msg.playerId ?? '');
+      const token = String(msg.reconnectToken ?? '');
+      const pending = room?.pendingReconnects.get(playerId);
+      if (!room || !pending || pending.token !== token) {
+        sendJson(session.ws, { type: 'ERROR', message: 'Reconnect expired.' });
+        return;
+      }
+      clearTimeout(pending.timer);
+      room.pendingReconnects.delete(playerId);
+      session.playerId = playerId;
+      session.reconnectToken = pending.token;
+      session.roomCode = room.sim.code;
+      room.clients.set(session.playerId, session.ws);
+      const snapshot = room.sim.getSnapshot(now);
+      sendJson(session.ws, {
+        type: 'JOINED_ROOM',
+        playerId: session.playerId,
+        reconnectToken: session.reconnectToken,
         snapshot,
       });
       broadcastRoom(room, { type: 'ROOM_SNAPSHOT', snapshot });
@@ -299,7 +383,7 @@ function handleMessage(session: ClientSession, raw: string): void {
 async function startServer(): Promise<void> {
   const app = express();
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, rooms: rooms.size });
@@ -321,23 +405,56 @@ async function startServer(): Promise<void> {
       ws,
       playerId: `p-${playerSeq++}-${Math.random().toString(36).slice(2, 6)}`,
       roomCode: null,
+      reconnectToken: crypto.randomBytes(16).toString('hex'),
+      msgCount: 0,
+      msgWindowStart: Date.now(),
+      isAlive: true,
     };
     sessions.set(ws, session);
 
+    ws.on('pong', () => {
+      session.isAlive = true;
+    });
+
     ws.on('message', (data) => {
+      const now = Date.now();
+      if (now - session.msgWindowStart >= 1000) {
+        session.msgWindowStart = now;
+        session.msgCount = 0;
+      }
+      session.msgCount++;
+      if (session.msgCount > 120) {
+        ws.close(1008, 'Rate limit exceeded');
+        return;
+      }
+      if (session.msgCount > 60) {
+        return;
+      }
       handleMessage(session, typeof data === 'string' ? data : data.toString('utf8'));
     });
 
     ws.on('close', () => {
-      leaveCurrentRoom(session);
+      handleUnexpectedDisconnect(session);
       sessions.delete(ws);
     });
 
     ws.on('error', () => {
-      leaveCurrentRoom(session);
+      handleUnexpectedDisconnect(session);
       sessions.delete(ws);
     });
   });
+
+  // 25-second WebSocket heartbeat to drop dead sockets promptly
+  setInterval(() => {
+    for (const session of sessions.values()) {
+      if (!session.isAlive) {
+        session.ws.terminate();
+        continue;
+      }
+      session.isAlive = false;
+      session.ws.ping();
+    }
+  }, 25_000);
 
   // Authoritative 20Hz simulation & broadcast loop
   let lastTick = Date.now();
@@ -347,7 +464,7 @@ async function startServer(): Promise<void> {
     lastTick = now;
 
     for (const [code, room] of rooms.entries()) {
-      if (room.clients.size === 0) {
+      if (room.clients.size === 0 && room.pendingReconnects.size === 0) {
         rooms.delete(code);
         continue;
       }

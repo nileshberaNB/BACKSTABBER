@@ -185,6 +185,7 @@ export type GameEvent =
 export type ClientMessage =
   | { type: 'CREATE_ROOM'; name: string; mapId?: ArenaMapId }
   | { type: 'JOIN_ROOM'; code: string; name: string }
+  | { type: 'RECONNECT_ROOM'; code: string; playerId: string; reconnectToken: string }
   | { type: 'SET_FILL_BOTS'; enabled: boolean }
   | { type: 'SET_MAP'; mapId: ArenaMapId }
   | { type: 'START_MATCH' }
@@ -198,7 +199,7 @@ export type ClientMessage =
   | { type: 'USE_PUNCH'; targetId: string };
 
 export type ServerMessage =
-  | { type: 'JOINED_ROOM'; playerId: string; snapshot: RoomSnapshot }
+  | { type: 'JOINED_ROOM'; playerId: string; reconnectToken?: string; snapshot: RoomSnapshot }
   | { type: 'ROOM_SNAPSHOT'; snapshot: RoomSnapshot }
   | { type: 'GAME_EVENT'; event: GameEvent }
   | { type: 'ERROR'; message: string };

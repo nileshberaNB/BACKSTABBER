@@ -12,6 +12,40 @@ import type { ClientMessage, GameEvent, RoomSnapshot, ServerMessage } from './sh
 
 type AppMode = 'menu' | 'solo' | 'multiplayer';
 
+interface ReconnectSession {
+  code: string;
+  playerId: string;
+  reconnectToken: string;
+}
+
+const RECONNECT_STORAGE_KEY = 'backstabber_reconnect';
+
+function readStoredReconnectSession(): ReconnectSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(RECONNECT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ReconnectSession>;
+    if (
+      parsed &&
+      typeof parsed.code === 'string' &&
+      parsed.code.length === 4 &&
+      typeof parsed.playerId === 'string' &&
+      parsed.playerId.length > 0 &&
+      typeof parsed.reconnectToken === 'string' &&
+      parsed.reconnectToken.length > 0
+    ) {
+      return {
+        code: parsed.code,
+        playerId: parsed.playerId,
+        reconnectToken: parsed.reconnectToken,
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BackstabberEngine | null>(null);
@@ -98,6 +132,9 @@ export default function App() {
   const graphicsQualityRef = useRef<'high' | 'low'>(graphicsQuality);
   const selectedMapRef = useRef<ArenaMapId>(selectedMap);
   const feedbackTimerRef = useRef<number | null>(null);
+  const reconnectSessionRef = useRef<ReconnectSession | null>(readStoredReconnectSession());
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef<number>(0);
 
   modeRef.current = mode;
   localIdRef.current = localPlayerId;
@@ -235,18 +272,45 @@ export default function App() {
     soloSimRef.current = null;
   }, []);
 
-  const closeSocket = useCallback(() => {
+  const saveReconnectSession = useCallback((session: ReconnectSession) => {
+    reconnectSessionRef.current = session;
+    try {
+      window.sessionStorage.setItem(RECONNECT_STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const clearReconnectSession = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    reconnectAttemptRef.current = 0;
+    reconnectSessionRef.current = null;
+    try {
+      window.sessionStorage.removeItem(RECONNECT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const closeSocket = useCallback((sendLeave = true) => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
     const ws = wsRef.current;
     if (ws) {
+      wsRef.current = null;
       try {
-        if (ws.readyState === WebSocket.OPEN) {
+        if (sendLeave && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'LEAVE_ROOM' } satisfies ClientMessage));
         }
         ws.close();
       } catch {
         // Ignore close errors
       }
-      wsRef.current = null;
     }
   }, []);
 
@@ -472,6 +536,7 @@ export default function App() {
   }, [snapshot, localPlayerId]);
 
   const startSoloMatch = useCallback(() => {
+    clearReconnectSession();
     closeSocket();
     stopSoloLoop();
     setError(null);
@@ -517,10 +582,13 @@ export default function App() {
   }, [closeSocket, playerName, processGameEvent, stopSoloLoop]);
 
   const openMultiplayerSocket = useCallback(
-    (onOpenMsg: ClientMessage) => {
+    (onOpenMsg: ClientMessage, isReconnectAttempt = false) => {
       stopSoloLoop();
-      closeSocket();
-      setError(null);
+      closeSocket(!isReconnectAttempt);
+      if (!isReconnectAttempt) {
+        reconnectAttemptRef.current = 0;
+      }
+      setError(isReconnectAttempt ? 'Connection lost. Reconnecting...' : null);
       setConnecting(true);
       engineRef.current?.audio.unlock();
 
@@ -543,6 +611,18 @@ export default function App() {
           return;
         }
         if (msg.type === 'JOINED_ROOM') {
+          reconnectAttemptRef.current = 0;
+          if (reconnectTimerRef.current !== null) {
+            window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
+          }
+          if (msg.reconnectToken) {
+            saveReconnectSession({
+              code: msg.snapshot.code,
+              playerId: msg.playerId,
+              reconnectToken: msg.reconnectToken,
+            });
+          }
           if (msg.snapshot.mapId !== selectedMapRef.current) {
             setActiveArenaMap(msg.snapshot.mapId);
             selectedMapRef.current = msg.snapshot.mapId;
@@ -568,19 +648,56 @@ export default function App() {
         } else if (msg.type === 'GAME_EVENT') {
           processGameEvent(msg.event);
         } else if (msg.type === 'ERROR') {
+          if (msg.message === 'Reconnect expired.') {
+            clearReconnectSession();
+            closeSocket(false);
+            setConnecting(false);
+            setMode('menu');
+            setSnapshot(null);
+            setLocalPlayerId(null);
+          }
           setError(msg.message);
         }
       };
 
       ws.onerror = () => {
-        setConnecting(false);
-        setError('Unable to reach multiplayer server. Try Solo Arena or retry.');
+        if (!reconnectSessionRef.current) {
+          setConnecting(false);
+          setError('Unable to reach multiplayer server. Try Solo Arena or retry.');
+        }
       };
 
       ws.onclose = () => {
-        setConnecting(false);
         if (wsRef.current === ws) {
           wsRef.current = null;
+          const saved = reconnectSessionRef.current;
+          if (saved) {
+            const backoffDelays = [1000, 2000, 4000];
+            const attempt = reconnectAttemptRef.current;
+            if (attempt < backoffDelays.length) {
+              reconnectAttemptRef.current = attempt + 1;
+              setConnecting(true);
+              setError('Connection lost. Reconnecting...');
+              reconnectTimerRef.current = window.setTimeout(() => {
+                reconnectTimerRef.current = null;
+                const latest = reconnectSessionRef.current;
+                if (!latest) return;
+                openMultiplayerSocket(
+                  {
+                    type: 'RECONNECT_ROOM',
+                    code: latest.code,
+                    playerId: latest.playerId,
+                    reconnectToken: latest.reconnectToken,
+                  },
+                  true,
+                );
+              }, backoffDelays[attempt]);
+              return;
+            }
+            clearReconnectSession();
+          }
+
+          setConnecting(false);
           if (modeRef.current === 'multiplayer') {
             setMode('menu');
             setSnapshot(null);
@@ -590,16 +707,32 @@ export default function App() {
         }
       };
     },
-    [closeSocket, processGameEvent, stopSoloLoop],
+    [clearReconnectSession, closeSocket, processGameEvent, saveReconnectSession, stopSoloLoop],
   );
 
+  // Resume active room session automatically after tab refresh (within 10s server grace window)
+  useEffect(() => {
+    const saved = reconnectSessionRef.current;
+    if (!saved || wsRef.current || modeRef.current !== 'menu') return;
+    openMultiplayerSocket(
+      {
+        type: 'RECONNECT_ROOM',
+        code: saved.code,
+        playerId: saved.playerId,
+        reconnectToken: saved.reconnectToken,
+      },
+      true,
+    );
+  }, [openMultiplayerSocket]);
+
   const handleCreateRoom = useCallback(() => {
+    clearReconnectSession();
     openMultiplayerSocket({
       type: 'CREATE_ROOM',
       name: playerName.trim() || 'Guest',
       mapId: selectedMapRef.current,
     });
-  }, [openMultiplayerSocket, playerName]);
+  }, [clearReconnectSession, openMultiplayerSocket, playerName]);
 
   const handleSetRoomMap = useCallback(
     (mapId: ArenaMapId) => {
@@ -620,10 +753,12 @@ export default function App() {
       setError('Enter a 4-letter room code.');
       return;
     }
+    clearReconnectSession();
     openMultiplayerSocket({ type: 'JOIN_ROOM', code: clean, name: playerName.trim() || 'Guest' });
-  }, [joinCode, openMultiplayerSocket, playerName]);
+  }, [clearReconnectSession, joinCode, openMultiplayerSocket, playerName]);
 
   const handleLeaveToMenu = useCallback(() => {
+    clearReconnectSession();
     stopSoloLoop();
     closeSocket();
     setMode('menu');
@@ -635,7 +770,7 @@ export default function App() {
     setDecoyReveal(null);
     setCanPunchDisplace(false);
     setError(null);
-  }, [closeSocket, stopSoloLoop]);
+  }, [clearReconnectSession, closeSocket, stopSoloLoop]);
 
   const handlePlayAgain = useCallback(() => {
     if (mode === 'solo') {
