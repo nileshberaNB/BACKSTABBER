@@ -2069,10 +2069,10 @@ export class BackstabberEngine {
     }
 
     const movedDist = Math.hypot(this.localX - prevX, this.localZ - prevZ);
-    if (movedDist > 0.002 && this.localAlive && !isKnockedBack) {
+    if (movedDist > 0.002 && this.localAlive && !isKnockedBack && !isDashing) {
       this.localWalkBob += movedDist * 3.1;
       this.localStepAccum += movedDist;
-      if (this.localStepAccum >= 2.05) {
+      if (this.localStepAccum >= 2.12) {
         this.localStepAccum = 0;
         this.audio.playLocalFootstep();
       }
@@ -2282,7 +2282,7 @@ export class BackstabberEngine {
           vis.smoothFwd < -0.25 && Math.abs(vis.smoothFwd) >= Math.abs(vis.smoothStrafe);
         vis.walkPhase += (isBackpedaling ? -1 : 1) * frameDist * 3.2;
         vis.stepAccum += frameDist;
-        if (vis.stepAccum >= 1.75) {
+        if (vis.stepAccum >= 2.12) {
           vis.stepAccum = 0;
           this.audio.playSpatialFootstep(id, vis.curX, vis.curY, vis.curZ, vis.avatar.isDecoy ? 0.55 : 0.78);
         }

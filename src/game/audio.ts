@@ -15,6 +15,7 @@ export class SpatialAudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private panners: Map<string, EntityPanner> = new Map();
   private muted = false;
+  private stepParity = 0;
 
   // Rear-danger continuous modulated pulse chain
   private rearOscMain: OscillatorNode | null = null;
@@ -199,7 +200,84 @@ export class SpatialAudioEngine {
   }
 
   /**
-   * Plays a synthesized directional cyber-footstep via the entity's HRTF PannerNode.
+   * Three-layer rubber-soled athletic sneaker footstep (purely noise-based):
+   * 1) Muted heel impact: 70ms lowpass 180Hz (Q 0.8), 4ms attack, 65ms exponential decay
+   * 2) Rubber sole grip: 50ms bandpass 750Hz (Q 1.0) offset +8ms
+   * 3) Toe-off scuff: 35ms bandpass 1800Hz (Q 1.3) offset +22ms
+   * With ±12% filter cutoff jitter and alternating left/right gain (0.85 vs 1.0).
+   */
+  private triggerSneakerFootstep(destination: AudioNode, scale: number): void {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+
+    const isPrimaryFoot = this.stepParity++ % 2 === 0;
+    const stepWeight = (isPrimaryFoot ? 1.0 : 0.85) * scale;
+    const heelJitter = 0.88 + Math.random() * 0.24;
+    const gripJitter = 0.88 + Math.random() * 0.24;
+    const scuffJitter = 0.88 + Math.random() * 0.24;
+
+    // Layer 1: Muted Heel Impact (70ms lowpass @ 180Hz)
+    const heelSrc = this.ctx.createBufferSource();
+    heelSrc.buffer = this.noiseBuffer;
+
+    const heelFilter = this.ctx.createBiquadFilter();
+    heelFilter.type = 'lowpass';
+    heelFilter.frequency.setValueAtTime(180 * heelJitter, t);
+    heelFilter.Q.setValueAtTime(0.8, t);
+
+    const heelGain = this.ctx.createGain();
+    heelGain.gain.setValueAtTime(0.001, t);
+    heelGain.gain.linearRampToValueAtTime(0.18 * stepWeight, t + 0.004);
+    heelGain.gain.exponentialRampToValueAtTime(0.001, t + 0.069);
+
+    heelSrc.connect(heelFilter);
+    heelFilter.connect(heelGain);
+    heelGain.connect(destination);
+    heelSrc.start(t, Math.random() * 0.5, 0.07);
+
+    // Layer 2: Rubber Sole Grip (50ms bandpass @ 750Hz, offset +8ms)
+    const gripTime = t + 0.008;
+    const gripSrc = this.ctx.createBufferSource();
+    gripSrc.buffer = this.noiseBuffer;
+
+    const gripFilter = this.ctx.createBiquadFilter();
+    gripFilter.type = 'bandpass';
+    gripFilter.frequency.setValueAtTime(750 * gripJitter, gripTime);
+    gripFilter.Q.setValueAtTime(1.0, gripTime);
+
+    const gripGain = this.ctx.createGain();
+    gripGain.gain.setValueAtTime(0.001, gripTime);
+    gripGain.gain.linearRampToValueAtTime(0.08 * stepWeight, gripTime + 0.004);
+    gripGain.gain.exponentialRampToValueAtTime(0.001, gripTime + 0.05);
+
+    gripSrc.connect(gripFilter);
+    gripFilter.connect(gripGain);
+    gripGain.connect(destination);
+    gripSrc.start(gripTime, Math.random() * 0.5, 0.052);
+
+    // Layer 3: Toe-Off Scuff (35ms bandpass @ 1800Hz, offset +22ms)
+    const scuffTime = t + 0.022;
+    const scuffSrc = this.ctx.createBufferSource();
+    scuffSrc.buffer = this.noiseBuffer;
+
+    const scuffFilter = this.ctx.createBiquadFilter();
+    scuffFilter.type = 'bandpass';
+    scuffFilter.frequency.setValueAtTime(1800 * scuffJitter, scuffTime);
+    scuffFilter.Q.setValueAtTime(1.3, scuffTime);
+
+    const scuffGain = this.ctx.createGain();
+    scuffGain.gain.setValueAtTime(0.001, scuffTime);
+    scuffGain.gain.linearRampToValueAtTime(0.035 * stepWeight, scuffTime + 0.003);
+    scuffGain.gain.exponentialRampToValueAtTime(0.001, scuffTime + 0.035);
+
+    scuffSrc.connect(scuffFilter);
+    scuffFilter.connect(scuffGain);
+    scuffGain.connect(destination);
+    scuffSrc.start(scuffTime, Math.random() * 0.5, 0.038);
+  }
+
+  /**
+   * Plays a synthesized directional athletic sneaker footstep via the entity's HRTF PannerNode.
    */
   playSpatialFootstep(entityId: string, x: number, y: number, z: number, volume = 0.72): void {
     if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
@@ -215,63 +293,12 @@ export class SpatialAudioEngine {
       panner.setPosition(x, y + 0.25, z);
     }
 
-    // Crisp filtered noise burst (metallic cyber-floor boot tap)
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(750 + Math.random() * 280, t);
-    filter.Q.setValueAtTime(2.6, t);
-
-    const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.exponentialRampToValueAtTime(volume, t + 0.008);
-    env.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-
-    src.connect(filter);
-    filter.connect(env);
-    env.connect(panner);
-
-    src.start(t, Math.random() * 0.4, 0.1);
-
-    // Subtle low heel thump for proximity clarity
-    const thump = this.ctx.createOscillator();
-    thump.type = 'triangle';
-    thump.frequency.setValueAtTime(125 + Math.random() * 20, t);
-    thump.frequency.exponentialRampToValueAtTime(48, t + 0.06);
-
-    const thumpGain = this.ctx.createGain();
-    thumpGain.gain.setValueAtTime(volume * 0.45, t);
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
-
-    thump.connect(thumpGain);
-    thumpGain.connect(panner);
-    thump.start(t);
-    thump.stop(t + 0.07);
+    this.triggerSneakerFootstep(panner, volume * 1.15);
   }
 
   playLocalFootstep(): void {
     if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
-    const t = this.ctx.currentTime;
-
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(520 + Math.random() * 140, t);
-    filter.Q.setValueAtTime(2.0, t);
-
-    const env = this.ctx.createGain();
-    env.gain.setValueAtTime(0.001, t);
-    env.gain.exponentialRampToValueAtTime(0.11, t + 0.008);
-    env.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
-
-    src.connect(filter);
-    filter.connect(env);
-    env.connect(this.masterGain);
-    src.start(t, Math.random() * 0.5, 0.08);
+    this.triggerSneakerFootstep(this.masterGain, 0.9);
   }
 
   /**

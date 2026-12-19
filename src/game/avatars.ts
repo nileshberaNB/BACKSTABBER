@@ -488,6 +488,16 @@ export function createAgentAvatar(
     }),
   );
 
+  const outsoleMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.9,
+      metalness: 0.04,
+      transparent: false,
+      opacity: 1.0,
+    }),
+  );
+
   const packMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -535,7 +545,46 @@ export function createAgentAvatar(
     group.add(shadowMesh);
   }
 
-  // 2. Chunky Articulated Legs with Athletic Shorts & Cute Sneakers (grounded cleanly at y = 0)
+  // Shared sculpted low-poly team sneaker geometries (grounded cleanly at y = 0)
+  const outsoleGeo = trackGeo(new THREE.CapsuleGeometry(0.094, 0.105, 4, 10));
+  const midsoleGeo = trackGeo(new THREE.CapsuleGeometry(0.096, 0.105, 4, 10));
+  const toeBumperGeo = trackGeo(new THREE.BoxGeometry(0.138, 0.026, 0.044));
+
+  // Side-silhouette shape (sx = forward toward -Z after +90deg Y rotation, sy = height above midsole)
+  const upperShape = new THREE.Shape();
+  upperShape.moveTo(-0.095, 0);
+  upperShape.lineTo(0.142, 0);
+  upperShape.lineTo(0.152, 0.024);
+  upperShape.lineTo(0.118, 0.056);
+  upperShape.lineTo(0.042, 0.088);
+  upperShape.lineTo(0.012, 0.126);
+  upperShape.lineTo(-0.026, 0.096);
+  upperShape.lineTo(-0.072, 0.132);
+  upperShape.lineTo(-0.096, 0.112);
+  upperShape.lineTo(-0.1, 0.042);
+  upperShape.closePath();
+
+  const sneakerUpperGeo = trackGeo(
+    new THREE.ExtrudeGeometry(upperShape, {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelThickness: 0.01,
+      bevelSize: 0.01,
+      bevelSegments: 1,
+      curveSegments: 2,
+    }),
+  );
+  // Center extrusion depth around X = 0 after rotating +90deg around Y
+  sneakerUpperGeo.translate(0, 0, -0.08);
+  sneakerUpperGeo.rotateY(Math.PI / 2);
+
+  const heelCollarGeo = trackGeo(new THREE.CylinderGeometry(0.084, 0.092, 0.054, 10));
+  const heelTabGeo = trackGeo(new THREE.BoxGeometry(0.064, 0.032, 0.018));
+  const eyestayGeo = trackGeo(new THREE.BoxGeometry(0.084, 0.016, 0.122));
+  const laceBarGeo = trackGeo(new THREE.BoxGeometry(0.092, 0.012, 0.015));
+  const sideStripeGeo = trackGeo(new THREE.BoxGeometry(0.008, 0.022, 0.082));
+
+  // 2. Chunky Articulated Legs with Athletic Shorts & Sculpted Team Sneakers (grounded cleanly at y = 0)
   const buildLeg = (xOffset: number): { hip: THREE.Group; knee: THREE.Group } => {
     const pivot = new THREE.Group();
     pivot.position.set(xOffset, 0.68, 0);
@@ -578,30 +627,73 @@ export function createAgentAvatar(
     sock.position.y = -0.21;
     kneePivot.add(sock);
 
-    // Chunky athletic sneaker: white rubber sole + colored upper + rounded toe cap
-    const sole = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.22, 0.075, 0.34)),
-      soleMat,
-    );
-    sole.position.set(0, -0.36, -0.05);
-    sole.castShadow = !isDecoy;
-    kneePivot.add(sole);
+    // Dark rubber outsole tread (0.016 tall, grounded at y = 0 in avatar space)
+    const outsole = new THREE.Mesh(outsoleGeo, outsoleMat);
+    outsole.rotation.x = Math.PI / 2;
+    outsole.scale.set(1.0, 0.95, 0.085);
+    outsole.position.set(0, -0.392, -0.038);
+    kneePivot.add(outsole);
 
-    const sneakerBody = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.2, 0.11, 0.28)),
-      sneakerUpperMat,
-    );
-    sneakerBody.position.set(0, -0.285, -0.04);
+    // Chunky bright white cushioned midsole (0.05 tall)
+    const midsole = new THREE.Mesh(midsoleGeo, soleMat);
+    midsole.rotation.x = Math.PI / 2;
+    midsole.scale.set(1.0, 0.96, 0.26);
+    midsole.position.set(0, -0.359, -0.038);
+    midsole.castShadow = !isDecoy;
+    kneePivot.add(midsole);
+
+    // Dark rubber front toe bumper
+    const toeBumper = new THREE.Mesh(toeBumperGeo, outsoleMat);
+    toeBumper.position.set(0, -0.348, -0.164);
+    toeBumper.rotation.x = 0.34;
+    kneePivot.add(toeBumper);
+
+    // Sculpted team-colored extruded sneaker upper
+    const sneakerBody = new THREE.Mesh(sneakerUpperGeo, sneakerUpperMat);
+    sneakerBody.position.set(0, -0.336, -0.02);
     sneakerBody.castShadow = !isDecoy;
     kneePivot.add(sneakerBody);
 
-    const toeCap = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.098, 10, 8)),
-      soleMat,
-    );
-    toeCap.scale.set(1.0, 0.62, 0.9);
-    toeCap.position.set(0, -0.305, -0.16);
-    kneePivot.add(toeCap);
+    // Team-colored ankle collar wrapping the bottom of the white sock + white heel counter tab
+    const heelCollar = new THREE.Mesh(heelCollarGeo, sneakerUpperMat);
+    heelCollar.position.set(0, -0.228, 0.026);
+    heelCollar.castShadow = !isDecoy;
+    kneePivot.add(heelCollar);
+
+    const heelTab = new THREE.Mesh(heelTabGeo, whiteTrimMat);
+    heelTab.position.set(0, -0.224, 0.078);
+    kneePivot.add(heelTab);
+
+    // Dark navy eyestay / tongue strip + 3 crisp horizontal white lace bars
+    const eyestay = new THREE.Mesh(eyestayGeo, packMat);
+    eyestay.position.set(0, -0.238, -0.074);
+    eyestay.rotation.x = 0.51;
+    kneePivot.add(eyestay);
+
+    const lacePositions: Array<[number, number]> = [
+      [-0.218, -0.038],
+      [-0.236, -0.072],
+      [-0.254, -0.106],
+    ];
+    for (let l = 0; l < lacePositions.length; l++) {
+      const [ly, lz] = lacePositions[l];
+      const lace = new THREE.Mesh(laceBarGeo, whiteTrimMat);
+      lace.position.set(0, ly, lz);
+      lace.rotation.x = 0.51;
+      kneePivot.add(lace);
+    }
+
+    // Two angled athletic white side stripes flush on both outer and inner sides
+    const stripeZ = [-0.014, -0.05];
+    for (let s = 0; s < stripeZ.length; s++) {
+      const leftStripe = new THREE.Mesh(sideStripeGeo, whiteTrimMat);
+      leftStripe.position.set(-0.091, -0.292, stripeZ[s]);
+      leftStripe.rotation.x = -0.62;
+      const rightStripe = new THREE.Mesh(sideStripeGeo, whiteTrimMat);
+      rightStripe.position.set(0.091, -0.292, stripeZ[s]);
+      rightStripe.rotation.x = -0.62;
+      kneePivot.add(leftStripe, rightStripe);
+    }
 
     return { hip: pivot, knee: kneePivot };
   };
@@ -1027,6 +1119,7 @@ export function createAgentAvatar(
       headwearMat,
       sneakerUpperMat,
       soleMat,
+      outsoleMat,
       packMat,
       backPlateMat,
     ];
