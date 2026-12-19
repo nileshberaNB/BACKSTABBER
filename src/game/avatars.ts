@@ -409,9 +409,9 @@ export function createAgentAvatar(
       color: hoodieCol,
       roughness: 0.78,
       metalness: 0.02,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
-      emissive: isDecoy ? hoodieCol : new THREE.Color(0x000000),
+      emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }),
   );
@@ -421,7 +421,7 @@ export function createAgentAvatar(
       color: secondaryCol,
       roughness: 0.62,
       metalness: 0.04,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
@@ -431,7 +431,7 @@ export function createAgentAvatar(
       color: shortsCol,
       roughness: 0.84,
       metalness: 0.02,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
@@ -441,7 +441,7 @@ export function createAgentAvatar(
       color: skinCol,
       roughness: 0.72,
       metalness: 0.0,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
@@ -451,7 +451,7 @@ export function createAgentAvatar(
       color: headwearCol,
       roughness: 0.52,
       metalness: 0.06,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
@@ -473,7 +473,7 @@ export function createAgentAvatar(
       color: sneakerCol,
       roughness: 0.45,
       metalness: 0.05,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
@@ -483,7 +483,7 @@ export function createAgentAvatar(
       color: 0xfffdf7,
       roughness: 0.42,
       metalness: 0.02,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
@@ -493,23 +493,10 @@ export function createAgentAvatar(
       color: 0x1e293b,
       roughness: 0.48,
       metalness: 0.18,
-      transparent: isDecoy,
+      transparent: false,
       opacity: 1.0,
     }),
   );
-
-  const decoyBodyMats: THREE.MeshStandardMaterial[] = isDecoy
-    ? [
-        hoodieMat,
-        whiteTrimMat,
-        shortsMat,
-        skinMat,
-        headwearMat,
-        sneakerUpperMat,
-        soleMat,
-        packMat,
-      ]
-    : [];
 
   const eyeMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -1026,35 +1013,73 @@ export function createAgentAvatar(
   backPlateMesh.position.set(0, 0.08, 0.335);
   torsoGroup.add(backPlateMesh);
 
-  let glitchBarsGroup: THREE.Group | null = null;
-  const glitchBars: THREE.Mesh[] = [];
+  const glitchUniforms = {
+    uGlitchStrength: { value: 0 },
+    uGlitchTime: { value: 0 },
+  };
+
   if (isDecoy) {
-    glitchBarsGroup = new THREE.Group();
-    glitchBarsGroup.visible = false;
-    const barGeo = trackGeo(new THREE.PlaneGeometry(0.75, 0.035));
-    const barSpecs = [
-      { y: 1.28, z: 0.35, color: 0xa5f3fc }, // shoulder
-      { y: 0.94, z: -0.27, color: 0xffffff }, // torso
-      { y: 0.45, z: 0.18, color: 0xa5f3fc }, // leg
+    const glitchMats: THREE.Material[] = [
+      hoodieMat,
+      whiteTrimMat,
+      shortsMat,
+      skinMat,
+      headwearMat,
+      sneakerUpperMat,
+      soleMat,
+      packMat,
+      backPlateMat,
     ];
-    for (let i = 0; i < barSpecs.length; i++) {
-      const spec = barSpecs[i];
-      const barMat = trackMat(
-        new THREE.MeshBasicMaterial({
-          color: spec.color,
-          transparent: true,
-          opacity: 0.32,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          toneMapped: false,
-        }),
-      );
-      const bar = new THREE.Mesh(barGeo, barMat);
-      bar.position.set(0, spec.y, spec.z);
-      glitchBarsGroup.add(bar);
-      glitchBars.push(bar);
+    for (let i = 0; i < glitchMats.length; i++) {
+      const mat = glitchMats[i];
+      mat.customProgramCacheKey = () => 'decoy-tv-glitch';
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uGlitchStrength = glitchUniforms.uGlitchStrength;
+        shader.uniforms.uGlitchTime = glitchUniforms.uGlitchTime;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+uniform float uGlitchStrength;
+uniform float uGlitchTime;
+varying float vGlitchY;`,
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+vGlitchY = (modelMatrix * vec4(transformed, 1.0)).y;
+if (uGlitchStrength > 0.001) {
+  float band = floor(vGlitchY * 14.0 + floor(uGlitchTime * 24.0) * 1.7);
+  float h = fract(sin(band * 127.1 + floor(uGlitchTime * 28.0) * 311.7) * 43758.5453);
+  transformed.x += step(0.55, h) * (h - 0.77) * 0.28 * uGlitchStrength;
+}`,
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+uniform float uGlitchStrength;
+uniform float uGlitchTime;
+varying float vGlitchY;`,
+          )
+          .replace(
+            '#include <dithering_fragment>',
+            `if (uGlitchStrength > 0.001) {
+  float scan = sin(vGlitchY * 95.0 + uGlitchTime * 45.0) * 0.5 + 0.5;
+  float staticNoise = fract(sin(floor(vGlitchY * 40.0) * 91.7 + floor(uGlitchTime * 30.0) * 17.3) * 43758.5453);
+  gl_FragColor.rgb = mix(
+    gl_FragColor.rgb,
+    gl_FragColor.rgb * (0.72 + 0.28 * scan) + vec3(staticNoise * 0.16, staticNoise * 0.22, staticNoise * 0.26),
+    uGlitchStrength
+  );
+}
+#include <dithering_fragment>`,
+          );
+      };
+      mat.needsUpdate = true;
     }
-    bodyGroup.add(glitchBarsGroup);
   }
 
   let currentCode = initialCode;
@@ -1289,42 +1314,16 @@ export function createAgentAvatar(
         }
         const decoyAge = timeSec - decoyStartTime;
         const isGlitching =
-          (decoyAge >= 1.5 && decoyAge <= 1.64) || (decoyAge >= 4.0 && decoyAge <= 4.14);
+          (decoyAge >= 1.5 && decoyAge <= 1.66) || (decoyAge >= 4.0 && decoyAge <= 4.16);
+
+        bodyGroup.position.x = 0;
+        bodyGroup.scale.set(1, 1, 1);
 
         if (isGlitching) {
-          bodyGroup.position.x = Math.sin(timeSec * 160) * 0.032;
-          backPlateMesh.position.x = -bodyGroup.position.x * 0.6;
-          bodyGroup.scale.set(1, 1, 1);
-          headGroup.position.x = 0;
-
-          for (let i = 0; i < decoyBodyMats.length; i++) {
-            const mat = decoyBodyMats[i];
-            mat.emissive.setHex(0xa5f3fc);
-            mat.emissiveIntensity = 0.14;
-            mat.opacity = 0.91;
-          }
-
-          if (glitchBarsGroup) {
-            glitchBarsGroup.visible = true;
-            for (let i = 0; i < glitchBars.length; i++) {
-              glitchBars[i].position.x = Math.sin(timeSec * 210 + i * 2.1) * 0.08;
-            }
-          }
+          glitchUniforms.uGlitchStrength.value = 1.0;
+          glitchUniforms.uGlitchTime.value = timeSec;
         } else {
-          bodyGroup.position.x = 0;
-          backPlateMesh.position.x = 0;
-          bodyGroup.scale.set(1, 1, 1);
-          headGroup.position.x = 0;
-
-          for (let i = 0; i < decoyBodyMats.length; i++) {
-            const mat = decoyBodyMats[i];
-            mat.opacity = 1.0;
-            mat.emissiveIntensity = 0;
-          }
-
-          if (glitchBarsGroup) {
-            glitchBarsGroup.visible = false;
-          }
+          glitchUniforms.uGlitchStrength.value = 0.0;
         }
       }
     },
@@ -1334,11 +1333,6 @@ export function createAgentAvatar(
       group.remove(stunStarsGroup);
       stunFaceGroup.clear();
       headGroup.remove(stunFaceGroup);
-      if (glitchBarsGroup) {
-        glitchBarsGroup.clear();
-        bodyGroup.remove(glitchBarsGroup);
-      }
-      glitchBars.length = 0;
       stunStars.length = 0;
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
