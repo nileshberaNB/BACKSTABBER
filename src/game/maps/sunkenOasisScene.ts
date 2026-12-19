@@ -2061,6 +2061,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const wallMeshes: THREE.Mesh[] = [];
   const ownedTextures: THREE.Texture[] = [];
   const nightAccentLights: THREE.PointLight[] = [];
+  const lowDetailObjects: THREE.Object3D[] = [];
+  let lowGraphics = false;
+  let isNightMode = false;
 
   interface PalmRig {
     crown: THREE.Group;
@@ -2749,6 +2752,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       blade.castShadow = !isSoftwareGl;
       potGroup.add(blade);
     }
+    lowDetailObjects.push(potGroup);
     return potGroup;
   };
 
@@ -2860,6 +2864,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         const crateA = endA + 0.1;
         propCrate.position.set(propR * Math.cos(crateA), 0, propR * Math.sin(crateA));
         propCrate.rotation.y = -crateA + 0.25;
+        lowDetailObjects.push(propCrate);
         root.add(propCrate);
 
         const propPot = new THREE.Mesh(sharedAmphoraRoundGeo, clayTerracottaMat);
@@ -2867,6 +2872,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         propPot.position.set(propR * Math.cos(potA), 0, propR * Math.sin(potA));
         propPot.scale.setScalar(0.72);
         propPot.castShadow = !isSoftwareGl;
+        lowDetailObjects.push(propPot);
         root.add(propPot);
       }
     }
@@ -2941,18 +2947,21 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const jarTall = new THREE.Mesh(sharedAmphoraTallGeo, clayTerracottaMat);
       jarTall.position.set(0.68, 0, 0.46);
       jarTall.castShadow = !isSoftwareGl;
+      lowDetailObjects.push(jarTall);
       stallGroup.add(jarTall);
 
       const jarRound = new THREE.Mesh(sharedAmphoraRoundGeo, clayDarkMat);
       jarRound.position.set(1.12, 0, 0.54);
       jarRound.scale.setScalar(0.85);
       jarRound.castShadow = !isSoftwareGl;
+      lowDetailObjects.push(jarRound);
       stallGroup.add(jarRound);
 
       const jarSmall = new THREE.Mesh(sharedAmphoraRoundGeo, clayTerracottaMat);
       jarSmall.position.set(0.32, 0, 0.62);
       jarSmall.scale.setScalar(0.68);
       jarSmall.castShadow = !isSoftwareGl;
+      lowDetailObjects.push(jarSmall);
       stallGroup.add(jarSmall);
 
       root.add(stallGroup);
@@ -3218,6 +3227,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   stoneShaftInst.instanceMatrix.needsUpdate = true;
   stoneCapInst.instanceMatrix.needsUpdate = true;
   stoneRippleInst.instanceMatrix.needsUpdate = true;
+  lowDetailObjects.push(stoneRippleInst);
   root.add(stoneShaftInst, stoneCapInst, stoneRippleInst);
 
   // Canal reeds
@@ -3242,6 +3252,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
   }
   reedInst.instanceMatrix.needsUpdate = true;
+  lowDetailObjects.push(reedInst);
   root.add(reedInst);
 
   // Dry desert grass tufts
@@ -3264,6 +3275,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
   }
   grassInst.instanceMatrix.needsUpdate = true;
+  lowDetailObjects.push(grassInst);
   root.add(grassInst);
 
   // ---------------------------------------------------------------------------
@@ -4178,6 +4190,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       mist.position.set(mx, baseY, mz);
       mist.rotation.set(0, (m * 1.3) % 3, 0);
       mist.scale.set(bsx, bsy, bsz);
+      lowDetailObjects.push(mist);
       wfGroup.add(mist);
       foamRigs.push({
         mesh: mist,
@@ -4198,6 +4211,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       drop.position.set(sx, baseY, sz);
       drop.rotation.set(s * 0.8, s * 1.2, 0);
       drop.scale.setScalar(sc);
+      lowDetailObjects.push(drop);
       wfGroup.add(drop);
       foamRigs.push({
         mesh: drop,
@@ -4660,9 +4674,31 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   }
 
   // ---------------------------------------------------------------------------
-  // 11. Lifecycle Methods (setNightMode, update, dispose)
+  // 11. Lifecycle Methods (setNightMode, setLowGraphics, update, dispose)
   // ---------------------------------------------------------------------------
+  const applyNightLights = (): void => {
+    for (let i = 0; i < nightAccentLights.length; i++) {
+      // High Night Mode keeps all 4 bridge lights; Low Night Mode keeps 2 opposite core fills
+      nightAccentLights[i].visible = isNightMode && (!lowGraphics || i % 2 === 0);
+    }
+  };
+
+  const setLowGraphics = (enabled: boolean): void => {
+    lowGraphics = enabled;
+    for (let i = 0; i < lowDetailObjects.length; i++) {
+      lowDetailObjects[i].visible = !enabled;
+    }
+    applyNightLights();
+    waterMat.depthWrite = !enabled;
+    waterfallMat.depthWrite = !enabled;
+    foamMat.depthWrite = !enabled;
+    waterMat.needsUpdate = true;
+    waterfallMat.needsUpdate = true;
+    foamMat.needsUpdate = true;
+  };
+
   const setNightMode = (enabled: boolean): void => {
+    isNightMode = enabled;
     if (enabled) {
       floorMat.color.setHex(0x88849e);
       terraceSandMat.color.setHex(0x76728c);
@@ -4703,7 +4739,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelGoldTrimMat.color.setHex(0x8c7b4d);
       camelShadowMat.color.setHex(0x161426);
       camelShadowMat.opacity = 0.36;
-      for (const l of nightAccentLights) l.visible = true;
+      applyNightLights();
     } else {
       floorMat.color.setHex(0xffffff);
       terraceSandMat.color.setHex(0xf7e3c2);
@@ -4747,7 +4783,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelGoldTrimMat.color.setHex(0xebd07a);
       camelShadowMat.color.setHex(0x5c3618);
       camelShadowMat.opacity = 0.52;
-      for (const l of nightAccentLights) l.visible = false;
+      applyNightLights();
     }
   };
 
@@ -4851,6 +4887,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     wallMeshes.length = 0;
     nightAccentLights.length = 0;
+    lowDetailObjects.length = 0;
     palmRigs.length = 0;
     foamRigs.length = 0;
     desertCloudRigs.length = 0;
@@ -4863,6 +4900,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     root,
     wallMeshes,
     setNightMode,
+    setLowGraphics,
     update,
     dispose,
   };

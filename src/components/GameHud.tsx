@@ -36,6 +36,8 @@ interface GameHudProps {
   muted: boolean;
   mouseSensitivity: number;
   onMouseSensitivityChange: (value: number) => void;
+  graphicsQuality: 'high' | 'low';
+  onGraphicsQualityChange: (quality: 'high' | 'low') => void;
   eliminatedBy: string | null;
   decoyReveal: DecoyRevealBanner | null;
   canPunchDisplace: boolean;
@@ -64,6 +66,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   muted,
   mouseSensitivity,
   onMouseSensitivityChange,
+  graphicsQuality,
+  onGraphicsQualityChange,
   eliminatedBy,
   decoyReveal,
   canPunchDisplace,
@@ -735,6 +739,42 @@ export const GameHud: React.FC<GameHudProps> = ({
                 onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
                 className="w-full accent-sky-500 cursor-pointer"
               />
+            </div>
+
+            <div className="mt-3 px-4 py-2 rounded-2xl bg-white/80 border-2 border-white shadow-xs flex items-center gap-4">
+              <span className="text-xs md:text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+                GRAPHICS
+              </span>
+              <div
+                role="group"
+                aria-label="Graphics Quality"
+                className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+              >
+                <button
+                  type="button"
+                  aria-pressed={graphicsQuality === 'high'}
+                  onClick={() => onGraphicsQualityChange('high')}
+                  className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                    graphicsQuality === 'high'
+                      ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
+                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
+                  }`}
+                >
+                  High
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={graphicsQuality === 'low'}
+                  onClick={() => onGraphicsQualityChange('low')}
+                  className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                    graphicsQuality === 'low'
+                      ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-b-2 border-teal-600/80 shadow-sm'
+                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-emerald-50/70'
+                  }`}
+                >
+                  Low
+                </button>
+              </div>
             </div>
 
             <div className="mt-5 flex flex-col gap-3">

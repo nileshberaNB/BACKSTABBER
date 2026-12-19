@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   evaluatePunchTarget,
   forwardFromRotY,
+  hasWallLineOfSight,
   isOccludedBySmoke,
   normalizeAngle,
   resolveArenaCollision,
@@ -21,10 +22,6 @@ import type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/typ
 export type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/types.ts';
 
 // Pre-allocated scratch math objects (zero GC in render loop)
-const _rayOrigin = new THREE.Vector3();
-const _rayDir = new THREE.Vector3();
-const _raycaster = new THREE.Raycaster();
-const _vecA = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
 const _dashForward = new THREE.Vector3();
 const _dashRight = new THREE.Vector3();
@@ -606,6 +603,7 @@ export class BackstabberEngine {
    */
   public setGraphicsQuality(quality: 'high' | 'low'): void {
     this.graphicsQuality = quality;
+    const prevShadowEnabled = this.renderer.shadowMap.enabled;
     if (quality === 'low') {
       this.renderer.setPixelRatio(1);
       this.renderer.shadowMap.enabled = false;
@@ -615,7 +613,24 @@ export class BackstabberEngine {
       this.renderer.shadowMap.enabled = !this.isSoftwareGl;
       this.renderer.shadowMap.needsUpdate = true;
     }
+    if (this.renderer.shadowMap.enabled !== prevShadowEnabled) {
+      this.scene.traverse((obj) => {
+        if ('material' in obj && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of mats) {
+            if (mat && typeof mat === 'object' && 'needsUpdate' in mat) {
+              (mat as THREE.Material).needsUpdate = true;
+            }
+          }
+        }
+      });
+    }
     this.handleResize();
+    const low = quality === 'low';
+    if (this.activeMapId === 'sports_yard') {
+      this.sportsYardMap?.setLowGraphics?.(low);
+    }
+    this.customMap?.setLowGraphics?.(low);
   }
 
   /**
@@ -637,6 +652,7 @@ export class BackstabberEngine {
     if (mapId === 'sports_yard') {
       this.sportsYardGroup.visible = true;
       this.sportsYardMap?.setNightMode(this.currentNightMode);
+      this.sportsYardMap?.setLowGraphics?.(this.graphicsQuality === 'low');
       this.setNightMode(this.currentNightMode);
       return;
     }
@@ -652,6 +668,9 @@ export class BackstabberEngine {
       this.scene.add(nextMap.root);
     }
     this.setNightMode(this.currentNightMode);
+    if (this.graphicsQuality === 'low') {
+      this.customMap?.setLowGraphics?.(true);
+    }
   }
 
   private buildLighting(): void {
@@ -2486,20 +2505,8 @@ export class BackstabberEngine {
         continue;
       }
 
-      // Unobstructed 3D raycast against arena walls
-      _rayOrigin.set(this.localX, 1.35, this.localZ);
-      _vecA.set(vis.curX, 1.35, vis.curZ);
-      _rayDir.subVectors(_vecA, _rayOrigin).normalize();
-      _raycaster.set(_rayOrigin, _rayDir);
-      _raycaster.near = 0.1;
-      _raycaster.far = dist - 0.2;
-
-      const wallMeshes =
-        this.activeMapId === 'sports_yard'
-          ? this.sportsYardMap?.wallMeshes
-          : this.customMap?.wallMeshes;
-      const hits = wallMeshes && wallMeshes.length > 0 ? _raycaster.intersectObjects(wallMeshes, false) : [];
-      if (hits.length === 0) {
+      // Fast analytical 2D line-of-sight check against active arena walls
+      if (hasWallLineOfSight(this.localX, this.localZ, vis.curX, vis.curZ)) {
         const proximity = Math.max(
           0.18,
           Math.min(1, 1 - (dist - 1.5) / (GAME_CONSTANTS.REAR_DANGER_RANGE - 1.5)),

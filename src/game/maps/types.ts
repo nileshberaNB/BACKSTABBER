@@ -12,6 +12,7 @@ export interface CustomMapInstance {
   root: THREE.Group;
   wallMeshes?: THREE.Mesh[];
   setNightMode(enabled: boolean): void;
+  setLowGraphics?(enabled: boolean): void;
   update?(dt: number): void;
   dispose(): void;
 }

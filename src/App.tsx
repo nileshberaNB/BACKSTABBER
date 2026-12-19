@@ -730,6 +730,8 @@ export default function App() {
           muted={muted}
           mouseSensitivity={mouseSensitivity}
           onMouseSensitivityChange={handleMouseSensitivityChange}
+          graphicsQuality={graphicsQuality}
+          onGraphicsQualityChange={handleGraphicsQualityChange}
           eliminatedBy={eliminatedBy}
           decoyReveal={decoyReveal}
           canPunchDisplace={canPunchDisplace}

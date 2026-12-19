@@ -453,42 +453,82 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
             </div>
 
-            {/* Mode Segmented Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-4 rounded-full bg-white/90 border-2 border-white shadow-sm">
-              <span className="text-base font-black tracking-wide text-slate-900 uppercase whitespace-nowrap pl-1">
-                MODE
-              </span>
-              <div
-                role="group"
-                aria-label="Mode"
-                className="inline-flex items-center gap-2 p-1 rounded-full bg-slate-100 border border-slate-200"
-              >
-                <button
-                  type="button"
-                  aria-pressed={!nightMode}
-                  onClick={() => onNightModeChange(false)}
-                  className={`flex items-center gap-1.5 px-5 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
-                    !nightMode
-                      ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-2 border-sky-500 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                  }`}
+            {/* Mode & Graphics Segmented Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Mode Segmented Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-4 rounded-full bg-white/90 border-2 border-white shadow-sm">
+                <span className="text-sm md:text-base font-black tracking-wide text-slate-900 uppercase whitespace-nowrap pl-1">
+                  MODE
+                </span>
+                <div
+                  role="group"
+                  aria-label="Mode"
+                  className="inline-flex items-center gap-1.5 p-1 rounded-full bg-slate-100 border border-slate-200"
                 >
-                  <Sun className="w-4 h-4 stroke-[2.5]" />
-                  <span>Day</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={nightMode}
-                  onClick={() => onNightModeChange(true)}
-                  className={`flex items-center gap-1.5 px-5 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
-                    nightMode
-                      ? 'bg-gradient-to-b from-amber-200 via-yellow-300 to-amber-400 text-slate-900 border-2 border-amber-500 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                  }`}
+                  <button
+                    type="button"
+                    aria-pressed={!nightMode}
+                    onClick={() => onNightModeChange(false)}
+                    className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                      !nightMode
+                        ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-2 border-sky-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    <Sun className="w-4 h-4 stroke-[2.5]" />
+                    <span>Day</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={nightMode}
+                    onClick={() => onNightModeChange(true)}
+                    className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                      nightMode
+                        ? 'bg-gradient-to-b from-amber-200 via-yellow-300 to-amber-400 text-slate-900 border-2 border-amber-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    <Moon className="w-4 h-4 stroke-[2.5]" />
+                    <span>Night</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Graphics Quality Segmented Toggle (Local Client Setting) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-4 rounded-full bg-white/90 border-2 border-white shadow-sm">
+                <span className="text-sm md:text-base font-black tracking-wide text-slate-900 uppercase whitespace-nowrap pl-1">
+                  GRAPHICS
+                </span>
+                <div
+                  role="group"
+                  aria-label="Graphics Quality"
+                  className="inline-flex items-center gap-1.5 p-1 rounded-full bg-slate-100 border border-slate-200"
                 >
-                  <Moon className="w-4 h-4 stroke-[2.5]" />
-                  <span>Night</span>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={graphicsQuality === 'high'}
+                    onClick={() => onGraphicsQualityChange('high')}
+                    className={`px-4 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                      graphicsQuality === 'high'
+                        ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-2 border-sky-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    High
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={graphicsQuality === 'low'}
+                    onClick={() => onGraphicsQualityChange('low')}
+                    className={`px-4 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                      graphicsQuality === 'low'
+                        ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-2 border-teal-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    Low
+                  </button>
+                </div>
               </div>
             </div>
 
