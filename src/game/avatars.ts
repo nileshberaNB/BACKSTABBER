@@ -308,7 +308,7 @@ function drawBackCodeCanvas(
 
   // High-contrast deep navy/slate backing for instant legibility in bright sun
   drawRoundRect(6, 6, w - 12, h - 12, 26);
-  ctx.fillStyle = isDecoy ? 'rgba(10, 22, 42, 0.90)' : '#0B1326';
+  ctx.fillStyle = '#0B1326';
   ctx.fill();
 
   // Subtle holographic diagonal sheen stripes
@@ -409,10 +409,10 @@ export function createAgentAvatar(
       color: hoodieCol,
       roughness: 0.78,
       metalness: 0.02,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.68 : 1.0,
-      emissive: isDecoy ? hoodieCol : new THREE.Color(0x000000),
-      emissiveIntensity: isDecoy ? 0.28 : 0,
+      transparent: false,
+      opacity: 1.0,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
     }),
   );
 
@@ -421,8 +421,8 @@ export function createAgentAvatar(
       color: secondaryCol,
       roughness: 0.62,
       metalness: 0.04,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.68 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -431,8 +431,8 @@ export function createAgentAvatar(
       color: shortsCol,
       roughness: 0.84,
       metalness: 0.02,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.64 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -441,8 +441,8 @@ export function createAgentAvatar(
       color: skinCol,
       roughness: 0.72,
       metalness: 0.0,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.65 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -451,8 +451,8 @@ export function createAgentAvatar(
       color: headwearCol,
       roughness: 0.52,
       metalness: 0.06,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.74 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -464,7 +464,7 @@ export function createAgentAvatar(
       roughness: 0.14,
       metalness: 0.35,
       transparent: true,
-      opacity: isDecoy ? 0.65 : 0.88,
+      opacity: 0.88,
     }),
   );
 
@@ -473,8 +473,8 @@ export function createAgentAvatar(
       color: sneakerCol,
       roughness: 0.45,
       metalness: 0.05,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.7 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -483,8 +483,8 @@ export function createAgentAvatar(
       color: 0xfffdf7,
       roughness: 0.42,
       metalness: 0.02,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.7 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -493,8 +493,8 @@ export function createAgentAvatar(
       color: 0x1e293b,
       roughness: 0.48,
       metalness: 0.18,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.72 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -503,8 +503,8 @@ export function createAgentAvatar(
       color: 0x111827,
       roughness: 0.18,
       metalness: 0.1,
-      transparent: isDecoy,
-      opacity: isDecoy ? 0.75 : 1.0,
+      transparent: false,
+      opacity: 1.0,
     }),
   );
 
@@ -514,26 +514,24 @@ export function createAgentAvatar(
       roughness: 0.75,
       metalness: 0.0,
       transparent: true,
-      opacity: isDecoy ? 0.45 : 0.78,
+      opacity: 0.78,
     }),
   );
 
   // 1. Soft Daylight Contact Shadow grounded at y = 0.018
-  if (!isDecoy) {
-    const shadowGeo = trackGeo(new THREE.PlaneGeometry(1.18, 1.18));
-    const shadowMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        map: getContactShadowTexture(),
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.7,
-      }),
-    );
-    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.y = 0.018;
-    group.add(shadowMesh);
-  }
+  const shadowGeo = trackGeo(new THREE.PlaneGeometry(1.18, 1.18));
+  const shadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: getContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.7,
+    }),
+  );
+  const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.y = 0.018;
+  group.add(shadowMesh);
 
   // 2. Chunky Articulated Legs with Athletic Shorts & Cute Sneakers (grounded cleanly at y = 0)
   const buildLeg = (xOffset: number): { hip: THREE.Group; knee: THREE.Group } => {
@@ -900,8 +898,8 @@ export function createAgentAvatar(
         color: 0x3b2f2f,
         roughness: 0.85,
         metalness: 0.0,
-        transparent: isDecoy,
-        opacity: isDecoy ? 0.65 : 1.0,
+        transparent: false,
+        opacity: 1.0,
       }),
     );
     const hairTop = new THREE.Mesh(
@@ -1002,7 +1000,7 @@ export function createAgentAvatar(
       side: THREE.FrontSide,
       toneMapped: false,
       transparent: true,
-      opacity: isDecoy ? 0.94 : 1.0,
+      opacity: 1.0,
     }),
   );
 
@@ -1239,9 +1237,11 @@ export function createAgentAvatar(
       }
 
       if (isDecoy) {
-        // Subtle holographic sports-tag shimmer
-        const flicker = 0.64 + Math.sin(timeSec * 13) * 0.08;
-        hoodieMat.opacity = flicker;
+        if (!hoodieMat.transparent) {
+          hoodieMat.transparent = true;
+          hoodieMat.needsUpdate = true;
+        }
+        hoodieMat.opacity = 0.96 + Math.sin(timeSec * 18) * 0.04;
       }
     },
     dispose() {

@@ -1637,9 +1637,11 @@ export class BackstabberEngine {
       };
       map.set(id, vis);
     } else {
-      // Snap cleanly on respawn instead of sliding across the map
-      if (!vis.alive && p.alive) {
+      // Snap cleanly on respawn or large teleport instead of sliding across the map
+      const teleportDist = Math.hypot(p.x - vis.curX, p.z - vis.curZ);
+      if ((!vis.alive && p.alive) || teleportDist > 6) {
         vis.curX = p.x;
+        vis.curY = p.y;
         vis.curZ = p.z;
         vis.curRotY = p.rotY;
         vis.smoothSpeed = 0;
@@ -2231,8 +2233,8 @@ export class BackstabberEngine {
     dt: number,
     timeSec: number,
   ): void {
-    const posAlpha = 1 - Math.exp(-15 * dt);
-    const rotAlpha = 1 - Math.exp(-16 * dt);
+    const posAlpha = 1 - Math.exp(-11 * dt);
+    const rotAlpha = 1 - Math.exp(-13 * dt);
 
     for (const [id, vis] of map.entries()) {
       if (!vis.alive) continue;
@@ -2241,12 +2243,19 @@ export class BackstabberEngine {
       const prevZ = vis.curZ;
       const prevRotY = vis.curRotY;
 
-      vis.curX += (vis.targetX - vis.curX) * posAlpha;
-      vis.curY += (vis.targetY - vis.curY) * posAlpha;
-      vis.curZ += (vis.targetZ - vis.curZ) * posAlpha;
-      vis.curRotY = normalizeAngle(
-        vis.curRotY + shortestAngleDelta(vis.curRotY, vis.targetRotY) * rotAlpha,
-      );
+      if (Math.hypot(vis.targetX - vis.curX, vis.targetZ - vis.curZ) > 6) {
+        vis.curX = vis.targetX;
+        vis.curY = vis.targetY;
+        vis.curZ = vis.targetZ;
+        vis.curRotY = vis.targetRotY;
+      } else {
+        vis.curX += (vis.targetX - vis.curX) * posAlpha;
+        vis.curY += (vis.targetY - vis.curY) * posAlpha;
+        vis.curZ += (vis.targetZ - vis.curZ) * posAlpha;
+        vis.curRotY = normalizeAngle(
+          vis.curRotY + shortestAngleDelta(vis.curRotY, vis.targetRotY) * rotAlpha,
+        );
+      }
 
       vis.avatar.group.position.set(vis.curX, vis.curY, vis.curZ);
       vis.avatar.group.rotation.y = vis.curRotY;
@@ -2570,12 +2579,14 @@ export class BackstabberEngine {
       this.updateRearDanger(nowEpoch);
       this.updatePunchPrompt(nowEpoch, nowPerf);
     } else {
-      // Sunny aerial orbit preview over the festival sports-yard while in Lobby / Ended
+      // Aerial orbit preview over the active arena while in Lobby / Ended
       this.orbitAngle += dt * 0.14;
-      const radius = 20.5;
+      const isOasis = this.activeMapId === 'sunken_oasis';
+      const radius = isOasis ? 17.6 : 20.5;
+      const baseY = isOasis ? 11.4 : 10.2;
       this.camera.position.set(
         Math.cos(this.orbitAngle) * radius,
-        10.2 + Math.sin(this.orbitAngle * 1.5) * 0.85,
+        baseY + Math.sin(this.orbitAngle * 1.5) * 0.85,
         Math.sin(this.orbitAngle) * radius,
       );
       this.camera.lookAt(0, 1.6, 0);

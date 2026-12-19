@@ -666,12 +666,18 @@ export interface EvaluatePunchOptions {
 export function evaluatePunchTarget(
   attacker: { x: number; z: number; rotY: number },
   target: { x: number; z: number; rotY: number },
-  options?: EvaluatePunchOptions,
+  optionsOrTolerance: number | EvaluatePunchOptions = 0,
 ): { dirX: number; dirZ: number; hookHand: -1 | 1 } | null {
   if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return null;
 
-  const targetMap = resolveMapId(options?.mapId);
-  const maxRange = GAME_CONSTANTS.PUNCH_RANGE + (options?.rangeTolerance ?? 0);
+  const rangeTolerance =
+    typeof optionsOrTolerance === 'number'
+      ? optionsOrTolerance
+      : (optionsOrTolerance.rangeTolerance ?? 0);
+  const targetMap = resolveMapId(
+    typeof optionsOrTolerance === 'number' ? undefined : optionsOrTolerance.mapId,
+  );
+  const maxRange = GAME_CONSTANTS.PUNCH_RANGE + rangeTolerance;
 
   const dx = target.x - attacker.x;
   const dz = target.z - attacker.z;

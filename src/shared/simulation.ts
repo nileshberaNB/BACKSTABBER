@@ -595,10 +595,7 @@ export class RoomSimulation {
 
     if (!isBackPinnedAgainstBlocker(victim.x, victim.z, victim.rotY, this.mapId)) return false;
 
-    const res = evaluatePunchTarget(attacker, victim, {
-      rangeTolerance: 0.3,
-      mapId: this.mapId,
-    });
+    const res = evaluatePunchTarget(attacker, victim, 0.3);
     if (!res) return false;
 
     attacker.punchReadyAt = now + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
