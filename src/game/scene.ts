@@ -4,6 +4,7 @@ import {
   evaluatePunchTarget,
   forwardFromRotY,
   hasWallLineOfSight,
+  isBackPinnedAgainstBlocker,
   isOccludedBySmoke,
   normalizeAngle,
   resolveArenaCollision,
@@ -1925,11 +1926,16 @@ export class BackstabberEngine {
 
     for (const [id, vis] of this.remotePlayers.entries()) {
       if (!vis.alive) continue;
-      const res = evaluatePunchTarget(attacker, {
-        x: vis.curX,
-        z: vis.curZ,
-        rotY: vis.curRotY,
-      });
+      if (!isBackPinnedAgainstBlocker(vis.curX, vis.curZ, vis.curRotY, this.activeMapId)) continue;
+      const res = evaluatePunchTarget(
+        attacker,
+        {
+          x: vis.curX,
+          z: vis.curZ,
+          rotY: vis.curRotY,
+        },
+        { mapId: this.activeMapId },
+      );
       if (!res) continue;
       const dist = Math.hypot(vis.curX - this.localX, vis.curZ - this.localZ);
       if (dist < bestDist) {

@@ -299,8 +299,8 @@ export function getActiveArenaMap(): ArenaMapId {
   return activeArenaMap;
 }
 
-export function getActiveArenaWalls(): WallBox[] {
-  return activeArenaMap === 'sunken_oasis' ? SUNKEN_OASIS_WALLS : ARENA_WALLS;
+export function getActiveArenaWalls(mapId: ArenaMapId = activeArenaMap): WallBox[] {
+  return mapId === 'sunken_oasis' ? SUNKEN_OASIS_WALLS : ARENA_WALLS;
 }
 
 export function getActiveSpawnPoints(): SpawnPoint[] {
@@ -331,8 +331,9 @@ export function resolveArenaCollision(
   x: number,
   z: number,
   radius: number = GAME_CONSTANTS.PLAYER_RADIUS,
-): { x: number; z: number; collided: boolean } {
-  const isCircular = activeArenaMap === 'sunken_oasis';
+  mapId: ArenaMapId = activeArenaMap,
+): { x: number, z: number; collided: boolean } {
+  const isCircular = mapId === 'sunken_oasis';
   const limit = (isCircular ? SUNKEN_OASIS_RADIUS : GAME_CONSTANTS.ARENA_HALF) - radius;
 
   let rx = x;
@@ -350,7 +351,7 @@ export function resolveArenaCollision(
     collided = rx !== x || rz !== z;
   }
 
-  const walls = getActiveArenaWalls();
+  const walls = getActiveArenaWalls(mapId);
   const startIdx = isCircular ? 0 : 4;
   // Two solver passes ensure clean resolution in L-block corners and arc joints
   for (let pass = 0; pass < 2; pass++) {
@@ -465,9 +466,10 @@ export function hasWallLineOfSight(
   z1: number,
   x2: number,
   z2: number,
+  mapId: ArenaMapId = activeArenaMap,
 ): boolean {
-  const walls = getActiveArenaWalls();
-  const startIdx = activeArenaMap === 'sunken_oasis' ? 0 : 4;
+  const walls = getActiveArenaWalls(mapId);
+  const startIdx = mapId === 'sunken_oasis' ? 0 : 4;
   for (let i = startIdx; i < walls.length; i++) {
     const w = walls[i];
     if (w.blocksSight === false) continue;
@@ -558,6 +560,7 @@ export function getWallBehindPlayer(
   z: number,
   rotY: number,
   maxDist: number = GAME_CONSTANTS.PUNCH_WALL_DIST,
+  mapId: ArenaMapId = activeArenaMap,
 ): { nearWall: boolean; normalX: number; normalZ: number } {
   const { fx, fz } = forwardFromRotY(rotY);
   const backX = -fx;
@@ -567,7 +570,7 @@ export function getWallBehindPlayer(
   let sumNz = 0;
   let matched = false;
 
-  const walls = getActiveArenaWalls();
+  const walls = getActiveArenaWalls(mapId);
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i];
     if (w.blocksSight === false) continue;
@@ -596,31 +599,104 @@ export function getWallBehindPlayer(
   return { nearWall: false, normalX: 0, normalZ: 0 };
 }
 
+function resolveMapId(mapId?: string): ArenaMapId {
+  return mapId === 'sunken_oasis' || mapId === 'sports_yard' ? mapId : activeArenaMap;
+}
+
+function probeBackBlocker(
+  x: number,
+  z: number,
+  rotY: number,
+  mapId?: string,
+): { pinned: boolean; normalX: number; normalZ: number } {
+  const targetMap = resolveMapId(mapId);
+  const { fx, fz } = forwardFromRotY(rotY);
+  const backX = -fx;
+  const backZ = -fz;
+
+  // Check flush thin-rim probe (0.55) and full guard-space probe (1.05) behind target's back
+  for (const probeDist of [0.55, 1.05]) {
+    const probeX = x + backX * probeDist;
+    const probeZ = z + backZ * probeDist;
+    const resolved = resolveArenaCollision(
+      probeX,
+      probeZ,
+      GAME_CONSTANTS.PLAYER_RADIUS,
+      targetMap,
+    );
+    const pushX = resolved.x - probeX;
+    const pushZ = resolved.z - probeZ;
+    const pushDist = Math.hypot(pushX, pushZ);
+    if (pushDist > 0.15) {
+      return {
+        pinned: true,
+        normalX: pushX / pushDist,
+        normalZ: pushZ / pushDist,
+      };
+    }
+  }
+
+  return { pinned: false, normalX: 0, normalZ: 0 };
+}
+
 /**
- * Evaluates whether attacker can trigger a contextual side-flank "Punch to displace" on a wall-camping target.
+ * Checks whether a target's back is pinned against ANY non-walkable boundary
+ * (cover walls, Sunken Oasis canal rims, bridge stairs, or outer edges).
+ */
+export function isBackPinnedAgainstBlocker(
+  x: number,
+  z: number,
+  rotY: number,
+  mapId?: string,
+): boolean {
+  return probeBackBlocker(x, z, rotY, mapId).pinned;
+}
+
+export interface EvaluatePunchOptions {
+  rangeTolerance?: number;
+  mapId?: string;
+}
+
+/**
+ * Evaluates whether attacker can trigger a contextual side-flank "Punch to displace" on a target
+ * whose back is pinned against any wall, canal rim, stair, or non-walkable boundary.
  * Strictly rejects face-to-face and directly-behind approaches, and computes an open-lane knockback vector
  * plus matching hook hand (-1 = left hand punching right, 1 = right hand punching left).
  */
 export function evaluatePunchTarget(
   attacker: { x: number; z: number; rotY: number },
   target: { x: number; z: number; rotY: number },
+  options?: EvaluatePunchOptions,
 ): { dirX: number; dirZ: number; hookHand: -1 | 1 } | null {
   if (!GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE) return null;
+
+  const targetMap = resolveMapId(options?.mapId);
+  const maxRange = GAME_CONSTANTS.PUNCH_RANGE + (options?.rangeTolerance ?? 0);
 
   const dx = target.x - attacker.x;
   const dz = target.z - attacker.z;
   const dist = Math.hypot(dx, dz);
-  if (dist <= 0.1 || dist > GAME_CONSTANTS.PUNCH_RANGE) return null;
+  if (dist <= 0.1 || dist > maxRange) return null;
 
-  if (!hasWallLineOfSight(attacker.x, attacker.z, target.x, target.z)) return null;
+  if (!hasWallLineOfSight(attacker.x, attacker.z, target.x, target.z, targetMap)) return null;
 
   const attackerFwd = forwardFromRotY(attacker.rotY);
   const dirToTargetX = dx / dist;
   const dirToTargetZ = dz / dist;
   if (attackerFwd.fx * dirToTargetX + attackerFwd.fz * dirToTargetZ <= 0.5) return null;
 
-  const wallInfo = getWallBehindPlayer(target.x, target.z, target.rotY);
-  if (!wallInfo.nearWall) return null;
+  const probeInfo = probeBackBlocker(target.x, target.z, target.rotY, targetMap);
+  if (!probeInfo.pinned) return null;
+
+  const wallInfo = getWallBehindPlayer(
+    target.x,
+    target.z,
+    target.rotY,
+    GAME_CONSTANTS.PUNCH_WALL_DIST,
+    targetMap,
+  );
+  const blockerNormalX = wallInfo.nearWall ? wallInfo.normalX : probeInfo.normalX;
+  const blockerNormalZ = wallInfo.nearWall ? wallInfo.normalZ : probeInfo.normalZ;
 
   // Strict side-flank check: reject face-to-face (> 0.52) and directly behind (< -0.58)
   const targetFwd = forwardFromRotY(target.rotY);
@@ -635,15 +711,22 @@ export function evaluatePunchTarget(
   const targetRx = -targetFwd.fz;
   const targetRz = targetFwd.fx;
 
-  const limit = GAME_CONSTANTS.ARENA_HALF - GAME_CONSTANTS.PLAYER_RADIUS;
+  const limit =
+    targetMap === 'sunken_oasis'
+      ? SUNKEN_OASIS_RADIUS - GAME_CONSTANTS.PLAYER_RADIUS
+      : GAME_CONSTANTS.ARENA_HALF - GAME_CONSTANTS.PLAYER_RADIUS;
   const isLaneOpen = (px: number, pz: number): boolean => {
-    if (Math.abs(px) >= limit || Math.abs(pz) >= limit) return false;
-    return hasWallLineOfSight(target.x, target.z, px, pz);
+    if (targetMap === 'sunken_oasis') {
+      if (Math.hypot(px, pz) >= limit) return false;
+    } else if (Math.abs(px) >= limit || Math.abs(pz) >= limit) {
+      return false;
+    }
+    return hasWallLineOfSight(target.x, target.z, px, pz, targetMap);
   };
 
   const rightOpen = isLaneOpen(target.x + attRx * 2.2, target.z + attRz * 2.2);
   const leftOpen = isLaneOpen(target.x - attRx * 2.2, target.z - attRz * 2.2);
-  const wallSideDot = wallInfo.normalX * attRx + wallInfo.normalZ * attRz;
+  const wallSideDot = blockerNormalX * attRx + blockerNormalZ * attRz;
 
   let launchSign: -1 | 1;
   let hookHand: -1 | 1;
@@ -672,9 +755,9 @@ export function evaluatePunchTarget(
     }
   }
 
-  // Blend open-lane sideways direction (0.80) with subtle outward push off the wall normal (0.35)
-  const rawX = attRx * launchSign * 0.8 + wallInfo.normalX * 0.35;
-  const rawZ = attRz * launchSign * 0.8 + wallInfo.normalZ * 0.35;
+  // Blend open-lane sideways direction (0.80) with subtle outward push off the blocker normal (0.35)
+  const rawX = attRx * launchSign * 0.8 + blockerNormalX * 0.35;
+  const rawZ = attRz * launchSign * 0.8 + blockerNormalZ * 0.35;
   const rawLen = Math.hypot(rawX, rawZ);
   const dirX = rawLen > 1e-4 ? rawX / rawLen : attRx * launchSign;
   const dirZ = rawLen > 1e-4 ? rawZ / rawLen : attRz * launchSign;

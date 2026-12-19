@@ -7,6 +7,7 @@ import {
   getActivePatrolWaypoints,
   getActiveSpawnPoints,
   hasWallLineOfSight,
+  isBackPinnedAgainstBlocker,
   isOccludedBySmoke,
   normalizeAngle,
   resolveArenaCollision,
@@ -592,7 +593,12 @@ export class RoomSimulation {
     if (attacker.stunnedUntil > now || attacker.knockbackUntil > now) return false;
     if (attacker.punchReadyAt > now) return false;
 
-    const res = evaluatePunchTarget(attacker, victim);
+    if (!isBackPinnedAgainstBlocker(victim.x, victim.z, victim.rotY, this.mapId)) return false;
+
+    const res = evaluatePunchTarget(attacker, victim, {
+      rangeTolerance: 0.3,
+      mapId: this.mapId,
+    });
     if (!res) return false;
 
     attacker.punchReadyAt = now + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
