@@ -8,9 +8,14 @@ export interface AgentAvatar {
   rightArm: THREE.Group;
   backPlateMat: THREE.MeshBasicMaterial;
   backPlateTex: THREE.CanvasTexture;
+  realCodeCanvas: HTMLCanvasElement;
+  realCodeTexture: THREE.CanvasTexture;
+  cachedRealCode: string | null;
+  isShowingMasked: boolean;
   currentCode: string;
   accentColor: string;
   isDecoy: boolean;
+  setBackplateCode: (code: string) => void;
   updateCode: (code: string) => void;
   setWalkCycle: (
     phase: number,
@@ -272,6 +277,31 @@ function createStunStarGeometry(): THREE.ExtrudeGeometry {
   });
   geo.center();
   return geo;
+}
+
+const MASKED_BACK_CODE = '?????';
+let cachedMaskedBackplateTex: THREE.CanvasTexture | null = null;
+
+function getSharedMaskedBackplateTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const targetAniso = Math.max(1, maxAnisotropy);
+  if (cachedMaskedBackplateTex) {
+    if (cachedMaskedBackplateTex.anisotropy < targetAniso) {
+      cachedMaskedBackplateTex.anisotropy = targetAniso;
+      cachedMaskedBackplateTex.needsUpdate = true;
+    }
+    return cachedMaskedBackplateTex;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  drawBackCodeCanvas(canvas, MASKED_BACK_CODE, '#64748B', false);
+
+  cachedMaskedBackplateTex = new THREE.CanvasTexture(canvas);
+  cachedMaskedBackplateTex.colorSpace = THREE.SRGBColorSpace;
+  cachedMaskedBackplateTex.anisotropy = targetAniso;
+  cachedMaskedBackplateTex.needsUpdate = true;
+  return cachedMaskedBackplateTex;
 }
 
 /**
@@ -1077,20 +1107,31 @@ export function createAgentAvatar(
   rightStrap.position.set(0.19, 0.11, 0.02);
   torsoGroup.add(leftStrap, rightStrap);
 
-  const codeCanvas = document.createElement('canvas');
-  codeCanvas.width = 512;
-  codeCanvas.height = 256;
-  drawBackCodeCanvas(codeCanvas, initialCode, accentColor, isDecoy);
+  const realCodeCanvas = document.createElement('canvas');
+  realCodeCanvas.width = 512;
+  realCodeCanvas.height = 256;
 
-  const backPlateTex = new THREE.CanvasTexture(codeCanvas);
-  backPlateTex.colorSpace = THREE.SRGBColorSpace;
-  backPlateTex.anisotropy = Math.max(1, maxAnisotropy);
-  backPlateTex.needsUpdate = true;
+  const realCodeTexture = new THREE.CanvasTexture(realCodeCanvas);
+  realCodeTexture.colorSpace = THREE.SRGBColorSpace;
+  realCodeTexture.anisotropy = Math.max(1, maxAnisotropy);
+
+  let cachedRealCode: string | null = null;
+  let isShowingMasked = initialCode === MASKED_BACK_CODE;
+
+  if (!isShowingMasked) {
+    drawBackCodeCanvas(realCodeCanvas, initialCode, accentColor, isDecoy);
+    realCodeTexture.needsUpdate = true;
+    cachedRealCode = initialCode;
+  }
+
+  const initialMap = isShowingMasked
+    ? getSharedMaskedBackplateTexture(maxAnisotropy)
+    : realCodeTexture;
 
   // CRITICAL: THREE.FrontSide on +Z plane so the 5-digit ID tag is ONLY visible from behind!
   const backPlateMat = trackMat(
     new THREE.MeshBasicMaterial({
-      map: backPlateTex,
+      map: initialMap,
       side: THREE.FrontSide,
       toneMapped: false,
       transparent: true,
@@ -1181,22 +1222,47 @@ varying float vGlitchY;`,
   let prevTimeSec = -1;
   let smoothTurnRate = 0;
 
-  return {
+  const setBackplateCode = (code: string) => {
+    if (code === MASKED_BACK_CODE) {
+      if (!isShowingMasked) {
+        backPlateMat.map = getSharedMaskedBackplateTexture(maxAnisotropy);
+        isShowingMasked = true;
+      }
+    } else {
+      if (code !== cachedRealCode) {
+        drawBackCodeCanvas(realCodeCanvas, code, accentColor, isDecoy);
+        realCodeTexture.needsUpdate = true;
+        cachedRealCode = code;
+      }
+      if (isShowingMasked || backPlateMat.map !== realCodeTexture) {
+        backPlateMat.map = realCodeTexture;
+        isShowingMasked = false;
+      }
+    }
+    currentCode = code;
+    avatar.currentCode = currentCode;
+    avatar.cachedRealCode = cachedRealCode;
+    avatar.isShowingMasked = isShowingMasked;
+  };
+
+  const avatar: AgentAvatar = {
     group,
     leftLeg,
     rightLeg,
     leftArm,
     rightArm,
     backPlateMat,
-    backPlateTex,
+    backPlateTex: realCodeTexture,
+    realCodeCanvas,
+    realCodeTexture,
+    cachedRealCode,
+    isShowingMasked,
     currentCode,
     accentColor,
     isDecoy,
+    setBackplateCode,
     updateCode(code: string) {
-      if (code === currentCode) return;
-      currentCode = code;
-      drawBackCodeCanvas(codeCanvas, code, accentColor, isDecoy);
-      backPlateTex.needsUpdate = true;
+      setBackplateCode(code);
     },
     setWalkCycle(
       phase: number,
@@ -1421,7 +1487,7 @@ varying float vGlitchY;`,
       }
     },
     dispose() {
-      backPlateTex.dispose();
+      realCodeTexture.dispose();
       stunStarsGroup.clear();
       group.remove(stunStarsGroup);
       stunFaceGroup.clear();
@@ -1431,4 +1497,6 @@ varying float vGlitchY;`,
       for (const m of materials) m.dispose();
     },
   };
+
+  return avatar;
 }
