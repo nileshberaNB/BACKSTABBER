@@ -2365,6 +2365,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const wallMeshes: THREE.Mesh[] = [];
   const ownedTextures: THREE.Texture[] = [];
   const nightAccentLights: THREE.PointLight[] = [];
+  const lowGraphicsKeepLights = new Set<THREE.PointLight>();
+  const nightLightBaseIntensities = new Map<THREE.PointLight, number>();
+  const nightHighDetailObjects: THREE.Object3D[] = [];
   const lowDetailObjects: THREE.Object3D[] = [];
   let lowGraphics = false;
   let isNightMode = false;
@@ -5019,6 +5022,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   centerCyanHazeSprite.scale.set(4.8, 2.7, 1);
   centerCyanHazeSprite.renderOrder = 2;
   nightGroup.add(centerCyanHazeSprite);
+  nightHighDetailObjects.push(centerCyanHazeSprite);
 
   const centerCyanDiscMat = new THREE.SpriteMaterial({
     map: cyanHaloTex,
@@ -5057,6 +5061,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   centerCyanPointLight.position.set(0, 3.6, 0);
   nightGroup.add(centerCyanPointLight);
   nightAccentLights.push(centerCyanPointLight);
+  lowGraphicsKeepLights.add(centerCyanPointLight);
+  nightLightBaseIntensities.set(centerCyanPointLight, 12);
 
   // 11a-2. Majestic Underwater Turquoise-Cyan Canal Glow Pools & Warm Canal-Edge Lanterns
   interface CanalGlowRig {
@@ -5108,6 +5114,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     pool.scale.set(size, size, 1);
     pool.renderOrder = 2;
     nightGroup.add(pool);
+    if (!isSplash) {
+      nightHighDetailObjects.push(pool);
+    }
     canalGlowRigs.push({ mesh: pool, baseScale: size, phase });
   };
 
@@ -5212,6 +5221,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     halo.scale.set(1.55, 1.55, 1);
     halo.renderOrder = 4;
     nightGroup.add(halo);
+    nightHighDetailObjects.push(halo);
 
     // Subtle warm golden reflection on the adjacent turquoise canal water
     const reflect = new THREE.Mesh(edgeReflectGeo, edgeWaterReflectMat);
@@ -5219,6 +5229,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     reflect.position.set(21.45 * Math.cos(a), -1.334, 21.45 * Math.sin(a));
     reflect.renderOrder = 2;
     nightGroup.add(reflect);
+    nightHighDetailObjects.push(reflect);
   }
   edgeBaseInst.instanceMatrix.needsUpdate = true;
   edgeCoreInst.instanceMatrix.needsUpdate = true;
@@ -5546,6 +5557,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     halo.scale.set(1.12, 1.12, 1);
     halo.renderOrder = 4;
     nightGroup.add(halo);
+    nightHighDetailObjects.push(halo);
   }
   stringBulbsInstanced.instanceMatrix.needsUpdate = true;
   stringBulbsInstanced.computeBoundingSphere();
@@ -5834,18 +5846,21 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     midFlame.scale.set(0.84, 1.1, 1);
     midFlame.renderOrder = 5;
     nightGroup.add(midFlame);
+    nightHighDetailObjects.push(midFlame);
 
     const coreFlame = new THREE.Sprite(baseBrazierCoreFlameMat.clone());
     coreFlame.position.set(x, y + 1.08, z);
     coreFlame.scale.set(0.58, 0.82, 1);
     coreFlame.renderOrder = 5;
     nightGroup.add(coreFlame);
+    nightHighDetailObjects.push(coreFlame);
 
     const glowSprite = new THREE.Sprite(brazierGlowMat);
     glowSprite.position.set(x, y + 1.15, z);
     glowSprite.scale.set(2.9, 2.9, 1);
     glowSprite.renderOrder = 3;
     nightGroup.add(glowSprite);
+    nightHighDetailObjects.push(glowSprite);
 
     if (spec.withPool) {
       const pool = new THREE.Mesh(brazierPoolGeo, brazierPoolMat);
@@ -6017,6 +6032,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     beam.renderOrder = 4;
     beam.frustumCulled = false;
     nightGroup.add(beam);
+    nightHighDetailObjects.push(beam);
 
     const floorPool = new THREE.Mesh(floodFloorPoolGeo, floodFloorPoolMat);
     floorPool.rotation.x = -Math.PI / 2;
@@ -6138,6 +6154,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     halo.scale.set(1.75, 1.75, 1);
     halo.renderOrder = 4;
     nightGroup.add(halo);
+    nightHighDetailObjects.push(halo);
   }
   overheadBulbsInst.instanceMatrix.needsUpdate = true;
   overheadBulbsInst.computeBoundingSphere();
@@ -6204,6 +6221,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     rimHalo.scale.set(4.5, 4.5, 1);
     rimHalo.renderOrder = 3;
     nightGroup.add(rimHalo);
+    nightHighDetailObjects.push(rimHalo);
   }
   cliffPostInst.instanceMatrix.needsUpdate = true;
   cliffCoreInst.instanceMatrix.needsUpdate = true;
@@ -6221,6 +6239,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     pLight.position.set(px, 3.6, pz);
     nightGroup.add(pLight);
     nightAccentLights.push(pLight);
+    lowGraphicsKeepLights.add(pLight);
+    nightLightBaseIntensities.set(pLight, 8.5);
 
     const bridgePool = new THREE.Mesh(
       new THREE.PlaneGeometry(5.6, 5.6),
@@ -6339,8 +6359,28 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   // ---------------------------------------------------------------------------
   const applyNightLights = (): void => {
     for (let i = 0; i < nightAccentLights.length; i++) {
-      nightAccentLights[i].visible = isNightMode && (!lowGraphics || i % 2 === 0);
+      const light = nightAccentLights[i];
+      const isKept = !lowGraphics || lowGraphicsKeepLights.has(light);
+      light.visible = isNightMode && isKept;
+      if (isKept) {
+        const baseIntensity = nightLightBaseIntensities.get(light);
+        if (baseIntensity !== undefined) {
+          light.intensity = lowGraphics ? baseIntensity * 1.25 : baseIntensity;
+        }
+      }
     }
+  };
+
+  const syncNightGraphicsState = (): void => {
+    for (let i = 0; i < nightHighDetailObjects.length; i++) {
+      nightHighDetailObjects[i].visible = !lowGraphics;
+    }
+    if (ENABLE_CAMEL_NECK_LIGHTS) {
+      for (let i = 0; i < camelNeckLightGroups.length; i++) {
+        camelNeckLightGroups[i].visible = isNightMode && !lowGraphics;
+      }
+    }
+    applyNightLights();
   };
 
   const setLowGraphics = (enabled: boolean): void => {
@@ -6348,7 +6388,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     for (let i = 0; i < lowDetailObjects.length; i++) {
       lowDetailObjects[i].visible = !enabled;
     }
-    applyNightLights();
+    syncNightGraphicsState();
     waterMat.depthWrite = !enabled;
     waterfallMat.depthWrite = !enabled;
     foamMat.depthWrite = !enabled;
@@ -6360,11 +6400,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const setNightMode = (enabled: boolean): void => {
     isNightMode = enabled;
     nightGroup.visible = enabled;
-    if (ENABLE_CAMEL_NECK_LIGHTS) {
-      for (let i = 0; i < camelNeckLightGroups.length; i++) {
-        camelNeckLightGroups[i].visible = enabled;
-      }
-    }
+    syncNightGraphicsState();
 
     if (enabled) {
       // Cool moonlit sand-slate courtyard & dunes
@@ -6453,7 +6489,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelGoldTrimMat.color.setHex(0x84764c);
       camelShadowMat.color.setHex(0x121224);
       camelShadowMat.opacity = 0.34;
-      applyNightLights();
     } else {
       // Exact original Day Mode values
       floorMat.color.setHex(0xffffff);
@@ -6537,7 +6572,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelGoldTrimMat.color.setHex(0xebd07a);
       camelShadowMat.color.setHex(0x5c3618);
       camelShadowMat.opacity = 0.52;
-      applyNightLights();
     }
   };
 
@@ -6618,17 +6652,20 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
 
     if (isNightMode) {
-      // Gently twinkle festival string-light halos
-      nightStringHaloEvenMat.opacity = 0.68 + Math.sin(elapsedSec * 2.5) * 0.1;
-      nightStringHaloOddMat.opacity = 0.66 + Math.cos(elapsedSec * 2.7 + 1.1) * 0.1;
+      if (!lowGraphics) {
+        // Gently twinkle festival string-light halos
+        nightStringHaloEvenMat.opacity = 0.68 + Math.sin(elapsedSec * 2.5) * 0.1;
+        nightStringHaloOddMat.opacity = 0.66 + Math.cos(elapsedSec * 2.7 + 1.1) * 0.1;
 
-      // Gently shimmer underwater turquoise-cyan canal glow pools
-      for (let i = 0; i < canalGlowMats.length; i++) {
-        canalGlowMats[i].opacity = 0.48 + Math.sin(elapsedSec * 1.9 + i * 2.1) * 0.07;
+        // Gently shimmer secondary underwater turquoise-cyan canal glow pools
+        for (let i = 0; i < canalGlowMats.length; i++) {
+          canalGlowMats[i].opacity = 0.48 + Math.sin(elapsedSec * 1.9 + i * 2.1) * 0.07;
+        }
       }
       canalSplashGlowMat.opacity = 0.54 + Math.cos(elapsedSec * 2.4) * 0.06;
       for (let i = 0; i < canalGlowRigs.length; i++) {
         const g = canalGlowRigs[i];
+        if (!g.mesh.visible) continue;
         const s = g.baseScale * (1 + Math.sin(elapsedSec * 2.1 + g.phase) * 0.045);
         g.mesh.scale.set(s, s, 1);
       }
@@ -6646,40 +6683,46 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         b.outerFlame.position.set(b.baseX + f2 * 0.016, b.baseY + 0.06 + (outerH - 1.28) * 0.35, b.baseZ - f3 * 0.014);
         (b.outerFlame.material as THREE.SpriteMaterial).opacity = 0.76 + f1 * 0.04 + f2 * 0.025;
 
-        const midH = 1.1 * (1 + f2 * 0.035 + f3 * 0.02);
-        const midW = 0.84 * (1 + f1 * 0.03);
-        b.midFlame.scale.set(midW, midH, 1);
-        b.midFlame.position.set(b.baseX + 0.045 + f3 * 0.018, b.baseY + (midH - 1.1) * 0.32, b.baseZ - 0.035 + f1 * 0.014);
-        (b.midFlame.material as THREE.SpriteMaterial).opacity = 0.78 + f2 * 0.045 + f3 * 0.025;
+        if (!lowGraphics) {
+          const midH = 1.1 * (1 + f2 * 0.035 + f3 * 0.02);
+          const midW = 0.84 * (1 + f1 * 0.03);
+          b.midFlame.scale.set(midW, midH, 1);
+          b.midFlame.position.set(b.baseX + 0.045 + f3 * 0.018, b.baseY + (midH - 1.1) * 0.32, b.baseZ - 0.035 + f1 * 0.014);
+          (b.midFlame.material as THREE.SpriteMaterial).opacity = 0.78 + f2 * 0.045 + f3 * 0.025;
 
-        const coreH = 0.82 * (1 + f3 * 0.03 + f1 * 0.015);
-        const coreW = 0.58 * (1 + f2 * 0.03);
-        b.coreFlame.scale.set(coreW, coreH, 1);
-        b.coreFlame.position.set(b.baseX - f1 * 0.01, b.baseY - 0.1 + (coreH - 0.82) * 0.25, b.baseZ + f2 * 0.01);
-        (b.coreFlame.material as THREE.SpriteMaterial).opacity = 0.89 + f3 * 0.04;
+          const coreH = 0.82 * (1 + f3 * 0.03 + f1 * 0.015);
+          const coreW = 0.58 * (1 + f2 * 0.03);
+          b.coreFlame.scale.set(coreW, coreH, 1);
+          b.coreFlame.position.set(b.baseX - f1 * 0.01, b.baseY - 0.1 + (coreH - 0.82) * 0.25, b.baseZ + f2 * 0.01);
+          (b.coreFlame.material as THREE.SpriteMaterial).opacity = 0.89 + f3 * 0.04;
 
-        b.glowSprite.scale.setScalar(2.9 + f1 * 0.09 + f2 * 0.05);
+          b.glowSprite.scale.setScalar(2.9 + f1 * 0.09 + f2 * 0.05);
 
-        if (b.pointLight) {
-          b.pointLight.intensity = b.baseLightIntensity * (1 + Math.sin(elapsedSec * 4.8 + b.phase) * 0.04);
+          if (b.pointLight && b.pointLight.visible) {
+            b.pointLight.intensity = b.baseLightIntensity * (1 + Math.sin(elapsedSec * 4.8 + b.phase) * 0.04);
+          }
         }
       }
 
-      for (let i = 0; i < sharedBrazierLights.length; i++) {
-        sharedBrazierLights[i].intensity = 14 * (1 + Math.sin(elapsedSec * 4.8 + i * 1.9) * 0.04);
+      if (!lowGraphics) {
+        for (let i = 0; i < sharedBrazierLights.length; i++) {
+          sharedBrazierLights[i].intensity = 14 * (1 + Math.sin(elapsedSec * 4.8 + i * 1.9) * 0.04);
+        }
       }
 
       // Lightly pulse center cyan mosaic glow & luminous turquoise water shimmer
       const mosaicPulse = Math.sin(elapsedSec * 2.1);
       mosaicMat.emissiveIntensity = 1.04 + mosaicPulse * 0.14;
       miniMosaicMat.emissiveIntensity = 0.84 + mosaicPulse * 0.1;
-      centerCyanHazeMat.opacity = 0.17 + mosaicPulse * 0.025;
+      if (!lowGraphics) {
+        centerCyanHazeMat.opacity = 0.17 + mosaicPulse * 0.025;
+      }
       centerCyanDiscMat.opacity = 0.22 + mosaicPulse * 0.03;
-      centerCyanPointLight.intensity = 12 + mosaicPulse * 1.4;
+      centerCyanPointLight.intensity = (12 + mosaicPulse * 1.4) * (lowGraphics ? 1.25 : 1);
       waterMat.emissiveIntensity = 0.9 + Math.sin(elapsedSec * 1.8) * 0.08;
       waterfallMat.emissiveIntensity = 0.86 + Math.cos(elapsedSec * 2.3) * 0.08;
 
-      if (ENABLE_CAMEL_NECK_LIGHTS) {
+      if (ENABLE_CAMEL_NECK_LIGHTS && !lowGraphics) {
         if (camelNeckHaloGoldMat) {
           camelNeckHaloGoldMat.opacity = 0.54 + Math.sin(elapsedSec * 3.1) * 0.08;
         }
@@ -6750,6 +6793,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     wallMeshes.length = 0;
     nightAccentLights.length = 0;
+    lowGraphicsKeepLights.clear();
+    nightLightBaseIntensities.clear();
+    nightHighDetailObjects.length = 0;
     lowDetailObjects.length = 0;
     palmRigs.length = 0;
     foamRigs.length = 0;
