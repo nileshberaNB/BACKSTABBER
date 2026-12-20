@@ -6,6 +6,8 @@ import {
 } from '../../shared/arena.ts';
 import type { ArenaMapInstance, MapSceneOptions } from './types.ts';
 
+const ENABLE_CAMEL_NECK_LIGHTS = true;
+
 // -----------------------------------------------------------------------------
 // Procedural Canvas Textures & Bump Maps (Zero External Assets)
 // -----------------------------------------------------------------------------
@@ -6215,6 +6217,106 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     nightGroup.add(bridgePool);
   }
 
+  // 11h. Night-Only Festive Camel Neck-Light Collars (Zero PointLight Cost)
+  const camelNeckLightGroups: THREE.Group[] = [];
+  let camelNeckHaloGoldMat: THREE.SpriteMaterial | null = null;
+  let camelNeckHaloWhiteMat: THREE.SpriteMaterial | null = null;
+  let camelNeckHaloCyanMat: THREE.SpriteMaterial | null = null;
+
+  if (ENABLE_CAMEL_NECK_LIGHTS) {
+    const collarCordGeo = new THREE.TorusGeometry(0.214, 0.014, 5, 16);
+    const collarCordMat = new THREE.MeshStandardMaterial({
+      color: 0x261d1c,
+      roughness: 0.82,
+      metalness: 0.1,
+    });
+    const collarBulbGeo = new THREE.SphereGeometry(0.05, 6, 5);
+    const collarBulbGoldMat = new THREE.MeshBasicMaterial({
+      color: 0xffd875,
+      toneMapped: false,
+    });
+    const collarBulbWhiteMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3cc,
+      toneMapped: false,
+    });
+    const collarBulbCyanMat = new THREE.MeshBasicMaterial({
+      color: 0x6ef3ff,
+      toneMapped: false,
+    });
+
+    camelNeckHaloGoldMat = new THREE.SpriteMaterial({
+      map: warmHaloTex,
+      color: 0xffd875,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    camelNeckHaloWhiteMat = new THREE.SpriteMaterial({
+      map: warmHaloTex,
+      color: 0xfff0c4,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    camelNeckHaloCyanMat = new THREE.SpriteMaterial({
+      map: cyanHaloTex,
+      color: 0x5ef2ff,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const collarBulbCount = 10;
+    for (let cIdx = 0; cIdx < camelRigs.length; cIdx++) {
+      const neckGroup = camelRigs[cIdx].neckGroup;
+      const collarGroup = new THREE.Group();
+      collarGroup.name = `camel_neck_lights_${cIdx}`;
+      collarGroup.position.set(0, 0.36, 0.46);
+      collarGroup.rotation.x = 0.16;
+      collarGroup.visible = false;
+
+      const cordRing = new THREE.Mesh(collarCordGeo, collarCordMat);
+      cordRing.rotation.x = Math.PI / 2 + 0.09;
+      collarGroup.add(cordRing);
+
+      for (let b = 0; b < collarBulbCount; b++) {
+        const theta = (b / collarBulbCount) * Math.PI * 2;
+        const bx = Math.cos(theta) * 0.22;
+        const bz = Math.sin(theta) * 0.22;
+        const by = -Math.sin(theta) * 0.019;
+
+        const isCyan = b % 5 === 3;
+        const isWhite = b % 5 === 1;
+        const bulbMat = isCyan
+          ? collarBulbCyanMat
+          : isWhite
+            ? collarBulbWhiteMat
+            : collarBulbGoldMat;
+        const haloMat = isCyan
+          ? camelNeckHaloCyanMat
+          : isWhite
+            ? camelNeckHaloWhiteMat
+            : camelNeckHaloGoldMat;
+
+        const bulb = new THREE.Mesh(collarBulbGeo, bulbMat);
+        bulb.position.set(bx, by, bz);
+        collarGroup.add(bulb);
+
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.set(bx, by, bz);
+        halo.scale.set(0.36, 0.36, 1);
+        halo.renderOrder = 4;
+        collarGroup.add(halo);
+      }
+
+      neckGroup.add(collarGroup);
+      camelNeckLightGroups.push(collarGroup);
+    }
+  }
+
   root.add(nightGroup);
 
   // ---------------------------------------------------------------------------
@@ -6243,6 +6345,11 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const setNightMode = (enabled: boolean): void => {
     isNightMode = enabled;
     nightGroup.visible = enabled;
+    if (ENABLE_CAMEL_NECK_LIGHTS) {
+      for (let i = 0; i < camelNeckLightGroups.length; i++) {
+        camelNeckLightGroups[i].visible = enabled;
+      }
+    }
 
     if (enabled) {
       // Cool moonlit sand-slate courtyard & dunes
@@ -6551,6 +6658,18 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       centerCyanPointLight.intensity = 12 + mosaicPulse * 1.4;
       waterMat.emissiveIntensity = 0.9 + Math.sin(elapsedSec * 1.8) * 0.08;
       waterfallMat.emissiveIntensity = 0.86 + Math.cos(elapsedSec * 2.3) * 0.08;
+
+      if (ENABLE_CAMEL_NECK_LIGHTS) {
+        if (camelNeckHaloGoldMat) {
+          camelNeckHaloGoldMat.opacity = 0.54 + Math.sin(elapsedSec * 3.1) * 0.08;
+        }
+        if (camelNeckHaloWhiteMat) {
+          camelNeckHaloWhiteMat.opacity = 0.5 + Math.cos(elapsedSec * 2.8 + 1.2) * 0.08;
+        }
+        if (camelNeckHaloCyanMat) {
+          camelNeckHaloCyanMat.opacity = 0.48 + Math.sin(elapsedSec * 2.4 + 2.1) * 0.07;
+        }
+      }
     }
   };
 
@@ -6616,6 +6735,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     foamRigs.length = 0;
     desertCloudRigs.length = 0;
     camelRigs.length = 0;
+    camelNeckLightGroups.length = 0;
     brazierRigs.length = 0;
     canalGlowRigs.length = 0;
     ownedTextures.length = 0;
