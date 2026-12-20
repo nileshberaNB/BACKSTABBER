@@ -1459,6 +1459,230 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   buildHedgeRow(-26.2, 30.2, 6.4, 0);
   buildHedgeRow(-30.2, 26.2, 6.4, Math.PI / 2);
 
+  // Far Outer Park Perimeter Hedge & Bush Boundary (instanced walls + low-poly bush clusters)
+  const outerHedgeHalf = 58.0;
+  const outerHedgeThick = 2.3;
+  const outerHedgeHeight = 2.75;
+
+  const outerHedgeWallDayHex = 0x244a2b;
+  const outerHedgeWallNightHex = 0x14261f;
+  const outerBushDayColors = [
+    new THREE.Color(0x295330),
+    new THREE.Color(0x2e582c),
+    new THREE.Color(0x214428),
+  ];
+  const outerBushNightColors = [
+    new THREE.Color(0x172c22),
+    new THREE.Color(0x1a3021),
+    new THREE.Color(0x12221c),
+  ];
+
+  const outerHedgeWallGeo = new THREE.BoxGeometry(1, 1, 1);
+  const outerHedgeWallMat = new THREE.MeshStandardMaterial({
+    color: outerHedgeWallDayHex,
+    roughness: 0.9,
+    metalness: 0.0,
+    flatShading: true,
+  });
+
+  const outerHedgeWallInstanced = new THREE.InstancedMesh(
+    outerHedgeWallGeo,
+    outerHedgeWallMat,
+    4,
+  );
+  outerHedgeWallInstanced.castShadow = false;
+  outerHedgeWallInstanced.receiveShadow = !isSoftwareGl;
+
+  const outerWallDummy = new THREE.Object3D();
+  const outerWallY = treeBaseY + outerHedgeHeight / 2;
+  const outerWallSpanX = outerHedgeHalf * 2 + outerHedgeThick;
+  const outerWallSpanZ = outerHedgeHalf * 2 - outerHedgeThick;
+  const outerWallSpecs: Array<[number, number, number, number]> = [
+    [0, -outerHedgeHalf, outerWallSpanX, outerHedgeThick], // North
+    [0, outerHedgeHalf, outerWallSpanX, outerHedgeThick], // South
+    [-outerHedgeHalf, 0, outerHedgeThick, outerWallSpanZ], // West
+    [outerHedgeHalf, 0, outerHedgeThick, outerWallSpanZ], // East
+  ];
+
+  for (let i = 0; i < outerWallSpecs.length; i++) {
+    const [wx, wz, sx, sz] = outerWallSpecs[i];
+    outerWallDummy.position.set(wx, outerWallY, wz);
+    outerWallDummy.rotation.set(0, 0, 0);
+    outerWallDummy.scale.set(sx, outerHedgeHeight, sz);
+    outerWallDummy.updateMatrix();
+    outerHedgeWallInstanced.setMatrixAt(i, outerWallDummy.matrix);
+  }
+  outerHedgeWallInstanced.instanceMatrix.needsUpdate = true;
+  outerHedgeWallInstanced.computeBoundingSphere();
+  parkPerimeterGroup.add(outerHedgeWallInstanced);
+
+  const outerBushRand = (seed: number): number => {
+    const v = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+    return v - Math.floor(v);
+  };
+
+  interface OuterBushSpec {
+    x: number;
+    y: number;
+    z: number;
+    rx: number;
+    ry: number;
+    rz: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    shadeIdx: number;
+  }
+
+  const outerBushSpecs: OuterBushSpec[] = [];
+  let bushSeed = 1;
+  const nextBushRand = (): number => outerBushRand(bushSeed++);
+
+  const pushOuterBush = (
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    shadeIdx: number,
+  ) => {
+    outerBushSpecs.push({
+      x,
+      y,
+      z,
+      rx: (nextBushRand() - 0.5) * 0.42,
+      ry: nextBushRand() * Math.PI * 2,
+      rz: (nextBushRand() - 0.5) * 0.42,
+      sx,
+      sy,
+      sz,
+      shadeIdx: shadeIdx % 3,
+    });
+  };
+
+  // Top undulating bush line along all 4 sides
+  const topStep = 2.25;
+  const topSpanLimit = outerHedgeHalf - 0.8;
+  for (let side = 0; side < 4; side++) {
+    const isHoriz = side < 2;
+    const sign = side % 2 === 0 ? -1 : 1;
+    for (let along = -topSpanLimit; along <= topSpanLimit + 0.001; along += topStep) {
+      const jitterAlong = (nextBushRand() - 0.5) * 0.55;
+      const jitterCross = (nextBushRand() - 0.5) * 0.7;
+      const jitterY = (nextBushRand() - 0.5) * 0.24;
+      const sx = 1.24 + nextBushRand() * 0.42;
+      const sy = 0.72 + nextBushRand() * 0.42;
+      const sz = 1.18 + nextBushRand() * 0.42;
+
+      const bx = isHoriz ? along + jitterAlong : sign * outerHedgeHalf + jitterCross;
+      const bz = isHoriz ? sign * outerHedgeHalf + jitterCross : along + jitterAlong;
+      const by = treeBaseY + outerHedgeHeight - 0.1 + jitterY;
+      pushOuterBush(
+        bx,
+        by,
+        bz,
+        isHoriz ? sx : sz,
+        sy,
+        isHoriz ? sz : sx,
+        Math.floor(nextBushRand() * 3),
+      );
+    }
+  }
+
+  // Inward-facing lower/mid flank clusters to break up vertical wall faces
+  const flankStep = 4.6;
+  const flankLimit = outerHedgeHalf - 2.6;
+  for (let side = 0; side < 4; side++) {
+    const isHoriz = side < 2;
+    const sign = side % 2 === 0 ? -1 : 1;
+    for (let along = -flankLimit; along <= flankLimit + 0.001; along += flankStep) {
+      const jitterAlong = (nextBushRand() - 0.5) * 0.8;
+      const inwardPos = sign * (outerHedgeHalf - outerHedgeThick * 0.55 - nextBushRand() * 0.45);
+      const sx = 1.12 + nextBushRand() * 0.42;
+      const sy = 0.78 + nextBushRand() * 0.38;
+      const sz = 0.96 + nextBushRand() * 0.36;
+
+      const bx = isHoriz ? along + jitterAlong : inwardPos;
+      const bz = isHoriz ? inwardPos : along + jitterAlong;
+      const by = treeBaseY + 0.75 + nextBushRand() * 1.1;
+      pushOuterBush(
+        bx,
+        by,
+        bz,
+        isHoriz ? sx : sz,
+        sy,
+        isHoriz ? sz : sx,
+        Math.floor(nextBushRand() * 3),
+      );
+    }
+  }
+
+  // 4 corner bush clusters to round the outer corners
+  const cornerOffsets: Array<[number, number]> = [
+    [-outerHedgeHalf, -outerHedgeHalf],
+    [outerHedgeHalf, -outerHedgeHalf],
+    [outerHedgeHalf, outerHedgeHalf],
+    [-outerHedgeHalf, outerHedgeHalf],
+  ];
+  for (let c = 0; c < cornerOffsets.length; c++) {
+    const [cx, cz] = cornerOffsets[c];
+    pushOuterBush(
+      cx,
+      treeBaseY + outerHedgeHeight - 0.28,
+      cz,
+      1.65,
+      1.12,
+      1.65,
+      c % 3,
+    );
+  }
+
+  const outerBushGeo = new THREE.IcosahedronGeometry(1.0, 0);
+  const outerBushMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.9,
+    metalness: 0.0,
+    flatShading: true,
+  });
+
+  const outerBushInstanced = new THREE.InstancedMesh(
+    outerBushGeo,
+    outerBushMat,
+    outerBushSpecs.length,
+  );
+  outerBushInstanced.castShadow = false;
+  outerBushInstanced.receiveShadow = !isSoftwareGl;
+
+  const outerBushShadeIndices = new Uint8Array(outerBushSpecs.length);
+  const outerBushDummy = new THREE.Object3D();
+
+  for (let i = 0; i < outerBushSpecs.length; i++) {
+    const b = outerBushSpecs[i];
+    outerBushDummy.position.set(b.x, b.y, b.z);
+    outerBushDummy.rotation.set(b.rx, b.ry, b.rz);
+    outerBushDummy.scale.set(b.sx, b.sy, b.sz);
+    outerBushDummy.updateMatrix();
+    outerBushInstanced.setMatrixAt(i, outerBushDummy.matrix);
+    outerBushShadeIndices[i] = b.shadeIdx;
+  }
+  outerBushInstanced.instanceMatrix.needsUpdate = true;
+  outerBushInstanced.computeBoundingSphere();
+
+  const applyOuterBushPalette = (night: boolean): void => {
+    const palette = night ? outerBushNightColors : outerBushDayColors;
+    for (let i = 0; i < outerBushShadeIndices.length; i++) {
+      outerBushInstanced.setColorAt(i, palette[outerBushShadeIndices[i]]);
+    }
+    if (outerBushInstanced.instanceColor) {
+      outerBushInstanced.instanceColor.needsUpdate = true;
+    }
+  };
+  applyOuterBushPalette(false);
+
+  parkPerimeterGroup.add(outerBushInstanced);
+
+
   root.add(parkPerimeterGroup);
 
   // ---------------------------------------------------------------------------
@@ -1480,6 +1704,8 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       parkTrunkMat.color.setHex(parkTrunkNightHex);
       parkHedgeMat.color.setHex(parkHedgeNightHex);
       hedgeCurbMat.color.setHex(hedgeCurbNightHex);
+      outerHedgeWallMat.color.setHex(outerHedgeWallNightHex);
+      applyOuterBushPalette(true);
       for (let i = 0; i < parkTreeMats.length; i++) {
         parkTreeMats[i].color.setHex(parkTreeNightHexes[i]);
       }
@@ -1496,6 +1722,8 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       parkTrunkMat.color.setHex(parkTrunkDayHex);
       parkHedgeMat.color.setHex(parkHedgeDayHex);
       hedgeCurbMat.color.setHex(hedgeCurbDayHex);
+      outerHedgeWallMat.color.setHex(outerHedgeWallDayHex);
+      applyOuterBushPalette(false);
       for (let i = 0; i < parkTreeMats.length; i++) {
         parkTreeMats[i].color.setHex(parkTreeDayHexes[i]);
       }
@@ -1573,6 +1801,9 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     };
 
     root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) {
+        obj.dispose();
+      }
       if (
         obj instanceof THREE.Mesh ||
         obj instanceof THREE.Line ||
@@ -1615,11 +1846,18 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     ownedTextures.length = 0;
   };
 
+  const setLowGraphics = (enabled: boolean): void => {
+    const receiveShadow = !enabled && !isSoftwareGl;
+    outerHedgeWallInstanced.receiveShadow = receiveShadow;
+    outerBushInstanced.receiveShadow = receiveShadow;
+  };
+
   return {
     id: 'sports_yard',
     root,
     wallMeshes,
     setNightMode,
+    setLowGraphics,
     update,
     dispose,
   };
