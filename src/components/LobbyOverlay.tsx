@@ -602,12 +602,12 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   {selectedMap === 'sports_yard' ? (
                     <span className="mt-1 px-3 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      CURRENTLY LOADED
+                      CURRENTLY SELECTED
                     </span>
                   ) : (
                     <span className="mt-1 px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1">
                       <Play className="w-2.5 h-2.5 fill-current" />
-                      Click to Load
+                      Click to Select
                     </span>
                   )}
                 </button>
@@ -630,12 +630,12 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   {selectedMap === 'sunken_oasis' ? (
                     <span className="mt-1 px-3 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      CURRENTLY LOADED
+                      CURRENTLY SELECTED
                     </span>
                   ) : (
                     <span className="mt-1 px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1">
                       <Play className="w-2.5 h-2.5 fill-current" />
-                      Click to Load
+                      Click to Select
                     </span>
                   )}
                 </button>
