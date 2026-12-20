@@ -1362,7 +1362,7 @@ export default function App() {
     : null;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#070B14]">
+    <div className="relative w-full h-dvh overflow-hidden bg-[#070B14]">
       {/* Dedicated Isolated WebGL Canvas Container */}
       <div
         ref={canvasMountRef}

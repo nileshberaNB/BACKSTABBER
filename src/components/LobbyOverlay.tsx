@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bot, Check, Copy, GraduationCap, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ArenaMapId } from '../game/maps/types.ts';
 import type { RoomSnapshot } from '../shared/types.ts';
@@ -57,7 +57,7 @@ const SportsYardThumbnail: React.FC = () => {
   const [imgFailed, setImgFailed] = useState(() => failedThumbUrls.has(src));
 
   return (
-    <div className="aspect-[16/9] w-full rounded-xl overflow-hidden bg-slate-900/15">
+    <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-slate-900/15">
       {imgFailed ? (
         <svg
           viewBox="0 0 320 160"
@@ -145,7 +145,7 @@ const SunkenOasisThumbnail: React.FC = () => {
   const [imgFailed, setImgFailed] = useState(() => failedThumbUrls.has(src));
 
   return (
-    <div className="aspect-[16/9] w-full rounded-xl overflow-hidden bg-slate-900/15">
+    <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-slate-900/15">
       {imgFailed ? (
         <svg
           viewBox="0 0 320 160"
@@ -242,6 +242,38 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onLeaveRoom,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [lobbyScale, setLobbyScale] = useState(1);
+  const lobbyCardRef = useRef<HTMLDivElement | null>(null);
+
+  const updateLobbyScale = useCallback(() => {
+    const el = lobbyCardRef.current;
+    if (!el || el.offsetHeight <= 0 || el.offsetWidth <= 0) return;
+    const targetHeight = window.innerHeight * 0.66;
+    const scaleByHeight = targetHeight / el.offsetHeight;
+    const scaleByWidth = (window.innerWidth * 0.9) / el.offsetWidth;
+    const nextScale = Math.min(1.45, Math.max(0.5, Math.min(scaleByHeight, scaleByWidth)));
+    setLobbyScale(nextScale);
+  }, []);
+
+  useLayoutEffect(() => {
+    updateLobbyScale();
+  }, [updateLobbyScale, stagingSnapshot, error]);
+
+  useEffect(() => {
+    window.addEventListener('resize', updateLobbyScale);
+    const el = lobbyCardRef.current;
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' && el
+        ? new ResizeObserver(() => updateLobbyScale())
+        : null;
+    if (resizeObserver && el) {
+      resizeObserver.observe(el);
+    }
+    return () => {
+      window.removeEventListener('resize', updateLobbyScale);
+      resizeObserver?.disconnect();
+    };
+  }, [updateLobbyScale, stagingSnapshot]);
 
   const handleCopyCode = () => {
     if (!stagingSnapshot) return;
@@ -255,14 +287,14 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   const activeMapLabel = stagingMapId === 'sunken_oasis' ? 'Sunken Oasis' : 'Sports Yard';
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between p-5 md:p-8 pointer-events-none">
-      {/* Top Bar: Brand + Audio Toggle */}
-      <header className="flex items-center justify-between gap-4 pointer-events-auto">
-        <div className="flex items-baseline gap-3.5 px-6 py-2.5 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full">
-          <h1 className="text-2xl md:text-3xl font-bold tracking-wide text-slate-900 whitespace-nowrap">
+    <div className="fixed inset-0 z-20 flex flex-col justify-between items-center p-4 overflow-hidden pointer-events-none">
+      {/* Zone 1: Top Bar (Brand + Audio Toggle) */}
+      <header className="w-full flex justify-between items-center gap-4 shrink-0 pointer-events-none">
+        <div className="flex items-baseline gap-3 px-5 py-2 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full pointer-events-auto">
+          <h1 className="text-xl md:text-2xl font-bold tracking-wide text-slate-900 whitespace-nowrap">
             BACKSTABBER
           </h1>
-          <span className="hidden sm:inline text-sm font-semibold text-slate-600">
+          <span className="hidden sm:inline text-xs md:text-sm font-semibold text-slate-600">
             First-Person Stealth Arena · 5-Digit Back Codes
           </span>
         </div>
@@ -270,7 +302,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         <button
           type="button"
           onClick={onToggleMute}
-          className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+          className="flex items-center gap-2 px-4 py-2 text-xs md:text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 pointer-events-auto"
         >
           {muted ? (
             <VolumeX className="w-4 h-4 text-rose-600 stroke-[2.75]" />
@@ -281,11 +313,15 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         </button>
       </header>
 
-      {/* Center Card */}
-      <main className="flex-1 flex items-center justify-center py-3 overflow-y-auto">
+      {/* Zone 2: Centered Lobby Card (dynamically scaled to ~66% viewport height) */}
+      <main className="flex-1 flex items-center justify-center min-h-0 w-full pointer-events-none">
         {stagingSnapshot ? (
           /* Multiplayer Staging Lobby */
-          <div className="w-[min(92vw,780px)] origin-center [@media(min-width:1500px)_and_(min-height:860px)]:scale-[1.15] [@media(min-width:1900px)_and_(min-height:1020px)]:scale-[1.28] bg-gradient-to-b from-slate-100/92 via-slate-100/90 to-slate-200/88 backdrop-blur-xl rounded-[32px] border-[3px] border-white shadow-[0_24px_60px_rgba(15,23,42,0.32)] p-7 md:p-8 pointer-events-auto my-auto">
+          <div
+            ref={lobbyCardRef}
+            style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
+            className="w-[640px] p-6 rounded-3xl bg-gradient-to-b from-slate-100/92 via-slate-100/90 to-slate-200/88 backdrop-blur-xl border-[3px] border-white shadow-[0_24px_60px_rgba(15,23,42,0.32)] pointer-events-auto"
+          >
             <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200/90">
               <div>
                 <div className="flex items-center gap-2.5 mb-1.5">
@@ -541,11 +577,11 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             )}
 
             {/* Actions */}
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={onLeaveRoom}
-                className="px-5 py-2.5 text-sm md:text-base font-extrabold text-rose-600 bg-white hover:bg-rose-50 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-full transition-all cursor-pointer"
+                className="px-5 py-2 text-sm font-extrabold text-rose-600 bg-white hover:bg-rose-50 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-full transition-all cursor-pointer"
               >
                 Leave Room
               </button>
@@ -554,7 +590,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 <button
                   type="button"
                   onClick={onStartMatch}
-                  className="flex items-center gap-2 px-7 py-2.5 text-sm md:text-base font-extrabold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-full transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-7 py-2 text-sm font-extrabold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-full transition-all cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Start Match</span>
@@ -568,19 +604,23 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           </div>
         ) : (
           /* Entry Title & 2-Map Matchmaker Card */
-          <div className="w-full max-w-[780px] origin-center [@media(min-width:1500px)_and_(min-height:860px)]:scale-[1.15] [@media(min-width:1900px)_and_(min-height:1020px)]:scale-[1.28] bg-gradient-to-b from-white/92 via-sky-50/90 to-sky-100/88 backdrop-blur-md border-[3px] border-white rounded-[28px] p-6 md:p-7 shadow-[0_14px_38px_rgba(14,116,144,0.24)] pointer-events-auto my-auto">
+          <div
+            ref={lobbyCardRef}
+            style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
+            className="w-[640px] p-6 rounded-3xl space-y-4 bg-gradient-to-b from-white/92 via-sky-50/90 to-sky-100/88 backdrop-blur-md border-[3px] border-white shadow-[0_14px_38px_rgba(14,116,144,0.24)] pointer-events-auto"
+          >
             {/* Hero Title & Subtitle */}
             <div className="text-center">
-              <h2 className="text-2xl md:text-[30px] font-extrabold tracking-tight text-slate-900 text-center uppercase">
+              <h2 className="text-[26px] font-black tracking-tight text-slate-900 text-center uppercase leading-tight">
                 READ THEIR BACK CODE. TYPE IT FIRST!
               </h2>
               <p className="mt-1.5 text-sm font-medium text-slate-600 text-center max-w-xl mx-auto leading-snug">
-                Every agent carries a glowing 5-digit code visible on their back. Hug walls to guard yours. Type their digits on your keyboard to eliminate them.
+                Every agent carries a glowing 5-digit code on their back. Hug walls to guard yours. Type their digits to eliminate them.
               </p>
             </div>
 
             {/* SELECT ARENA MAP Section */}
-            <div className="mt-4 p-3.5 rounded-3xl bg-sky-100/55 border-2 border-white shadow-inner">
+            <div className="p-3.5 rounded-2xl bg-sky-100/55 border-2 border-white shadow-inner">
               <div className="text-xs font-extrabold tracking-wider uppercase text-slate-800 mb-2.5 px-1">
                 SELECT ARENA MAP
               </div>
@@ -598,20 +638,22 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   }
                 >
                   <SportsYardThumbnail />
-                  <span className="mt-2 text-sm md:text-base font-extrabold uppercase tracking-wide text-slate-900">
+                  <div className="mt-2.5 text-sm font-extrabold uppercase tracking-wide text-slate-900">
                     SPORTS YARD
-                  </span>
-                  {selectedMap === 'sports_yard' ? (
-                    <span className="mt-1 px-3 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      CURRENTLY SELECTED
-                    </span>
-                  ) : (
-                    <span className="mt-1 px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1">
-                      <Play className="w-2.5 h-2.5 fill-current" />
-                      Click to Select
-                    </span>
-                  )}
+                  </div>
+                  <div className="mt-1.5 flex justify-center">
+                    {selectedMap === 'sports_yard' ? (
+                      <span className="px-3 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                        CURRENTLY SELECTED
+                      </span>
+                    ) : (
+                      <span className="px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
+                        <Play className="w-2.5 h-2.5 fill-current" />
+                        Click to Select
+                      </span>
+                    )}
+                  </div>
                 </button>
 
                 {/* Sunken Oasis Card */}
@@ -626,80 +668,82 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   }
                 >
                   <SunkenOasisThumbnail />
-                  <span className="mt-2 text-sm md:text-base font-extrabold uppercase tracking-wide text-slate-900">
+                  <div className="mt-2.5 text-sm font-extrabold uppercase tracking-wide text-slate-900">
                     SUNKEN OASIS
-                  </span>
-                  {selectedMap === 'sunken_oasis' ? (
-                    <span className="mt-1 px-3 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      CURRENTLY SELECTED
-                    </span>
-                  ) : (
-                    <span className="mt-1 px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1">
-                      <Play className="w-2.5 h-2.5 fill-current" />
-                      Click to Select
-                    </span>
-                  )}
+                  </div>
+                  <div className="mt-1.5 flex justify-center">
+                    {selectedMap === 'sunken_oasis' ? (
+                      <span className="px-3 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                        CURRENTLY SELECTED
+                      </span>
+                    ) : (
+                      <span className="px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
+                        <Play className="w-2.5 h-2.5 fill-current" />
+                        Click to Select
+                      </span>
+                    )}
+                  </div>
                 </button>
               </div>
             </div>
 
             {/* MODE & GRAPHICS Row */}
-            <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3.5">
               {/* MODE Day / Night Toggle */}
-              <div className="px-4 py-2 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">
-                <span className="text-xs md:text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+              <div className="py-2.5 px-3.5 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-2.5">
+                <span className="text-xs font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
                   MODE
                 </span>
                 <div
                   role="group"
                   aria-label="Mode"
-                  className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+                  className="flex-1 grid grid-cols-2 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
                 >
                   <button
                     type="button"
                     aria-pressed={!nightMode}
                     onClick={() => onNightModeChange(false)}
-                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`py-1.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       !nightMode
                         ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
                         : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
                     }`}
                   >
-                    <Sun className="w-4 h-4 stroke-[2.5]" />
+                    <Sun className="w-3.5 h-3.5 stroke-[2.5]" />
                     <span>Day</span>
                   </button>
                   <button
                     type="button"
                     aria-pressed={nightMode}
                     onClick={() => onNightModeChange(true)}
-                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    className={`py-1.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                       nightMode
                         ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 text-slate-900 border-b-2 border-amber-600/80 shadow-sm'
                         : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-amber-50/70'
                     }`}
                   >
-                    <Moon className="w-4 h-4 stroke-[2.5]" />
+                    <Moon className="w-3.5 h-3.5 stroke-[2.5]" />
                     <span>Night</span>
                   </button>
                 </div>
               </div>
 
               {/* GRAPHICS High / Low Toggle */}
-              <div className="px-4 py-2 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">
-                <span className="text-xs md:text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+              <div className="py-2.5 px-3.5 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-2.5">
+                <span className="text-xs font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
                   GRAPHICS
                 </span>
                 <div
                   role="group"
                   aria-label="Graphics Quality"
-                  className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+                  className="flex-1 grid grid-cols-2 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
                 >
                   <button
                     type="button"
                     aria-pressed={graphicsQuality === 'high'}
                     onClick={() => onGraphicsQualityChange('high')}
-                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                    className={`py-1.5 rounded-full text-xs font-extrabold flex items-center justify-center transition-all cursor-pointer ${
                       graphicsQuality === 'high'
                         ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
                         : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
@@ -711,7 +755,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     type="button"
                     aria-pressed={graphicsQuality === 'low'}
                     onClick={() => onGraphicsQualityChange('low')}
-                    className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                    className={`py-1.5 rounded-full text-xs font-extrabold flex items-center justify-center transition-all cursor-pointer ${
                       graphicsQuality === 'low'
                         ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-b-2 border-teal-600/80 shadow-sm'
                         : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-emerald-50/70'
@@ -724,11 +768,11 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             </div>
 
             {/* PLAYER NAME & SENS Row */}
-            <div className="mt-3 px-4 py-2.5 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="flex-1 flex items-center gap-3 min-w-0">
+            <div className="py-2.5 px-3.5 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">
+              <div className="flex-1 flex items-center gap-2.5 min-w-0">
                 <label
                   htmlFor="agent-name"
-                  className="text-xs md:text-sm font-extrabold uppercase tracking-wide text-slate-800 whitespace-nowrap"
+                  className="text-xs font-extrabold uppercase tracking-wide text-slate-800 whitespace-nowrap"
                 >
                   PLAYER NAME:
                 </label>
@@ -739,11 +783,11 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   value={playerName}
                   onChange={(e) => onPlayerNameChange(e.target.value)}
                   placeholder="Enter your name"
-                  className="flex-1 min-w-0 px-3.5 py-2 text-sm font-bold text-slate-800 placeholder:text-slate-400 bg-slate-50 focus:bg-white border-2 border-sky-200 focus:border-sky-400 rounded-xl outline-none transition-colors"
+                  className="flex-1 min-w-0 px-3 py-1.5 text-sm font-bold text-slate-800 placeholder:text-slate-400 bg-slate-50 focus:bg-white border-2 border-sky-200 focus:border-sky-400 rounded-xl outline-none transition-colors"
                 />
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0 sm:pl-3.5 sm:border-l-2 sm:border-sky-200">
+              <div className="flex items-center gap-2 shrink-0 pl-3 border-l-2 border-sky-200">
                 <label
                   htmlFor="lobby-mouse-sensitivity"
                   className="text-xs font-extrabold uppercase text-slate-700 whitespace-nowrap"
@@ -758,31 +802,31 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   step={0.1}
                   value={mouseSensitivity}
                   onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
-                  className="w-24 md:w-28 accent-sky-500 cursor-pointer"
+                  className="w-24 accent-sky-500 cursor-pointer"
                 />
-                <span className="text-sm font-extrabold text-sky-600 tabular-nums w-10 text-right">
+                <span className="text-sm font-extrabold text-sky-600 tabular-nums w-9 text-right">
                   {mouseSensitivity.toFixed(1)}x
                 </span>
               </div>
             </div>
 
             {/* Bottom 2-Column Action Cards */}
-            <div className="mt-3.5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-3.5">
               {/* Solo Arena */}
-              <div className="flex flex-col justify-between p-4 md:p-5 rounded-3xl bg-white/95 border-2 border-sky-200/85 shadow-sm">
+              <div className="flex flex-col justify-between p-4 rounded-2xl bg-white/95 border-2 border-sky-200/85 shadow-sm">
                 <div>
-                  <h3 className="flex items-center gap-2 text-base md:text-lg font-extrabold text-slate-900">
-                    <Bot className="w-5 h-5 text-sky-500 stroke-[2.5]" />
+                  <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                    <Bot className="w-4 h-4 text-sky-500 stroke-[2.5]" />
                     <span>Solo Arena</span>
                   </h3>
-                  <p className="mt-1.5 text-sm font-medium text-slate-600 leading-relaxed">
-                    Jump straight into a 3-minute match against 4 stealth AI bots that patrol, hug walls, and flank.
+                  <p className="mt-1.5 text-xs font-medium text-slate-600 leading-relaxed">
+                    Jump into a 3-minute match vs. 4 AI bots that patrol, hug walls, and flank.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onStartSolo}
-                  className="mt-4 w-full flex items-center justify-center gap-2 px-5 py-2.5 text-sm md:text-base font-extrabold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-2xl transition-all cursor-pointer"
+                  className="mt-3 w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-extrabold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>Play vs. AI Bots</span>
@@ -790,29 +834,29 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
 
               {/* Multiplayer Room */}
-              <div className="flex flex-col justify-between p-4 md:p-5 rounded-3xl bg-white/95 border-2 border-sky-200/85 shadow-sm">
+              <div className="flex flex-col justify-between p-4 rounded-2xl bg-white/95 border-2 border-sky-200/85 shadow-sm">
                 <div>
-                  <h3 className="flex items-center gap-2 text-base md:text-lg font-extrabold text-slate-900">
-                    <Users className="w-5 h-5 text-orange-500 stroke-[2.5]" />
+                  <h3 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+                    <Users className="w-4 h-4 text-orange-500 stroke-[2.5]" />
                     <span>Multiplayer Room</span>
                   </h3>
-                  <p className="mt-1.5 text-sm font-medium text-slate-600 leading-relaxed">
+                  <p className="mt-1.5 text-xs font-medium text-slate-600 leading-relaxed">
                     Create a private lobby or enter a room code to play live with friends.
                   </p>
                 </div>
 
-                <div className="mt-4">
+                <div className="mt-3">
                   <button
                     type="button"
                     disabled={connecting}
                     onClick={onCreateRoom}
-                    className="w-full flex items-center justify-center gap-2 px-5 py-2.5 text-sm md:text-base font-extrabold text-white bg-gradient-to-b from-orange-400 to-rose-500 hover:from-orange-300 hover:to-rose-400 disabled:opacity-50 border-b-4 border-rose-600/80 active:translate-y-0.5 shadow-md shadow-orange-500/25 rounded-2xl transition-all cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-extrabold text-white bg-gradient-to-b from-orange-400 to-rose-500 hover:from-orange-300 hover:to-rose-400 disabled:opacity-50 border-b-4 border-rose-600/80 active:translate-y-0.5 shadow-md shadow-orange-500/25 rounded-xl transition-all cursor-pointer"
                   >
-                    <Plus className="w-5 h-5 stroke-[2.75]" />
+                    <Plus className="w-4 h-4 stroke-[2.75]" />
                     <span>{connecting ? 'Connecting...' : 'Create Room'}</span>
                   </button>
 
-                  <div className="mt-2.5 flex items-center gap-2">
+                  <div className="mt-2 flex items-center gap-2">
                     <input
                       type="text"
                       maxLength={4}
@@ -825,15 +869,15 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       }}
                       placeholder="CODE"
                       aria-label="4-letter room code"
-                      className="w-28 px-3 py-2 text-sm font-extrabold uppercase tracking-[0.18em] text-center text-slate-800 placeholder:text-slate-400 bg-slate-50 focus:bg-white border-2 border-sky-200 focus:border-orange-400 rounded-xl outline-none transition-colors"
+                      className="w-24 px-2.5 py-1.5 text-sm font-extrabold uppercase tracking-[0.18em] text-center text-slate-800 placeholder:text-slate-400 bg-slate-50 focus:bg-white border-2 border-sky-200 focus:border-orange-400 rounded-xl outline-none transition-colors"
                     />
                     <button
                       type="button"
                       disabled={connecting || joinCode.length < 4}
                       onClick={onJoinRoom}
-                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-bold text-slate-800 bg-white hover:bg-sky-50 disabled:opacity-45 border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-bold text-slate-800 bg-white hover:bg-sky-50 disabled:opacity-45 border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
                     >
-                      <LogIn className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+                      <LogIn className="w-3.5 h-3.5 text-sky-600 stroke-[2.5]" />
                       <span>Join Room</span>
                     </button>
                   </div>
@@ -841,25 +885,25 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
             </div>
 
-            {/* How to Play Interactive Tutorial Bar */}
-            <div className="mt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-sky-50/95 border-2 border-emerald-200/90 shadow-xs">
+            {/* How to Play Interactive Tutorial Strip */}
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-sky-50/95 border-2 border-emerald-200/90 shadow-xs">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
                   <GraduationCap className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm md:text-base font-extrabold text-slate-900 leading-tight">
+                  <div className="text-sm font-extrabold text-slate-900">
                     New to Backstabber?
                   </div>
-                  <div className="text-xs font-medium text-slate-600 leading-snug">
-                    Practice movement, back-code hacking, side punching, abilities &amp; the Red Zone in a 9-stage drill.
+                  <div className="text-xs font-medium text-slate-600">
+                    Learn codes, punching, abilities &amp; Red Zone in a quick interactive drill.
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onStartTutorial}
-                className="flex items-center justify-center gap-2 px-5 py-2.5 text-sm md:text-base font-extrabold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-md shadow-emerald-500/20 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+                className="flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-extrabold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm shadow-emerald-500/20 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 <GraduationCap className="w-4 h-4 stroke-[2.5]" />
                 <span>How to Play</span>
@@ -867,7 +911,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             </div>
 
             {error && (
-              <div className="mt-4 px-4 py-2.5 rounded-2xl bg-rose-50 border-2 border-rose-200 text-sm font-semibold text-rose-600">
+              <div className="px-4 py-2.5 rounded-xl bg-rose-50 border-2 border-rose-200 text-sm font-semibold text-rose-600">
                 {error}
               </div>
             )}
@@ -875,36 +919,36 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         )}
       </main>
 
-      {/* Bottom Controls Reference Strip */}
-      <footer className="flex justify-center pointer-events-none">
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-6 py-2.5 text-sm font-semibold text-slate-700 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full">
+      {/* Zone 3: Detached Bottom Keybind Pill */}
+      <footer className="shrink-0 pb-1 pointer-events-auto">
+        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-5 py-2 text-xs md:text-sm font-semibold text-slate-700 bg-white/90 backdrop-blur-md border-[3px] border-white rounded-full shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
           <span>
-            <strong className="px-2 py-0.5 mr-1.5 rounded-full bg-white border-2 border-sky-200 text-sky-900 font-bold">WASD</strong>
+            <strong className="px-1.5 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 font-bold">WASD</strong>
             Move
           </span>
-          <span aria-hidden="true" className="text-sky-300">·</span>
+          <span aria-hidden="true" className="text-slate-300">|</span>
           <span>
-            <strong className="px-2 py-0.5 mr-1.5 rounded-full bg-white border-2 border-sky-200 text-sky-900 font-bold">Mouse</strong>
+            <strong className="px-1.5 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 font-bold">Mouse</strong>
             Look
           </span>
-          <span aria-hidden="true" className="text-sky-300">·</span>
+          <span aria-hidden="true" className="text-slate-300">|</span>
           <span>
-            <strong className="px-2 py-0.5 mr-1.5 rounded-full bg-sky-200 border-2 border-sky-300 text-sky-950 font-bold">0–9</strong>
+            <strong className="px-1.5 py-0.5 mr-1 rounded-md bg-sky-100 border border-sky-300 text-sky-950 font-bold">0–9</strong>
             Type Back Code
           </span>
-          <span aria-hidden="true" className="text-sky-300">·</span>
+          <span aria-hidden="true" className="text-slate-300">|</span>
           <span>
-            <strong className="px-2 py-0.5 mr-1.5 rounded-full bg-white border-2 border-sky-200 text-sky-900 font-bold">Shift</strong>
+            <strong className="px-1.5 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 font-bold">Shift</strong>
             Dash
           </span>
-          <span aria-hidden="true" className="text-sky-300">·</span>
+          <span aria-hidden="true" className="text-slate-300">|</span>
           <span>
-            <strong className="px-2 py-0.5 mr-1.5 rounded-full bg-white border-2 border-sky-200 text-sky-900 font-bold">Q</strong>
+            <strong className="px-1.5 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 font-bold">Q</strong>
             Decoy Clone
           </span>
-          <span aria-hidden="true" className="text-sky-300">·</span>
+          <span aria-hidden="true" className="text-slate-300">|</span>
           <span>
-            <strong className="px-2 py-0.5 mr-1.5 rounded-full bg-white border-2 border-sky-200 text-sky-900 font-bold">E</strong>
+            <strong className="px-1.5 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 font-bold">E</strong>
             Smoke Bomb
           </span>
         </div>
