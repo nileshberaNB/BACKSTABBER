@@ -20,6 +20,7 @@ import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { PlayerSnapshot, RoomSnapshot } from '../shared/types.ts';
 import type { TutorialHudState } from '../shared/tutorial.ts';
 import { TutorialHud } from './TutorialHud.tsx';
+import { ViewportScaled } from './ViewportScaled.tsx';
 
 export interface DecoyRevealBanner {
   typerId: string;
@@ -338,83 +339,89 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Top-Left: Sleek Stats Pill matching Opening Page Pills */}
-      <div
-        style={{ transform: `scale(${hudScale})`, transformOrigin: 'top left' }}
-        className="fixed top-3.5 left-4 flex items-center gap-3 px-4 py-2 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] text-slate-800"
+      {/* Top-Left: Crisp Scaled Stats Pill */}
+      <ViewportScaled
+        targetHeightRatio={0.056}
+        minScale={0.65}
+        maxScale={1.3}
+        maxWidthRatio={0.33}
+        transformOrigin="top left"
+        className="fixed top-3.5 left-4"
       >
-        {!tutorialHud && (
-          <>
-            {/* Timer */}
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
-                <Timer className="w-4 h-4 text-orange-500 stroke-[2.5]" />
-              </div>
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
-                  Time
+        <div className="flex items-center gap-3.5 px-4 py-2 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] text-slate-800 whitespace-nowrap">
+          {!tutorialHud && (
+            <>
+              {/* Timer */}
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
+                  <Timer className="w-4 h-4 text-orange-500 stroke-[2.5]" />
                 </div>
-                <div
-                  className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight ${
-                    snapshot.timeRemainingMs < 30_000 ? 'text-rose-500' : 'text-slate-800'
-                  }`}
-                >
-                  {formatClock(snapshot.timeRemainingMs)}
-                </div>
-              </div>
-            </div>
-
-            <div className="h-7 w-0.5 rounded-full bg-white/90" />
-
-            {/* Eliminations */}
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center shrink-0">
-                <Trophy className="w-4 h-4 text-rose-500 stroke-[2.5]" />
-              </div>
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
-                  Kills
-                </div>
-                <div className="text-base sm:text-lg font-extrabold tabular-nums leading-tight text-slate-800">
-                  <span className="text-sky-600">{localPlayer.score}</span>
-                  <span className="text-xs font-semibold text-slate-500"> / {GAME_CONSTANTS.KILL_LIMIT}</span>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+                    Time
+                  </div>
+                  <div
+                    className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight ${
+                      snapshot.timeRemainingMs < 30_000 ? 'text-rose-500' : 'text-slate-800'
+                    }`}
+                  >
+                    {formatClock(snapshot.timeRemainingMs)}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="h-7 w-0.5 rounded-full bg-white/90" />
-          </>
-        )}
+              <div className="h-7 w-0.5 rounded-full bg-white/90 shrink-0" />
 
-        {/* Your Back Code */}
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
-            <KeyRound className="w-4 h-4 text-sky-500 stroke-[2.5]" />
-          </div>
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
-              Your Back Code
-            </div>
-            <div className="text-base sm:text-lg font-extrabold tabular-nums tracking-wider leading-tight text-teal-600">
-              {localPlayer.backCode}
-            </div>
-          </div>
-        </div>
+              {/* Eliminations */}
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center shrink-0">
+                  <Trophy className="w-4 h-4 text-rose-500 stroke-[2.5]" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+                    Kills
+                  </div>
+                  <div className="text-base sm:text-lg font-extrabold tabular-nums leading-tight text-slate-800">
+                    <span className="text-sky-600">{localPlayer.score}</span>
+                    <span className="text-xs font-semibold text-slate-500"> / {GAME_CONSTANTS.KILL_LIMIT}</span>
+                  </div>
+                </div>
+              </div>
 
-        {!isSolo && !tutorialHud && (
-          <>
-            <div className="h-7 w-0.5 rounded-full bg-white/90" />
+              <div className="h-7 w-0.5 rounded-full bg-white/90 shrink-0" />
+            </>
+          )}
+
+          {/* Your Back Code */}
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
+              <KeyRound className="w-4 h-4 text-sky-500 stroke-[2.5]" />
+            </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
-                Room
+                Your Back Code
               </div>
-              <div className="text-sm sm:text-base font-extrabold tracking-widest text-orange-500 leading-tight">
-                {snapshot.code}
+              <div className="text-base sm:text-lg font-extrabold tabular-nums tracking-wider leading-tight text-teal-600">
+                {localPlayer.backCode}
               </div>
             </div>
-          </>
-        )}
-      </div>
+          </div>
+
+          {!isSolo && !tutorialHud && (
+            <>
+              <div className="h-7 w-0.5 rounded-full bg-white/90 shrink-0" />
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+                  Room
+                </div>
+                <div className="text-sm sm:text-base font-extrabold tracking-widest text-orange-500 leading-tight">
+                  {snapshot.code}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </ViewportScaled>
 
       {/* Top-Center Stack: Tutorial Instruction Panel OR Kill Count Bar + Bubbly Stacked Red Zone Pill */}
       <div
