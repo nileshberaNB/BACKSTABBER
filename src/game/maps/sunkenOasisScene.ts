@@ -5686,10 +5686,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     baseY: number;
     baseZ: number;
     phase: number;
-    pointLight?: THREE.PointLight;
-    baseLightIntensity: number;
   }
   const brazierRigs: BrazierRig[] = [];
+  const sharedBrazierLights: THREE.PointLight[] = [];
 
   const brazierSpecs: Array<{ pos: THREE.Vector3; withLight?: boolean; withPool?: boolean }> = [];
   // 6 braziers flanking the 3 Waterfalls (0°, 180°, 270°) on the outer canal coping
@@ -5698,7 +5697,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const a = wfAngle + sideSign * 0.125;
       brazierSpecs.push({
         pos: new THREE.Vector3(27.3 * Math.cos(a), 1.72, 27.3 * Math.sin(a)),
-        withLight: sideSign === 1,
+        withLight: false,
         withPool: true,
       });
     }
@@ -5716,9 +5715,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   }
   // 4 gatehouse flanking braziers (East Fortress Gatehouse & West Arch)
   brazierSpecs.push(
-    { pos: gateToWorld(31.8, Math.PI / 4, -3.35, 0.01, -2.35), withLight: true, withPool: true },
+    { pos: gateToWorld(31.8, Math.PI / 4, -3.35, 0.01, -2.35), withLight: false, withPool: true },
     { pos: gateToWorld(31.8, Math.PI / 4, 3.35, 0.01, -2.35), withLight: false, withPool: true },
-    { pos: gateToWorld(31.6, (5 * Math.PI) / 4, -3.35, 0.01, -1.95), withLight: true, withPool: true },
+    { pos: gateToWorld(31.6, (5 * Math.PI) / 4, -3.35, 0.01, -1.95), withLight: false, withPool: true },
     { pos: gateToWorld(31.6, (5 * Math.PI) / 4, 3.35, 0.01, -1.95), withLight: false, withPool: true },
   );
 
@@ -5846,14 +5845,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     glowSprite.renderOrder = 3;
     nightGroup.add(glowSprite);
 
-    let pLight: THREE.PointLight | undefined;
-    if (spec.withLight) {
-      pLight = new THREE.PointLight(0xffb456, 11.5, 17, 1.5);
-      pLight.position.set(x, y + 1.45, z);
-      nightGroup.add(pLight);
-      nightAccentLights.push(pLight);
-    }
-
     if (spec.withPool) {
       const pool = new THREE.Mesh(brazierPoolGeo, brazierPoolMat);
       pool.rotation.x = -Math.PI / 2;
@@ -5871,8 +5862,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       baseY: y + 1.18,
       baseZ: z,
       phase: i * 1.37,
-      pointLight: pLight,
-      baseLightIntensity: 11.5,
     });
   }
   baseBrazierOuterFlameMat.dispose();
@@ -5887,6 +5876,22 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   brazierRimInst.computeBoundingSphere();
   brazierEmberInst.computeBoundingSphere();
   nightGroup.add(brazierPedInst, brazierBowlInst, brazierRimInst, brazierEmberInst);
+
+  // 5 Symmetrical Shared PointLights centered between each waterfall & gatehouse brazier pair
+  const sharedBrazierLightPositions: THREE.Vector3[] = [
+    ...waterfallAngles.map(
+      (wfAngle) => new THREE.Vector3(26.6 * Math.cos(wfAngle), 3.15, 26.6 * Math.sin(wfAngle)),
+    ),
+    gateToWorld(31.8, Math.PI / 4, 0, 1.85, -2.35),
+    gateToWorld(31.6, (5 * Math.PI) / 4, 0, 1.85, -1.95),
+  ];
+  for (const pos of sharedBrazierLightPositions) {
+    const sharedLight = new THREE.PointLight(0xffb456, 14, 21, 1.45);
+    sharedLight.position.copy(pos);
+    nightGroup.add(sharedLight);
+    nightAccentLights.push(sharedLight);
+    sharedBrazierLights.push(sharedLight);
+  }
 
   // 11e. 4 Elevated Perimeter Floodlights with Soft Volumetric Light Cones & Ground Pools
   const pylonBaseGeo = new THREE.CylinderGeometry(0.65, 0.92, 1.2, 8);
@@ -6618,35 +6623,36 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         g.mesh.scale.set(s, s, 1);
       }
 
-      // Multi-layered stylized brazier fire flicker
+      // Multi-layered stylized brazier fire flicker (tightened for even paired brightness)
       for (let i = 0; i < brazierRigs.length; i++) {
         const b = brazierRigs[i];
         const f1 = Math.sin(elapsedSec * 7.6 + b.phase);
         const f2 = Math.cos(elapsedSec * 12.1 + b.phase * 1.7);
         const f3 = Math.sin(elapsedSec * 16.4 + b.phase * 2.3);
 
-        const outerH = 1.28 * (1 + f1 * 0.1 + f2 * 0.06);
-        const outerW = 1.02 * (1 - f1 * 0.05 + f3 * 0.04);
+        const outerH = 1.28 * (1 + f1 * 0.032 + f2 * 0.018);
+        const outerW = 1.02 * (1 - f1 * 0.018 + f3 * 0.012);
         b.outerFlame.scale.set(outerW, outerH, 1);
-        b.outerFlame.position.set(b.baseX + f2 * 0.028, b.baseY + 0.06 + (outerH - 1.28) * 0.35, b.baseZ - f3 * 0.022);
-        (b.outerFlame.material as THREE.SpriteMaterial).opacity = 0.72 + f1 * 0.09 + f2 * 0.05;
+        b.outerFlame.position.set(b.baseX + f2 * 0.016, b.baseY + 0.06 + (outerH - 1.28) * 0.35, b.baseZ - f3 * 0.014);
+        (b.outerFlame.material as THREE.SpriteMaterial).opacity = 0.76 + f1 * 0.04 + f2 * 0.025;
 
-        const midH = 1.1 * (1 + f2 * 0.11 + f3 * 0.06);
-        const midW = 0.84 * (1 + f1 * 0.06);
+        const midH = 1.1 * (1 + f2 * 0.035 + f3 * 0.02);
+        const midW = 0.84 * (1 + f1 * 0.03);
         b.midFlame.scale.set(midW, midH, 1);
-        b.midFlame.position.set(b.baseX + 0.045 + f3 * 0.032, b.baseY + (midH - 1.1) * 0.32, b.baseZ - 0.035 + f1 * 0.024);
-        (b.midFlame.material as THREE.SpriteMaterial).opacity = 0.74 + f2 * 0.1 + f3 * 0.05;
+        b.midFlame.position.set(b.baseX + 0.045 + f3 * 0.018, b.baseY + (midH - 1.1) * 0.32, b.baseZ - 0.035 + f1 * 0.014);
+        (b.midFlame.material as THREE.SpriteMaterial).opacity = 0.78 + f2 * 0.045 + f3 * 0.025;
 
-        const coreH = 0.82 * (1 + f3 * 0.09 + f1 * 0.05);
-        const coreW = 0.58 * (1 + f2 * 0.06);
+        const coreH = 0.82 * (1 + f3 * 0.03 + f1 * 0.015);
+        const coreW = 0.58 * (1 + f2 * 0.03);
         b.coreFlame.scale.set(coreW, coreH, 1);
-        b.coreFlame.position.set(b.baseX - f1 * 0.015, b.baseY - 0.1 + (coreH - 0.82) * 0.25, b.baseZ + f2 * 0.015);
-        (b.coreFlame.material as THREE.SpriteMaterial).opacity = 0.86 + f3 * 0.08;
+        b.coreFlame.position.set(b.baseX - f1 * 0.01, b.baseY - 0.1 + (coreH - 0.82) * 0.25, b.baseZ + f2 * 0.01);
+        (b.coreFlame.material as THREE.SpriteMaterial).opacity = 0.89 + f3 * 0.04;
 
-        b.glowSprite.scale.setScalar(2.85 + f1 * 0.18 + f2 * 0.1);
-        if (b.pointLight) {
-          b.pointLight.intensity = b.baseLightIntensity * (0.94 + f1 * 0.06 + f2 * 0.04);
-        }
+        b.glowSprite.scale.setScalar(2.9 + f1 * 0.09 + f2 * 0.05);
+      }
+
+      for (let i = 0; i < sharedBrazierLights.length; i++) {
+        sharedBrazierLights[i].intensity = 14 * (1 + Math.sin(elapsedSec * 4.8 + i * 1.9) * 0.04);
       }
 
       // Lightly pulse center cyan mosaic glow & luminous turquoise water shimmer
@@ -6737,6 +6743,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     camelRigs.length = 0;
     camelNeckLightGroups.length = 0;
     brazierRigs.length = 0;
+    sharedBrazierLights.length = 0;
     canalGlowRigs.length = 0;
     ownedTextures.length = 0;
   };
