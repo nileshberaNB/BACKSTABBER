@@ -97,6 +97,7 @@ export interface EngineCallbacks {
   onDigitTyped: (digit: string) => void;
   onBackspace: () => void;
   onMuteToggle: () => void;
+  onCameraLook?: (deltaRad: number) => void;
   getMouseSensitivity?: () => number;
   onWebglContextChange?: (lost: boolean) => void;
   initialNightMode?: boolean;
@@ -1331,11 +1332,17 @@ export class BackstabberEngine {
     const mouseSensitivity = this.callbacks.getMouseSensitivity?.() ?? 1.0;
     const sensitivity = 0.0022 * stunFactor;
 
-    this.localYaw = normalizeAngle(this.localYaw - e.movementX * mouseSensitivity * sensitivity);
+    const dyaw = e.movementX * mouseSensitivity * sensitivity;
+    const dpitch = e.movementY * mouseSensitivity * sensitivity;
+    this.localYaw = normalizeAngle(this.localYaw - dyaw);
     this.localPitch = Math.max(
       -1.25,
-      Math.min(1.25, this.localPitch - e.movementY * mouseSensitivity * sensitivity),
+      Math.min(1.25, this.localPitch - dpitch),
     );
+    const lookDelta = Math.hypot(dyaw, dpitch);
+    if (lookDelta > 0) {
+      this.callbacks.onCameraLook?.(lookDelta);
+    }
     this.handSwayX = THREE.MathUtils.clamp(this.handSwayX - e.movementX * 0.00028, -0.055, 0.055);
     this.handSwayY = THREE.MathUtils.clamp(this.handSwayY + e.movementY * 0.00022, -0.04, 0.04);
   };
@@ -1559,7 +1566,7 @@ export class BackstabberEngine {
       }
 
       seenPlayers.add(p.id);
-      this.syncRemoteVisual(this.remotePlayers, p.id, p.color, p.backCode, false, p);
+      this.syncRemoteVisual(this.remotePlayers, p.id, p.color, p.backCode, false, p, forceLocalSnap);
     }
 
     // Remove departed players
@@ -1611,6 +1618,7 @@ export class BackstabberEngine {
     code: string,
     isDecoy: boolean,
     p: PlayerSnapshot,
+    forceSnap = false,
   ): void {
     let vis = map.get(id);
     if (!vis) {
@@ -1639,9 +1647,9 @@ export class BackstabberEngine {
       };
       map.set(id, vis);
     } else {
-      // Snap cleanly on respawn or large teleport instead of sliding across the map
+      // Snap cleanly on respawn, stage transition, or large teleport instead of sliding across the map
       const teleportDist = Math.hypot(p.x - vis.curX, p.z - vis.curZ);
-      if ((!vis.alive && p.alive) || teleportDist > 6) {
+      if (forceSnap || (!vis.alive && p.alive) || teleportDist > 6) {
         vis.curX = p.x;
         vis.curY = p.y;
         vis.curZ = p.z;

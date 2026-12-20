@@ -16,6 +16,7 @@ import {
   shortestAngleDelta,
 } from './arena.ts';
 import { GAME_CONSTANTS } from './types.ts';
+import type { TutorialTelemetry } from './tutorial.ts';
 import type {
   ArenaMapId,
   DecoySnapshot,
@@ -89,17 +90,29 @@ export class RoomSimulation {
   private redZoneTaggedIds: Set<string> = new Set();
   private idCounter = 1;
   private onEvent: EventSink;
+  readonly tutorialMode: boolean;
+  private tutorialStageIndex = 0;
+  private tutorialBotMode: 'passive' | 'punch_target' | 'decoy_bait' | 'final' = 'passive';
+  private tutorialFinalRedZoneAt = 0;
+  private tutorialFrozen = false;
+  private tutorialDecoySeenId: string | null = null;
+  private tutorialDecoyTriggerAt = 0;
+  private tutorialDecoyWasSpawned = false;
+  private tutorialDecoyTrapped = false;
+  private tutorialDecoyExpiredUnseen = false;
 
   constructor(
     code: string,
     onEvent: EventSink,
     initialFillWithBots = true,
     initialMapId: ArenaMapId = 'sports_yard',
+    tutorialMode = false,
   ) {
     this.code = code;
     this.onEvent = onEvent;
     this.fillWithBots = initialFillWithBots;
     this.mapId = initialMapId;
+    this.tutorialMode = tutorialMode;
     this.syncArenaMap();
   }
 
@@ -424,8 +437,322 @@ export class RoomSimulation {
         p.bot.glanceOffset = 0;
         p.bot.glanceUntil = 0;
         p.bot.nextGlanceAt = now + 2200 + Math.random() * 2200;
+        if (this.tutorialMode) {
+          p.name = 'TRAINER-01';
+        }
       }
     }
+
+    if (this.tutorialMode) {
+      this.tutorialFrozen = false;
+      this.setTutorialStage(0, now, false);
+    }
+  }
+
+  setTutorialFrozen(frozen: boolean): void {
+    this.tutorialFrozen = frozen;
+  }
+
+  setTutorialStage(stageIndex: number, now = Date.now(), preservePositions = false): void {
+    if (!this.tutorialMode) return;
+    this.syncArenaMap();
+    const clamped = Math.max(0, Math.min(8, stageIndex));
+    this.tutorialStageIndex = clamped;
+    this.tutorialFrozen = false;
+    this.tutorialFinalRedZoneAt = 0;
+    this.tutorialDecoySeenId = null;
+    this.tutorialDecoyTriggerAt = 0;
+    this.tutorialDecoyWasSpawned = false;
+    this.tutorialDecoyTrapped = false;
+    this.tutorialDecoyExpiredUnseen = false;
+    this.decoys = [];
+    this.smokes = [];
+    this.killFeed = [];
+    this.redZoneActive = false;
+    this.redZoneEndsAt = 0;
+    this.redZoneTaggedIds.clear();
+
+    const human = Array.from(this.players.values()).find((p) => !p.isBot) ?? null;
+    const bot = Array.from(this.players.values()).find((p) => p.isBot) ?? null;
+
+    const resetCommon = (p: InternalPlayer) => {
+      p.alive = true;
+      p.respawnAt = 0;
+      p.stunnedUntil = 0;
+      p.knockbackUntil = 0;
+      p.knockbackStartAt = 0;
+      p.knockbackDirX = 0;
+      p.knockbackDirZ = 0;
+      p.dashUntil = 0;
+      p.dashReadyAt = 0;
+      p.decoyReadyAt = 0;
+      p.smokeReadyAt = 0;
+      p.punchReadyAt = 0;
+      p.wrongCodeTimestamps = [];
+      p.codeLockoutUntil = 0;
+      p.lastMoveAt = now;
+      p.y = 0;
+    };
+
+    if (human) resetCommon(human);
+    if (bot) {
+      bot.name = 'TRAINER-01';
+      resetCommon(bot);
+      if (bot.bot) {
+        bot.bot.targetId = null;
+        bot.bot.readProgressMs = 0;
+        bot.bot.alertedUntil = 0;
+        bot.bot.turnReactionAt = 0;
+        bot.bot.threatAngle = null;
+        bot.bot.dashUntil = 0;
+        bot.bot.velX = 0;
+        bot.bot.velZ = 0;
+        bot.bot.turnVel = 0;
+        bot.bot.pauseUntil = now + 500;
+        bot.bot.readRequiredMs = 2900 + Math.random() * 600;
+      }
+    }
+
+    const ensureFreshBotCode = () => {
+      if (!bot) return;
+      const used = new Set<string>();
+      if (human) used.add(human.backCode);
+      bot.backCode = generateFiveDigitCode(used);
+    };
+
+    switch (clamped) {
+      case 0: // Stage 1: Move & Look
+        this.tutorialBotMode = 'passive';
+        if (human) {
+          human.x = 0;
+          human.z = 9.5;
+          human.rotY = 0;
+        }
+        if (bot) {
+          bot.x = 0;
+          bot.z = -2.0;
+          bot.rotY = 0;
+          ensureFreshBotCode();
+        }
+        break;
+      case 1: // Stage 2: Flank & Read Back Code behind pillar-nw
+        this.tutorialBotMode = 'passive';
+        if (human) {
+          human.x = -5.5;
+          human.z = 2.5;
+          human.rotY = 0;
+        }
+        if (bot) {
+          bot.x = -5.5;
+          bot.z = -9.0;
+          bot.rotY = 0;
+          ensureFreshBotCode();
+        }
+        break;
+      case 2: // Stage 3: Type Code to Eliminate (keep current positions if coming from Stage 2)
+        this.tutorialBotMode = 'passive';
+        if (!preservePositions) {
+          if (human) {
+            human.x = -2.2;
+            human.z = -6.0;
+            human.rotY = Math.atan2(-(-5.5 - -2.2), -(-9.0 - -6.0));
+          }
+          if (bot) {
+            bot.x = -5.5;
+            bot.z = -9.0;
+            bot.rotY = 0;
+            ensureFreshBotCode();
+          }
+        }
+        break;
+      case 3: // Stage 4: Punch Side-Flank Displace (bot pinned against pillar-nw east face x = -4.5)
+        this.tutorialBotMode = 'punch_target';
+        if (human) {
+          human.x = -3.8;
+          human.z = -1.3;
+          human.rotY = 0;
+        }
+        if (bot) {
+          bot.x = -3.8;
+          bot.z = -5.5;
+          bot.rotY = -Math.PI / 2;
+          ensureFreshBotCode();
+        }
+        break;
+      case 4: // Stage 5: Dash [Shift]
+        this.tutorialBotMode = 'passive';
+        if (human) {
+          human.x = 0;
+          human.z = 6.0;
+          human.rotY = 0;
+        }
+        if (bot) {
+          bot.x = 0;
+          bot.z = -6.0;
+          bot.rotY = 0;
+          ensureFreshBotCode();
+        }
+        break;
+      case 5: // Stage 6: Decoy Clone [Q] (2-part bait -> trap/stun -> real code reveal)
+        this.tutorialBotMode = 'decoy_bait';
+        if (!preservePositions && human) {
+          human.x = 0;
+          human.z = 5.5;
+          human.rotY = 0;
+        }
+        if (bot && (!preservePositions || Math.hypot(bot.x, bot.z) > 18)) {
+          bot.x = 0;
+          bot.z = -2.5;
+          bot.rotY = Math.PI;
+          ensureFreshBotCode();
+        }
+        break;
+      case 6: // Stage 7: Smoke Bomb [E]
+        this.tutorialBotMode = 'passive';
+        if (!preservePositions && human) {
+          human.x = 0;
+          human.z = 5.5;
+          human.rotY = 0;
+        }
+        if (bot && !preservePositions) {
+          bot.x = 0;
+          bot.z = -2.5;
+          bot.rotY = Math.PI;
+          ensureFreshBotCode();
+        }
+        break;
+      case 7: // Stage 8: Red Zone (West corridor straight line into (0, 0))
+        this.tutorialBotMode = 'passive';
+        if (human) {
+          human.x = -8.5;
+          human.z = 0;
+          human.rotY = -Math.PI / 2;
+        }
+        if (bot) {
+          bot.x = 10.0;
+          bot.z = 0;
+          bot.rotY = Math.PI / 2;
+          ensureFreshBotCode();
+          this.redZoneTaggedIds.add(bot.id);
+        }
+        this.redZoneActive = true;
+        this.redZoneEndsAt = now + GAME_CONSTANTS.RED_ZONE_DURATION_MS;
+        this.onEvent({ type: 'RED_ZONE_ACTIVATED', cycle: 1 });
+        break;
+      case 8: // Stage 9: Final 1v1 Duel
+        this.tutorialBotMode = 'final';
+        if (human) {
+          human.x = 0;
+          human.z = 15.5;
+          human.rotY = 0;
+        }
+        if (bot) {
+          bot.x = 0;
+          bot.z = -15.5;
+          bot.rotY = Math.PI;
+          ensureFreshBotCode();
+          if (bot.bot) {
+            bot.bot.waypointIdx = 0;
+            bot.bot.pauseUntil = now + 450;
+            bot.bot.readRequiredMs = 2950 + Math.random() * 550;
+          }
+        }
+        this.tutorialFinalRedZoneAt = now + 20_000;
+        break;
+    }
+  }
+
+  getTutorialTelemetry(playerId: string, now = Date.now()): TutorialTelemetry {
+    const player = this.players.get(playerId) ?? null;
+    const bot = Array.from(this.players.values()).find((p) => p.isBot) ?? null;
+
+    if (!player || !bot) {
+      return {
+        stageIndex: this.tutorialStageIndex,
+        botAlive: Boolean(bot?.alive),
+        botDist: 999,
+        botBehindAngleOk: false,
+        botLineOfSight: false,
+        playerFacingBot: false,
+        botBackCodeReadable: false,
+        botStunned: false,
+        botStunRemainingMs: 0,
+        activePlayerDecoyCount: 0,
+        decoyBaitTaking: false,
+        decoyExpiredWithoutTrap: false,
+        punchPromptReady: false,
+        punchCooldownMs: 0,
+        dashCooldownMs: 0,
+        decoyCooldownMs: 0,
+        smokeCooldownMs: 0,
+        redZoneActive: this.redZoneActive,
+        redZoneTagged: false,
+        redZoneDist: 999,
+        redZoneTimeLeft: 0,
+        playerAlive: Boolean(player?.alive),
+      };
+    }
+
+    const dx = player.x - bot.x;
+    const dz = player.z - bot.z;
+    const dist = Math.hypot(dx, dz);
+    const botFwd = forwardFromRotY(bot.rotY);
+    const playerFwd = forwardFromRotY(player.rotY);
+    const forwardDot = dist > 0.01 ? (dx / dist) * botFwd.fx + (dz / dist) * botFwd.fz : 1;
+    const playerToBotDot = dist > 0.01 ? ((-dx) / dist) * playerFwd.fx + ((-dz) / dist) * playerFwd.fz : 0;
+
+    const botBehindAngleOk = dist <= 14.5 && forwardDot <= -0.25;
+    const botLineOfSight =
+      hasWallLineOfSight(player.x, player.z, bot.x, bot.z, this.mapId) &&
+      !isOccludedBySmoke(player.x, player.z, bot.x, bot.z, this.smokes, now);
+    const playerFacingBot = playerToBotDot > 0.48;
+    const botBackCodeReadable =
+      player.alive &&
+      bot.alive &&
+      botBehindAngleOk &&
+      botLineOfSight &&
+      playerFacingBot;
+
+    const botStunRemainingMs = bot.alive ? Math.max(0, bot.stunnedUntil - now) : 0;
+    const botStunned = botStunRemainingMs > 0;
+    const activePlayerDecoys = this.decoys.filter(
+      (d) => d.ownerId === player.id && d.expiresAt > now,
+    );
+    const decoyBaitTaking =
+      activePlayerDecoys.length > 0 &&
+      !botStunned &&
+      this.tutorialStageIndex === 5 &&
+      this.tutorialDecoySeenId !== null;
+
+    const punchEval =
+      player.alive && bot.alive
+        ? evaluatePunchTarget(player, bot, { rangeTolerance: 0, mapId: this.mapId })
+        : null;
+
+    return {
+      stageIndex: this.tutorialStageIndex,
+      botAlive: bot.alive,
+      botDist: dist,
+      botBehindAngleOk,
+      botLineOfSight,
+      playerFacingBot,
+      botBackCodeReadable,
+      botStunned,
+      botStunRemainingMs,
+      activePlayerDecoyCount: activePlayerDecoys.length,
+      decoyBaitTaking,
+      decoyExpiredWithoutTrap: this.tutorialDecoyExpiredUnseen,
+      punchPromptReady: punchEval !== null && player.punchReadyAt <= now,
+      punchCooldownMs: Math.max(0, player.punchReadyAt - now),
+      dashCooldownMs: Math.max(0, player.dashReadyAt - now),
+      decoyCooldownMs: Math.max(0, player.decoyReadyAt - now),
+      smokeCooldownMs: Math.max(0, player.smokeReadyAt - now),
+      redZoneActive: this.redZoneActive,
+      redZoneTagged: this.redZoneTaggedIds.has(player.id),
+      redZoneDist: Math.hypot(player.x, player.z),
+      redZoneTimeLeft: this.redZoneActive ? Math.max(0, (this.redZoneEndsAt - now) / 1000) : 0,
+      playerAlive: player.alive,
+    };
   }
 
   returnToLobby(now = Date.now()): void {
@@ -544,6 +871,14 @@ export class RoomSimulation {
     if (this.phase !== 'playing') return false;
     const player = this.players.get(playerId);
     if (!player || !player.alive || player.stunnedUntil > now) return false;
+    if (
+      this.tutorialMode &&
+      !player.isBot &&
+      this.tutorialStageIndex !== 4 &&
+      this.tutorialStageIndex !== 8
+    ) {
+      return false;
+    }
     if (player.dashReadyAt > now) return false;
 
     player.dashReadyAt = now + GAME_CONSTANTS.DASH_COOLDOWN_MS;
@@ -564,6 +899,14 @@ export class RoomSimulation {
     if (this.phase !== 'playing') return false;
     const player = this.players.get(playerId);
     if (!player || !player.alive || player.stunnedUntil > now) return false;
+    if (
+      this.tutorialMode &&
+      !player.isBot &&
+      this.tutorialStageIndex !== 5 &&
+      this.tutorialStageIndex !== 8
+    ) {
+      return false;
+    }
     if (player.decoyReadyAt > now) return false;
 
     player.decoyReadyAt = now + GAME_CONSTANTS.DECOY_COOLDOWN_MS;
@@ -582,6 +925,13 @@ export class RoomSimulation {
       expiresAt: now + GAME_CONSTANTS.DECOY_DURATION_MS,
     };
     this.decoys.push(decoy);
+    if (this.tutorialMode && !player.isBot && this.tutorialStageIndex === 5) {
+      this.tutorialDecoyWasSpawned = true;
+      this.tutorialDecoyTrapped = false;
+      this.tutorialDecoyExpiredUnseen = false;
+      this.tutorialDecoySeenId = null;
+      this.tutorialDecoyTriggerAt = 0;
+    }
 
     this.onEvent({
       type: 'GADGET_USED',
@@ -599,6 +949,14 @@ export class RoomSimulation {
     if (this.phase !== 'playing') return false;
     const player = this.players.get(playerId);
     if (!player || !player.alive || player.stunnedUntil > now) return false;
+    if (
+      this.tutorialMode &&
+      !player.isBot &&
+      this.tutorialStageIndex !== 6 &&
+      this.tutorialStageIndex !== 8
+    ) {
+      return false;
+    }
     if (player.smokeReadyAt > now) return false;
 
     player.smokeReadyAt = now + GAME_CONSTANTS.SMOKE_COOLDOWN_MS;
@@ -635,6 +993,14 @@ export class RoomSimulation {
     const victim = this.players.get(targetId);
     if (!attacker || !victim || !attacker.alive || !victim.alive) return false;
     if (attacker.id === victim.id) return false;
+    if (
+      this.tutorialMode &&
+      !attacker.isBot &&
+      this.tutorialStageIndex !== 3 &&
+      this.tutorialStageIndex !== 8
+    ) {
+      return false;
+    }
     if (attacker.stunnedUntil > now || attacker.knockbackUntil > now) return false;
     if (attacker.punchReadyAt > now) return false;
 
@@ -679,6 +1045,16 @@ export class RoomSimulation {
     if (this.phase !== 'playing') return 'ignored';
     const typer = this.players.get(playerId);
     if (!typer || !typer.alive || typer.stunnedUntil > now) return 'ignored';
+
+    if (this.tutorialMode && !typer.isBot) {
+      const botStunnedNow = Array.from(this.players.values()).some(
+        (p) => p.isBot && p.alive && p.stunnedUntil > now,
+      );
+      const allowStage5Revealed = this.tutorialStageIndex === 5 && botStunnedNow;
+      if (this.tutorialStageIndex !== 2 && this.tutorialStageIndex !== 8 && !allowStage5Revealed) {
+        return 'ignored';
+      }
+    }
 
     if (now < typer.codeLockoutUntil) {
       this.onEvent({
@@ -728,7 +1104,7 @@ export class RoomSimulation {
           z: target.z,
         });
 
-        if (typer.score >= GAME_CONSTANTS.KILL_LIMIT) {
+        if (!this.tutorialMode && typer.score >= GAME_CONSTANTS.KILL_LIMIT) {
           this.finishMatch(typer.id);
         }
         return 'elimination';
@@ -747,6 +1123,9 @@ export class RoomSimulation {
       typer.stunnedUntil = stunnedUntil;
       typer.wrongCodeTimestamps = [];
       const owner = this.players.get(decoy.ownerId);
+      if (this.tutorialMode && this.tutorialStageIndex === 5 && owner && !owner.isBot) {
+        this.tutorialDecoyTrapped = true;
+      }
 
       this.pushKillFeed({
         id: this.nextId('kf'),
@@ -774,16 +1153,20 @@ export class RoomSimulation {
       return 'decoy';
     }
 
-    // 3. No match -> track rolling 5s misses and lock out for 5s on 3rd wrong code
-    typer.wrongCodeTimestamps = typer.wrongCodeTimestamps.filter(
-      (ts) => now - ts <= GAME_CONSTANTS.CODE_LOCKOUT_WINDOW_MS,
-    );
-    typer.wrongCodeTimestamps.push(now);
-
+    // 3. No match -> track rolling 5s misses and lock out for 5s on 3rd wrong code (disabled in tutorial Stages 1-8)
     this.onEvent({
       type: 'CODE_MISS',
       playerId: typer.id,
     });
+
+    if (this.tutorialMode && this.tutorialStageIndex < 8) {
+      return 'miss';
+    }
+
+    typer.wrongCodeTimestamps = typer.wrongCodeTimestamps.filter(
+      (ts) => now - ts <= GAME_CONSTANTS.CODE_LOCKOUT_WINDOW_MS,
+    );
+    typer.wrongCodeTimestamps.push(now);
 
     if (typer.wrongCodeTimestamps.length >= GAME_CONSTANTS.CODE_LOCKOUT_MAX_ATTEMPTS) {
       typer.codeLockoutUntil = now + GAME_CONSTANTS.CODE_LOCKOUT_DURATION_MS;
@@ -833,14 +1216,20 @@ export class RoomSimulation {
   step(dtSeconds: number, now = Date.now()): void {
     this.syncArenaMap();
     if (this.phase !== 'playing') return;
+    if (this.tutorialMode && this.tutorialFrozen) return;
 
     const dt = Math.min(0.1, Math.max(0.005, dtSeconds));
 
-    // Match timer
-    this.timeRemainingMs = Math.max(0, this.matchEndsAt - now);
-    if (this.timeRemainingMs <= 0) {
-      this.finishMatch();
-      return;
+    // Match timer (tutorial mode has no match countdown pressure)
+    if (this.tutorialMode) {
+      this.matchEndsAt = now + GAME_CONSTANTS.MATCH_DURATION_MS;
+      this.timeRemainingMs = GAME_CONSTANTS.MATCH_DURATION_MS;
+    } else {
+      this.timeRemainingMs = Math.max(0, this.matchEndsAt - now);
+      if (this.timeRemainingMs <= 0) {
+        this.finishMatch();
+        return;
+      }
     }
 
     // Respawn dead players with fresh 5-digit codes
@@ -903,18 +1292,66 @@ export class RoomSimulation {
     // Trim stale kill feed entries after 12 seconds
     this.killFeed = this.killFeed.filter((k) => now - k.timestamp < 12_000);
 
-    // Check Red Zone activation schedule (45s, 90s, 135s elapsed)
-    const elapsedMs = now - this.matchStartedAt;
-    if (
-      !this.redZoneActive &&
-      this.redZoneCycleIndex < GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS.length &&
-      elapsedMs >= GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS[this.redZoneCycleIndex]
-    ) {
-      this.redZoneActive = true;
-      this.redZoneEndsAt = now + GAME_CONSTANTS.RED_ZONE_DURATION_MS;
-      this.redZoneTaggedIds.clear();
-      this.redZoneCycleIndex += 1;
-      this.onEvent({ type: 'RED_ZONE_ACTIVATED', cycle: this.redZoneCycleIndex });
+    // Check Red Zone activation schedule (45s, 90s, 135s elapsed in standard play, or Stage 9 duel preview)
+    if (!this.tutorialMode) {
+      const elapsedMs = now - this.matchStartedAt;
+      if (
+        !this.redZoneActive &&
+        this.redZoneCycleIndex < GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS.length &&
+        elapsedMs >= GAME_CONSTANTS.RED_ZONE_SCHEDULE_MS[this.redZoneCycleIndex]
+      ) {
+        this.redZoneActive = true;
+        this.redZoneEndsAt = now + GAME_CONSTANTS.RED_ZONE_DURATION_MS;
+        this.redZoneTaggedIds.clear();
+        this.redZoneCycleIndex += 1;
+        this.onEvent({ type: 'RED_ZONE_ACTIVATED', cycle: this.redZoneCycleIndex });
+      }
+    } else {
+      // Tutorial soft-lock prevention: automatically refresh stage ability cooldowns after 1.0s
+      const human = Array.from(this.players.values()).find((p) => !p.isBot) ?? null;
+      if (human && human.alive) {
+        if (
+          this.tutorialStageIndex === 3 &&
+          human.punchReadyAt > now &&
+          human.punchReadyAt - GAME_CONSTANTS.PUNCH_COOLDOWN_MS + 1000 <= now
+        ) {
+          human.punchReadyAt = 0;
+        } else if (
+          this.tutorialStageIndex === 4 &&
+          human.dashReadyAt > now &&
+          human.dashReadyAt - GAME_CONSTANTS.DASH_COOLDOWN_MS + 1000 <= now
+        ) {
+          human.dashReadyAt = 0;
+        } else if (
+          this.tutorialStageIndex === 5 &&
+          human.decoyReadyAt > now &&
+          human.decoyReadyAt - GAME_CONSTANTS.DECOY_COOLDOWN_MS + 1000 <= now
+        ) {
+          human.decoyReadyAt = 0;
+        } else if (
+          this.tutorialStageIndex === 6 &&
+          human.smokeReadyAt > now &&
+          human.smokeReadyAt - GAME_CONSTANTS.SMOKE_COOLDOWN_MS + 1000 <= now
+        ) {
+          human.smokeReadyAt = 0;
+        }
+      }
+
+      if (this.tutorialStageIndex === 7 && this.redZoneActive && human && this.redZoneTaggedIds.has(human.id)) {
+        // Hold Red Zone safe glow cleanly while Stage 8 clear transition plays
+        this.redZoneEndsAt = Math.max(this.redZoneEndsAt, now + 1200);
+      } else if (
+        this.tutorialStageIndex === 8 &&
+        !this.redZoneActive &&
+        this.tutorialFinalRedZoneAt > 0 &&
+        now >= this.tutorialFinalRedZoneAt
+      ) {
+        this.redZoneActive = true;
+        this.redZoneEndsAt = now + GAME_CONSTANTS.RED_ZONE_DURATION_MS;
+        this.redZoneTaggedIds.clear();
+        this.tutorialFinalRedZoneAt = now + 32_000;
+        this.onEvent({ type: 'RED_ZONE_ACTIVATED', cycle: 1 });
+      }
     }
 
     // Step active punch knockback arcs for all players (humans & bots)
@@ -1086,6 +1523,94 @@ export class RoomSimulation {
         continue;
       }
 
+      if (this.tutorialMode && this.tutorialBotMode !== 'final') {
+        brain.readProgressMs = 0;
+
+        if (this.tutorialBotMode === 'decoy_bait') {
+          const human = allPlayers.find((p) => !p.isBot && p.alive) ?? null;
+          const activeDecoy =
+            human !== null
+              ? this.decoys.find((d) => d.ownerId === human.id && d.expiresAt > now) ?? null
+              : null;
+
+          if (!activeDecoy) {
+            if (this.tutorialDecoyWasSpawned && !this.tutorialDecoyTrapped) {
+              this.tutorialDecoyExpiredUnseen = true;
+            }
+            this.tutorialDecoySeenId = null;
+            this.tutorialDecoyTriggerAt = 0;
+            if (human) {
+              const targetAngle = Math.atan2(-(human.x - bot.x), -(human.z - bot.z));
+              this.steerBotTurn(bot, brain, targetAngle, 4.2, 6.5, dt);
+            }
+            this.steerBotVelocity(bot, brain, 0, 0, 8.0, dt);
+            continue;
+          }
+
+          this.tutorialDecoyExpiredUnseen = false;
+          const dxDecoy = activeDecoy.x - bot.x;
+          const dzDecoy = activeDecoy.z - bot.z;
+          const distDecoy = Math.hypot(dxDecoy, dzDecoy);
+          const seesDecoy =
+            distDecoy <= 16.5 &&
+            hasWallLineOfSight(bot.x, bot.z, activeDecoy.x, activeDecoy.z, this.mapId);
+
+          if (seesDecoy) {
+            if (this.tutorialDecoySeenId !== activeDecoy.id) {
+              this.tutorialDecoySeenId = activeDecoy.id;
+              this.tutorialDecoyTriggerAt = now + 1450;
+            }
+            const decoyAngle = Math.atan2(-dxDecoy, -dzDecoy);
+            this.steerBotTurn(bot, brain, decoyAngle, 5.5, 8.0, dt);
+
+            const df = forwardFromRotY(activeDecoy.rotY);
+            const flankX = activeDecoy.x - df.fx * 2.2;
+            const flankZ = activeDecoy.z - df.fz * 2.2;
+            const dxSpot = flankX - bot.x;
+            const dzSpot = flankZ - bot.z;
+            const distSpot = Math.hypot(dxSpot, dzSpot);
+            if (distSpot > 0.7) {
+              const baitSpeed = 4.4;
+              this.steerBotVelocity(
+                bot,
+                brain,
+                (dxSpot / distSpot) * baitSpeed,
+                (dzSpot / distSpot) * baitSpeed,
+                7.2,
+                dt,
+              );
+            } else {
+              this.steerBotVelocity(bot, brain, 0, 0, 8.0, dt);
+            }
+
+            if (this.tutorialDecoyTriggerAt > 0 && now >= this.tutorialDecoyTriggerAt) {
+              this.tutorialDecoyTriggerAt = 0;
+              this.tutorialDecoyTrapped = true;
+              this.submitCode(bot.id, activeDecoy.fakeCode, now);
+            }
+          } else {
+            this.tutorialDecoySeenId = null;
+            this.tutorialDecoyTriggerAt = 0;
+            if (human) {
+              const targetAngle = Math.atan2(-(human.x - bot.x), -(human.z - bot.z));
+              this.steerBotTurn(bot, brain, targetAngle, 4.2, 6.5, dt);
+            }
+            this.steerBotVelocity(bot, brain, 0, 0, 8.0, dt);
+          }
+          continue;
+        }
+
+        brain.velX = 0;
+        brain.velZ = 0;
+        brain.turnVel = 0;
+        if (this.tutorialBotMode === 'punch_target') {
+          bot.x = -3.8;
+          bot.z = -5.5;
+          bot.rotY = -Math.PI / 2;
+        }
+        continue;
+      }
+
       const { fx: botFx, fz: botFz } = forwardFromRotY(bot.rotY);
 
       // Periodically flip gentle patrol/flank curve direction for organic human paths
@@ -1123,22 +1648,24 @@ export class RoomSimulation {
         );
         if (brain.turnReactionAt === 0) {
           // Fair human-like reaction delay so skillful players can read & finish typing
-          brain.turnReactionAt = now + 380 + Math.random() * 340;
+          brain.turnReactionAt = now + (this.tutorialMode ? 540 : 380 + Math.random() * 340);
           brain.threatAngle = angleToThreat;
         } else if (now >= brain.turnReactionAt) {
           brain.threatAngle = angleToThreat;
           brain.alertedUntil = now + 1100;
           brain.readProgressMs = 0;
-          // Occasionally pop Smoke or Dash away to protect their back
-          if (closestBehindDist < 5.5 && bot.smokeReadyAt <= now && Math.random() < 0.08) {
-            this.useSmoke(bot.id, now);
-          } else if (closestBehindDist < 5.0 && bot.dashReadyAt <= now && Math.random() < 0.12) {
-            this.useDash(bot.id, now);
-            brain.dashUntil = now + GAME_CONSTANTS.DASH_DURATION_MS;
-            const perpAngle = angleToThreat + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
-            const df = forwardFromRotY(perpAngle);
-            brain.dashDirX = df.fx;
-            brain.dashDirZ = df.fz;
+          // Occasionally pop Smoke or Dash away to protect their back (suppressed in tutorial sparring)
+          if (!this.tutorialMode) {
+            if (closestBehindDist < 5.5 && bot.smokeReadyAt <= now && Math.random() < 0.08) {
+              this.useSmoke(bot.id, now);
+            } else if (closestBehindDist < 5.0 && bot.dashReadyAt <= now && Math.random() < 0.12) {
+              this.useDash(bot.id, now);
+              brain.dashUntil = now + GAME_CONSTANTS.DASH_DURATION_MS;
+              const perpAngle = angleToThreat + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+              const df = forwardFromRotY(perpAngle);
+              brain.dashDirX = df.fx;
+              brain.dashDirZ = df.fz;
+            }
           }
         }
       } else if (now > brain.alertedUntil) {
@@ -1288,8 +1815,9 @@ export class RoomSimulation {
         const dirToBotZ = (bot.z - tz) / dist;
         const behindDot = tf.fx * dirToBotX + tf.fz * dirToBotZ;
 
-        // Prefer targets whose back is exposed and close
-        const score = (behindDot < -0.35 ? 25 : 0) - dist + (isDecoy ? 4 : 0);
+        // Prefer targets whose back is exposed and close (prioritize visible player decoys in Tutorial Final 1v1)
+        const decoyBonus = isDecoy ? (this.tutorialMode ? 36 : 4) : 0;
+        const score = (behindDot < -0.35 ? 25 : 0) - dist + decoyBonus;
         if (score > bestScore) {
           bestScore = score;
           bestTarget = { id, x: tx, z: tz, rotY: tRotY, code, isDecoy, dist, behindDot };
@@ -1310,9 +1838,9 @@ export class RoomSimulation {
         const angleToTarget = Math.atan2(-(target.x - bot.x), -(target.z - bot.z));
         const delta = this.steerBotTurn(bot, brain, angleToTarget, 4.8, 7.6, dt);
 
-        // Can the bot read the target's back plate?
+        // Can the bot read the target's back plate? (In Tutorial Final 1v1, decoys reliably bait the bot)
         const canReadBack =
-          target.behindDot < -0.4 &&
+          (target.behindDot < -0.4 || (this.tutorialMode && target.isDecoy && target.behindDot < 0.45)) &&
           target.dist <= 13.5 &&
           Math.abs(delta) < 0.55;
 
@@ -1321,7 +1849,11 @@ export class RoomSimulation {
             brain.targetId = target.id;
             brain.targetIsDecoy = target.isDecoy;
             brain.readProgressMs = 0;
-            brain.readRequiredMs = 1750 + Math.random() * 750;
+            brain.readRequiredMs = this.tutorialMode
+              ? target.isDecoy
+                ? 1150
+                : 2950 + Math.random() * 550
+              : 1750 + Math.random() * 750;
           } else {
             brain.readProgressMs += dt * 1000;
           }
@@ -1333,7 +1865,8 @@ export class RoomSimulation {
             const approachX = fx - fz * weave;
             const approachZ = fz + fx * weave;
             const mag = Math.hypot(approachX, approachZ) || 1;
-            const trackSpeed = Math.min(4.85, 2.8 + (target.dist - 6.4) * 0.65);
+            const trackSpeed =
+              Math.min(4.85, 2.8 + (target.dist - 6.4) * 0.65) * (this.tutorialMode ? 0.82 : 1.0);
             this.steerBotVelocity(
               bot,
               brain,
@@ -1357,7 +1890,7 @@ export class RoomSimulation {
 
         // Target is facing bot -> try to flank around in an organic curved arc or deploy Decoy!
         brain.readProgressMs = Math.max(0, brain.readProgressMs - dt * 900);
-        if (bot.decoyReadyAt <= now && target.dist < 11 && Math.random() < 0.015) {
+        if (!this.tutorialMode && bot.decoyReadyAt <= now && target.dist < 11 && Math.random() < 0.015) {
           this.useDecoy(bot.id, now);
         }
 
@@ -1373,7 +1906,9 @@ export class RoomSimulation {
         const flankX = -fz * brain.strafeDir * arcPulse + fx * radialWeight;
         const flankZ = fx * brain.strafeDir * arcPulse + fz * radialWeight;
         const mag = Math.hypot(flankX, flankZ) || 1;
-        const flankSpeed = 4.75 + Math.sin(now * 0.0019 + brain.curvePhase) * 0.28;
+        const flankSpeed =
+          (4.75 + Math.sin(now * 0.0019 + brain.curvePhase) * 0.28) *
+          (this.tutorialMode ? 0.82 : 1.0);
         const moveRes = this.steerBotVelocity(
           bot,
           brain,
@@ -1468,7 +2003,9 @@ export class RoomSimulation {
         const turnDelta = this.steerBotTurn(bot, brain, lookAngle, 4.1, 6.2, dt);
 
         // Natural patrol speed variation + gentle deceleration before sharp turns or arrival
-        const paceVariation = 4.45 + Math.sin(now * 0.0012 + brain.curvePhase) * 0.28;
+        const paceVariation =
+          (4.45 + Math.sin(now * 0.0012 + brain.curvePhase) * 0.28) *
+          (this.tutorialMode ? 0.82 : 1.0);
         const arrivalScale = Math.min(1, Math.max(0.45, dist / 2.6));
         const turnSlowdown = Math.max(0.55, 1 - Math.abs(turnDelta) * 0.28);
         const targetSpeed = paceVariation * arrivalScale * turnSlowdown;

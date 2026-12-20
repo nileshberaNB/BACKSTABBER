@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bot, Check, Copy, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Check, Copy, GraduationCap, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ArenaMapId } from '../game/maps/types.ts';
 import type { RoomSnapshot } from '../shared/types.ts';
 
@@ -23,6 +23,7 @@ interface LobbyOverlayProps {
   onCreateRoom: () => void;
   onJoinRoom: () => void;
   onStartSolo: () => void;
+  onStartTutorial: () => void;
   // Staging lobby props (when inside a multiplayer room before match starts)
   stagingSnapshot: RoomSnapshot | null;
   localPlayerId: string | null;
@@ -232,6 +233,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onCreateRoom,
   onJoinRoom,
   onStartSolo,
+  onStartTutorial,
   stagingSnapshot,
   localPlayerId,
   onToggleFillBots,
@@ -837,6 +839,31 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* How to Play Interactive Tutorial Bar */}
+            <div className="mt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-sky-50/95 border-2 border-emerald-200/90 shadow-xs">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <GraduationCap className="w-5 h-5 stroke-[2.5]" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm md:text-base font-extrabold text-slate-900 leading-tight">
+                    New to Backstabber?
+                  </div>
+                  <div className="text-xs font-medium text-slate-600 leading-snug">
+                    Practice movement, back-code hacking, side punching, abilities &amp; the Red Zone in a 9-stage drill.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onStartTutorial}
+                className="flex items-center justify-center gap-2 px-5 py-2.5 text-sm md:text-base font-extrabold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-md shadow-emerald-500/20 rounded-2xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <GraduationCap className="w-4 h-4 stroke-[2.5]" />
+                <span>How to Play</span>
+              </button>
             </div>
 
             {error && (
