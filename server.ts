@@ -128,7 +128,7 @@ function createRoomEntry(code: string, mapId: ArenaMapId = 'sports_yard'): RoomE
     sim: new RoomSimulation(
       code,
       (event: GameEvent) => {
-        if (event.type === 'CODE_MISS') {
+        if (event.type === 'CODE_MISS' || event.type === 'CODE_LOCKOUT') {
           const ws = entry.clients.get(event.playerId);
           if (ws) sendJson(ws, { type: 'GAME_EVENT', event });
         } else {
@@ -240,6 +240,13 @@ function handleMessage(session: ClientSession, raw: string): void {
         reconnectToken: session.reconnectToken,
         snapshot,
       });
+      const lockoutMs = room.sim.getCodeLockoutRemainingMs(session.playerId, now);
+      if (lockoutMs > 0) {
+        sendJson(session.ws, {
+          type: 'GAME_EVENT',
+          event: { type: 'CODE_LOCKOUT', playerId: session.playerId, lockoutMs },
+        });
+      }
       broadcastRoom(room, { type: 'ROOM_SNAPSHOT', snapshot });
       break;
     }

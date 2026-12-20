@@ -121,12 +121,14 @@ export default function App() {
   const [canPunchDisplace, setCanPunchDisplace] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [uiNow, setUiNow] = useState(() => Date.now());
+  const [codeLockoutUntil, setCodeLockoutUntil] = useState<number>(0);
 
   // Mutable refs for zero-stale-closure callbacks inside the persistent Three.js engine
   const modeRef = useRef<AppMode>(mode);
   const localIdRef = useRef<string | null>(localPlayerId);
   const snapshotRef = useRef<RoomSnapshot | null>(snapshot);
   const hackBufferRef = useRef<string>(hackBuffer);
+  const codeLockoutUntilRef = useRef<number>(codeLockoutUntil);
   const mouseSensitivityRef = useRef<number>(mouseSensitivity);
   const nightModeRef = useRef<boolean>(nightMode);
   const graphicsQualityRef = useRef<'high' | 'low'>(graphicsQuality);
@@ -140,6 +142,7 @@ export default function App() {
   localIdRef.current = localPlayerId;
   snapshotRef.current = snapshot;
   hackBufferRef.current = hackBuffer;
+  codeLockoutUntilRef.current = codeLockoutUntil;
   mouseSensitivityRef.current = mouseSensitivity;
   nightModeRef.current = nightMode;
   graphicsQualityRef.current = graphicsQuality;
@@ -244,6 +247,17 @@ export default function App() {
       } else if (event.type === 'CODE_MISS') {
         if (event.playerId === myId) {
           flashHackBuffer('error');
+        }
+      } else if (event.type === 'CODE_LOCKOUT') {
+        if (event.playerId === myId) {
+          const now = Date.now();
+          const until = now + Math.max(0, event.lockoutMs);
+          codeLockoutUntilRef.current = until;
+          setCodeLockoutUntil(until);
+          setUiNow(now);
+          flashHackBuffer('error');
+          setHackBuffer('');
+          hackBufferRef.current = '';
         }
       } else if (event.type === 'RED_ZONE_PENALTY') {
         if (event.victimId === myId) {
@@ -427,6 +441,14 @@ export default function App() {
         const now = Date.now();
         if (!me || !me.alive || me.stunnedUntil > now) return;
 
+        if (now < codeLockoutUntilRef.current) {
+          if (hackBufferRef.current.length > 0) {
+            hackBufferRef.current = '';
+            setHackBuffer('');
+          }
+          return;
+        }
+
         // If a previous error/success flash is finishing, start fresh immediately
         let base = hackBufferRef.current;
         if (base.length >= 5) {
@@ -455,6 +477,13 @@ export default function App() {
         }
       },
       onBackspace: () => {
+        if (Date.now() < codeLockoutUntilRef.current) {
+          if (hackBufferRef.current.length > 0) {
+            hackBufferRef.current = '';
+            setHackBuffer('');
+          }
+          return;
+        }
         const base = hackBufferRef.current;
         if (base.length === 0) return;
         const next = base.slice(0, -1);
@@ -527,6 +556,8 @@ export default function App() {
         setHackBuffer('');
         hackBufferRef.current = '';
         setHackFeedback('idle');
+        codeLockoutUntilRef.current = 0;
+        setCodeLockoutUntil(0);
         setEliminatedBy(null);
         setDecoyReveal(null);
         setCanPunchDisplace(false);
@@ -540,6 +571,8 @@ export default function App() {
     closeSocket();
     stopSoloLoop();
     setError(null);
+    codeLockoutUntilRef.current = 0;
+    setCodeLockoutUntil(0);
     engineRef.current?.audio.unlock();
     setActiveArenaMap(selectedMapRef.current);
     engineRef.current?.loadMap(selectedMapRef.current);
@@ -634,6 +667,10 @@ export default function App() {
           localIdRef.current = msg.playerId;
           setSnapshot(msg.snapshot);
           snapshotRef.current = msg.snapshot;
+          if (msg.snapshot.phase !== 'playing') {
+            codeLockoutUntilRef.current = 0;
+            setCodeLockoutUntil(0);
+          }
           setError(null);
         } else if (msg.type === 'ROOM_SNAPSHOT') {
           if (msg.snapshot.mapId !== selectedMapRef.current) {
@@ -766,6 +803,8 @@ export default function App() {
     setLocalPlayerId(null);
     setHackBuffer('');
     hackBufferRef.current = '';
+    codeLockoutUntilRef.current = 0;
+    setCodeLockoutUntil(0);
     setEliminatedBy(null);
     setDecoyReveal(null);
     setCanPunchDisplace(false);
@@ -875,6 +914,21 @@ export default function App() {
           onToggleMute={toggleMute}
           onLeaveMatch={handleLeaveToMenu}
         />
+      )}
+
+      {/* Anti-Brute-Force Code Lockout Indicator */}
+      {showHud && localPlayer && localPlayer.alive && codeLockoutUntil > uiNow && (
+        <div className="fixed bottom-[276px] sm:bottom-[156px] inset-x-0 z-10 flex justify-center px-4 pointer-events-none">
+          <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-rose-600/95 text-white border-2 border-white shadow-[0_8px_22px_rgba(225,29,72,0.35)] backdrop-blur-md">
+            <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse" />
+            <span className="text-xs sm:text-sm font-extrabold tracking-wider uppercase">
+              Code Locked
+            </span>
+            <span className="text-xs sm:text-sm font-black tabular-nums bg-rose-950/45 px-2 py-0.5 rounded-full">
+              {Math.max(0.1, (codeLockoutUntil - uiNow) / 1000).toFixed(1)}s
+            </span>
+          </div>
+        </div>
       )}
 
       {/* End-of-Match Leaderboard */}

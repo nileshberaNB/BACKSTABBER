@@ -39,6 +39,9 @@ export const GAME_CONSTANTS = {
   PUNCH_KNOCKBACK_MS: 480,
   PUNCH_KNOCKBACK_SPEED: 12.5,
   PUNCH_ARC_HEIGHT: 1.15,
+  CODE_LOCKOUT_WINDOW_MS: 5000,
+  CODE_LOCKOUT_MAX_ATTEMPTS: 3,
+  CODE_LOCKOUT_DURATION_MS: 5000,
 } as const;
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
@@ -145,6 +148,11 @@ export type GameEvent =
   | {
       type: 'CODE_MISS';
       playerId: string;
+    }
+  | {
+      type: 'CODE_LOCKOUT';
+      playerId: string;
+      lockoutMs: number;
     }
   | {
       type: 'GADGET_USED';

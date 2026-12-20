@@ -61,6 +61,8 @@ interface InternalPlayer extends PlayerSnapshot {
   knockbackStartAt: number;
   knockbackDirX: number;
   knockbackDirZ: number;
+  wrongCodeTimestamps: number[];
+  codeLockoutUntil: number;
 }
 
 export type EventSink = (event: GameEvent) => void;
@@ -209,6 +211,8 @@ export class RoomSimulation {
       knockbackStartAt: 0,
       knockbackDirX: 0,
       knockbackDirZ: 0,
+      wrongCodeTimestamps: [],
+      codeLockoutUntil: 0,
     };
 
     this.players.set(id, player);
@@ -309,6 +313,8 @@ export class RoomSimulation {
         knockbackStartAt: 0,
         knockbackDirX: 0,
         knockbackDirZ: 0,
+        wrongCodeTimestamps: [],
+        codeLockoutUntil: 0,
         bot: {
           waypointIdx: Math.floor(Math.random() * getActivePatrolWaypoints().length),
           pauseUntil: now + Math.random() * 600,
@@ -389,6 +395,8 @@ export class RoomSimulation {
       p.knockbackStartAt = 0;
       p.knockbackDirX = 0;
       p.knockbackDirZ = 0;
+      p.wrongCodeTimestamps = [];
+      p.codeLockoutUntil = 0;
       p.backCode = generateFiveDigitCode(usedCodes);
       usedCodes.add(p.backCode);
       if (p.bot) {
@@ -424,6 +432,10 @@ export class RoomSimulation {
     this.redZoneEndsAt = 0;
     this.redZoneCycleIndex = 0;
     this.redZoneTaggedIds.clear();
+    for (const p of this.players.values()) {
+      p.wrongCodeTimestamps = [];
+      p.codeLockoutUntil = 0;
+    }
     this.syncLobbyBots(now);
   }
 
@@ -623,11 +635,26 @@ export class RoomSimulation {
     return true;
   }
 
+  getCodeLockoutRemainingMs(playerId: string, now = Date.now()): number {
+    const player = this.players.get(playerId);
+    if (!player) return 0;
+    return Math.max(0, player.codeLockoutUntil - now);
+  }
+
   submitCode(playerId: string, rawCode: string, now = Date.now()): 'elimination' | 'decoy' | 'miss' | 'ignored' {
     this.syncArenaMap();
     if (this.phase !== 'playing') return 'ignored';
     const typer = this.players.get(playerId);
     if (!typer || !typer.alive || typer.stunnedUntil > now) return 'ignored';
+
+    if (now < typer.codeLockoutUntil) {
+      this.onEvent({
+        type: 'CODE_LOCKOUT',
+        playerId: typer.id,
+        lockoutMs: typer.codeLockoutUntil - now,
+      });
+      return 'ignored';
+    }
 
     const code = rawCode.replace(/\D/g, '').slice(0, 5);
     if (code.length !== 5) return 'ignored';
@@ -644,6 +671,7 @@ export class RoomSimulation {
         target.y = 0;
 
         typer.score += 1;
+        typer.wrongCodeTimestamps = [];
 
         this.pushKillFeed({
           id: this.nextId('kf'),
@@ -683,6 +711,7 @@ export class RoomSimulation {
       this.decoys.splice(decoyIdx, 1);
 
       typer.stunnedUntil = now + GAME_CONSTANTS.STUN_DURATION_MS;
+      typer.wrongCodeTimestamps = [];
       const owner = this.players.get(decoy.ownerId);
 
       this.pushKillFeed({
@@ -709,11 +738,26 @@ export class RoomSimulation {
       return 'decoy';
     }
 
-    // 3. No match -> trigger red flash & auto-clear
+    // 3. No match -> track rolling 5s misses and lock out for 5s on 3rd wrong code
+    typer.wrongCodeTimestamps = typer.wrongCodeTimestamps.filter(
+      (ts) => now - ts <= GAME_CONSTANTS.CODE_LOCKOUT_WINDOW_MS,
+    );
+    typer.wrongCodeTimestamps.push(now);
+
     this.onEvent({
       type: 'CODE_MISS',
       playerId: typer.id,
     });
+
+    if (typer.wrongCodeTimestamps.length >= GAME_CONSTANTS.CODE_LOCKOUT_MAX_ATTEMPTS) {
+      typer.codeLockoutUntil = now + GAME_CONSTANTS.CODE_LOCKOUT_DURATION_MS;
+      typer.wrongCodeTimestamps = [];
+      this.onEvent({
+        type: 'CODE_LOCKOUT',
+        playerId: typer.id,
+        lockoutMs: GAME_CONSTANTS.CODE_LOCKOUT_DURATION_MS,
+      });
+    }
     return 'miss';
   }
 
