@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ArenaMapId } from './maps/types.ts';
 
 const _camPos = new THREE.Vector3();
 const _camForward = new THREE.Vector3();
@@ -9,6 +10,76 @@ interface EntityPanner {
   lastUsed: number;
 }
 
+interface StepSlice {
+  offset: number;
+  duration: number;
+}
+
+interface FootstepBank {
+  url: string;
+  buffer: AudioBuffer | null;
+  slices: StepSlice[];
+  lastSliceIndex: number;
+  rawPromise: Promise<ArrayBuffer | null> | null;
+}
+
+function extractStepSlices(buffer: AudioBuffer): StepSlice[] {
+  const channel = buffer.getChannelData(0);
+  const sampleRate = buffer.sampleRate;
+  const windowSamples = Math.max(1, Math.floor(sampleRate * 0.01)); // 10ms RMS windows
+  const windowCount = Math.floor(channel.length / windowSamples);
+  const rmsValues = new Float32Array(windowCount);
+  let maxRms = 0;
+
+  for (let w = 0; w < windowCount; w++) {
+    const start = w * windowSamples;
+    let sumSq = 0;
+    for (let i = 0; i < windowSamples; i++) {
+      const s = channel[start + i];
+      sumSq += s * s;
+    }
+    const rms = Math.sqrt(sumSq / windowSamples);
+    rmsValues[w] = rms;
+    if (rms > maxRms) maxRms = rms;
+  }
+
+  const slices: StepSlice[] = [];
+  const sliceDur = 0.24;
+  if (maxRms > 0 && windowCount > 0) {
+    const threshold = 0.15 * maxRms;
+    let lastPeakTime = -1;
+    for (let w = 0; w < windowCount; w++) {
+      const rms = rmsValues[w];
+      if (rms < threshold) continue;
+      const prev = w > 0 ? rmsValues[w - 1] : 0;
+      const next = w + 1 < windowCount ? rmsValues[w + 1] : 0;
+      if (rms < prev || rms < next) continue;
+
+      const peakTime = (w * windowSamples) / sampleRate;
+      if (lastPeakTime >= 0 && peakTime - lastPeakTime < 0.26) continue;
+
+      const offset = Math.max(0, Math.min(peakTime - 0.015, Math.max(0, buffer.duration - 0.08)));
+      const duration = Math.min(sliceDur, Math.max(0.08, buffer.duration - offset));
+      slices.push({ offset, duration });
+      lastPeakTime = peakTime;
+      if (slices.length >= 6) break;
+    }
+  }
+
+  if (slices.length < 2 && buffer.duration > 0.05) {
+    slices.length = 0;
+    const count = 4;
+    const usable = Math.max(0.05, buffer.duration - sliceDur);
+    for (let i = 0; i < count; i++) {
+      const offset = (usable * i) / Math.max(1, count - 1);
+      const duration = Math.min(sliceDur, Math.max(0.05, buffer.duration - offset));
+      slices.push({ offset, duration });
+    }
+  }
+
+  return slices;
+}
+
 export class SpatialAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -16,6 +87,25 @@ export class SpatialAudioEngine {
   private panners: Map<string, EntityPanner> = new Map();
   private muted = false;
   private stepParity = 0;
+  private disposed = false;
+  private activeMapId: ArenaMapId = 'sports_yard';
+  private footstepDecodeStarted = false;
+  private footstepBanks: Record<ArenaMapId, FootstepBank> = {
+    sports_yard: {
+      url: '/audio/footstep_sportsyard.mp3',
+      buffer: null,
+      slices: [],
+      lastSliceIndex: -1,
+      rawPromise: null,
+    },
+    sunken_oasis: {
+      url: '/audio/footstep_sunken_oasis.mp3',
+      buffer: null,
+      slices: [],
+      lastSliceIndex: -1,
+      rawPromise: null,
+    },
+  };
 
   // Rear-danger continuous modulated pulse chain
   private rearOscMain: OscillatorNode | null = null;
@@ -25,6 +115,49 @@ export class SpatialAudioEngine {
   private rearPulseGain: GainNode | null = null;
   private rearMasterGain: GainNode | null = null;
   private rearActive = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      this.prefetchFootstepRaw();
+    }
+  }
+
+  setActiveMap(mapId: ArenaMapId): void {
+    this.activeMapId = mapId;
+  }
+
+  private prefetchFootstepRaw(): void {
+    for (const key of ['sports_yard', 'sunken_oasis'] as const) {
+      const bank = this.footstepBanks[key];
+      if (!bank.rawPromise) {
+        bank.rawPromise = fetch(bank.url)
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .catch(() => null);
+      }
+    }
+  }
+
+  private preloadFootstepSamples(): void {
+    if (this.footstepDecodeStarted || !this.ctx) return;
+    this.footstepDecodeStarted = true;
+    this.prefetchFootstepRaw();
+    const ctx = this.ctx;
+
+    for (const key of ['sports_yard', 'sunken_oasis'] as const) {
+      const bank = this.footstepBanks[key];
+      void bank.rawPromise?.then(async (raw) => {
+        if (!raw || this.disposed || this.ctx !== ctx) return;
+        try {
+          const decoded = await ctx.decodeAudioData(raw.slice(0));
+          if (this.disposed || this.ctx !== ctx) return;
+          bank.buffer = decoded;
+          bank.slices = extractStepSlices(decoded);
+        } catch {
+          // Keep synth fallback active if audio decoding fails
+        }
+      });
+    }
+  }
 
   isMuted(): boolean {
     return this.muted;
@@ -48,6 +181,7 @@ export class SpatialAudioEngine {
       this.masterGain.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
       this.initRearDangerSynth(this.ctx);
+      this.preloadFootstepSamples();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -276,11 +410,71 @@ export class SpatialAudioEngine {
     scuffSrc.start(scuffTime, Math.random() * 0.5, 0.038);
   }
 
+  private playFootstepSampleOrFallback(
+    destination: AudioNode,
+    volumeScale: number,
+    mapId?: ArenaMapId,
+    fallbackScale = volumeScale,
+  ): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const resolvedMap = mapId ?? this.activeMapId;
+    const bank = this.footstepBanks[resolvedMap] ?? this.footstepBanks.sports_yard;
+
+    if (bank.buffer && bank.slices.length > 0) {
+      let idx = Math.floor(Math.random() * bank.slices.length);
+      if (bank.slices.length > 1 && idx === bank.lastSliceIndex) {
+        idx = (idx + 1 + Math.floor(Math.random() * (bank.slices.length - 1))) % bank.slices.length;
+      }
+      bank.lastSliceIndex = idx;
+      const slice = bank.slices[idx];
+
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = bank.buffer;
+      const rate = 0.94 + Math.random() * 0.12;
+      src.playbackRate.value = rate;
+
+      const stepWeight = this.stepParity++ % 2 === 0 ? 1.0 : 0.9;
+      const peakGain = Math.max(0.001, 0.31 * volumeScale * stepWeight);
+      const playDuration = slice.duration / rate;
+      const fadeOutStart = Math.max(now + 0.008, now + playDuration - 0.035);
+      const fadeOutEnd = now + playDuration;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peakGain, now + 0.005);
+      gain.gain.setValueAtTime(peakGain, fadeOutStart);
+      gain.gain.exponentialRampToValueAtTime(0.0001, fadeOutEnd);
+
+      src.connect(gain);
+      gain.connect(destination);
+      src.start(now, slice.offset, slice.duration);
+      return;
+    }
+
+    this.triggerSneakerFootstep(destination, fallbackScale);
+  }
+
   /**
-   * Plays a synthesized directional athletic sneaker footstep via the entity's HRTF PannerNode.
+   * Plays a map-specific real sneaker footstep sample (with quiet synth fallback while loading).
    */
-  playSpatialFootstep(entityId: string, x: number, y: number, z: number, volume = 0.72): void {
-    if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
+  playFootstep(mapId?: ArenaMapId, volumeScale = 1.0): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    this.playFootstepSampleOrFallback(this.masterGain, volumeScale, mapId, 0.9 * volumeScale);
+  }
+
+  /**
+   * Plays a directional sneaker footstep via the entity's HRTF PannerNode.
+   */
+  playSpatialFootstep(
+    entityId: string,
+    x: number,
+    y: number,
+    z: number,
+    volume = 0.72,
+    mapId?: ArenaMapId,
+  ): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
     const panner = this.getOrCreatePanner(entityId);
     if (!panner) return;
 
@@ -293,12 +487,11 @@ export class SpatialAudioEngine {
       panner.setPosition(x, y + 0.25, z);
     }
 
-    this.triggerSneakerFootstep(panner, volume * 1.15);
+    this.playFootstepSampleOrFallback(panner, volume * 1.15, mapId, volume * 1.15);
   }
 
-  playLocalFootstep(): void {
-    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
-    this.triggerSneakerFootstep(this.masterGain, 0.9);
+  playLocalFootstep(mapId?: ArenaMapId): void {
+    this.playFootstep(mapId, 1.0);
   }
 
   /**
@@ -689,6 +882,7 @@ export class SpatialAudioEngine {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.setRearDanger(0);
     for (const id of Array.from(this.panners.keys())) {
       this.removeEntity(id);
@@ -700,6 +894,10 @@ export class SpatialAudioEngine {
     } catch {
       // Ignore already stopped oscillators
     }
+    this.footstepBanks.sports_yard.buffer = null;
+    this.footstepBanks.sports_yard.slices = [];
+    this.footstepBanks.sunken_oasis.buffer = null;
+    this.footstepBanks.sunken_oasis.slices = [];
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

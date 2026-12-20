@@ -580,6 +580,7 @@ export class BackstabberEngine {
     } else {
       setActiveArenaMap('sports_yard');
     }
+    this.audio.setActiveMap(this.activeMapId);
     this.buildRedZoneMarker();
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
@@ -640,6 +641,7 @@ export class BackstabberEngine {
    */
   public loadMap(mapId: ArenaMapId): void {
     setActiveArenaMap(mapId);
+    this.audio.setActiveMap(mapId);
     if (this.activeMapId === mapId) return;
 
     if (this.customMap) {
@@ -2074,9 +2076,10 @@ export class BackstabberEngine {
       this.localStepAccum += movedDist;
       if (this.localStepAccum >= 2.12) {
         this.localStepAccum = 0;
-        this.audio.playLocalFootstep();
+        this.audio.playFootstep(this.activeMapId);
       }
     } else {
+      this.localStepAccum = 0;
       this.localWalkBob = THREE.MathUtils.damp(this.localWalkBob, 0, 8, dt);
     }
 
@@ -2284,7 +2287,14 @@ export class BackstabberEngine {
         vis.stepAccum += frameDist;
         if (vis.stepAccum >= 2.12) {
           vis.stepAccum = 0;
-          this.audio.playSpatialFootstep(id, vis.curX, vis.curY, vis.curZ, vis.avatar.isDecoy ? 0.55 : 0.78);
+          this.audio.playSpatialFootstep(
+            id,
+            vis.curX,
+            vis.curY,
+            vis.curZ,
+            vis.avatar.isDecoy ? 0.55 : 0.78,
+            this.activeMapId,
+          );
         }
       }
 
