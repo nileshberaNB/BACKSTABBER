@@ -743,7 +743,8 @@ export class RoomSimulation {
       const decoy = this.decoys[decoyIdx];
       this.decoys.splice(decoyIdx, 1);
 
-      typer.stunnedUntil = now + GAME_CONSTANTS.STUN_DURATION_MS;
+      const stunnedUntil = now + GAME_CONSTANTS.STUN_DURATION_MS;
+      typer.stunnedUntil = stunnedUntil;
       typer.wrongCodeTimestamps = [];
       const owner = this.players.get(decoy.ownerId);
 
@@ -764,6 +765,8 @@ export class RoomSimulation {
         typerCode: typer.backCode,
         ownerId: decoy.ownerId,
         ownerName: owner?.name ?? 'Agent',
+        stunnedUntil,
+        stunDurationMs: GAME_CONSTANTS.STUN_DURATION_MS,
         x: decoy.x,
         y: 1.0,
         z: decoy.z,

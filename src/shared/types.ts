@@ -138,9 +138,11 @@ export type GameEvent =
       type: 'DECOY_HIT';
       typerId: string;
       typerName: string;
-      typerCode: string;
+      typerCode?: string;
       ownerId: string;
       ownerName: string;
+      stunnedUntil: number;
+      stunDurationMs: number;
       x: number;
       y: number;
       z: number;

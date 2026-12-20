@@ -19,9 +19,13 @@ import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { PlayerSnapshot, RoomSnapshot } from '../shared/types.ts';
 
 export interface DecoyRevealBanner {
+  typerId: string;
   typerName: string;
   typerCode: string;
   expiresAt: number;
+  durationMs: number;
+  serverHitAt: number;
+  serverStunnedUntil: number;
 }
 
 interface GameHudProps {
@@ -191,7 +195,27 @@ export const GameHud: React.FC<GameHudProps> = ({
     },
   ];
 
-  const showReveal = decoyReveal && decoyReveal.expiresAt > now;
+  const revealTrappedPlayer = decoyReveal
+    ? snapshot.players.find((p) => p.id === decoyReveal.typerId) ?? null
+    : null;
+  const revealRemainingMs = decoyReveal ? Math.max(0, decoyReveal.expiresAt - now) : 0;
+  const revealWaitPostHit =
+    decoyReveal !== null && snapshot.serverTime >= decoyReveal.serverHitAt;
+  const revealTargetStillStunned =
+    !revealWaitPostHit ||
+    (revealTrappedPlayer !== null &&
+      revealTrappedPlayer.alive &&
+      revealTrappedPlayer.stunnedUntil > snapshot.serverTime);
+  const showReveal = Boolean(
+    decoyReveal &&
+      localPlayer.alive &&
+      revealRemainingMs > 0 &&
+      revealTargetStillStunned,
+  );
+  const revealPct =
+    decoyReveal && decoyReveal.durationMs > 0
+      ? Math.max(0, Math.min(100, (revealRemainingMs / decoyReveal.durationMs) * 100))
+      : 0;
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none select-none overflow-hidden">
@@ -544,17 +568,32 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Bottom-Center Bubbly Dock: Decoy Reveal + 5-Digit Hack Buffer + 3 Pastel Gadget Squares */}
       <div className="fixed bottom-5 inset-x-0 flex flex-col items-center gap-3.5 px-4">
-        {/* Decoy Owner Reveal Alert */}
-        {showReveal && (
-          <div className="flex items-center gap-3.5 px-6 py-3 rounded-full bg-gradient-to-b from-amber-50/95 to-orange-100/90 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(217,119,6,0.18)]">
-            <Eye className="w-6 h-6 text-amber-600 shrink-0 stroke-[2.5]" />
-            <div className="text-base text-slate-700 font-semibold">
-              Decoy trap sprung by <strong className="text-slate-900">{decoyReveal.typerName}</strong>
-              <span className="mx-2 text-amber-400">·</span>
-              Code:
-              <span className="ml-1.5 text-lg font-bold tracking-widest text-amber-700 tabular-nums">
-                {decoyReveal.typerCode}
+        {/* Decoy Owner Reveal Alert (visible strictly to clone owner for exact stun duration) */}
+        {showReveal && decoyReveal && (
+          <div className="flex flex-col gap-1.5 min-w-[290px] max-w-md px-5 py-2.5 rounded-[24px] bg-gradient-to-b from-amber-50/95 to-orange-100/92 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(217,119,6,0.22)]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Eye className="w-5 h-5 text-amber-600 shrink-0 stroke-[2.5]" />
+                <div className="text-sm sm:text-base text-slate-700 font-semibold truncate">
+                  Trapped <strong className="text-slate-900">{decoyReveal.typerName}</strong>
+                  <span className="mx-1.5 text-amber-400">·</span>
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-wide text-amber-700">
+                    Code:
+                  </span>
+                  <span className="ml-1.5 text-lg font-extrabold tracking-widest text-amber-700 tabular-nums">
+                    {decoyReveal.typerCode}
+                  </span>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-amber-200/80 border border-amber-300 text-xs font-extrabold text-amber-900 tabular-nums shrink-0">
+                {(revealRemainingMs / 1000).toFixed(1)}s
               </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-amber-200/80 overflow-hidden border border-white/70">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-[width] duration-75 ease-linear"
+                style={{ width: `${revealPct}%` }}
+              />
             </div>
           </div>
         )}

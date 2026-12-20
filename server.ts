@@ -138,6 +138,15 @@ function createRoomEntry(code: string, mapId: ArenaMapId = 'sports_yard'): RoomE
         if (event.type === 'CODE_MISS' || event.type === 'CODE_LOCKOUT') {
           const ws = entry.clients.get(event.playerId);
           if (ws) sendJson(ws, { type: 'GAME_EVENT', event });
+        } else if (event.type === 'DECOY_HIT') {
+          for (const [clientId, ws] of entry.clients.entries()) {
+            if (clientId === event.ownerId) {
+              sendJson(ws, { type: 'GAME_EVENT', event });
+            } else {
+              const { typerCode: _hiddenCode, ...publicEvent } = event;
+              sendJson(ws, { type: 'GAME_EVENT', event: publicEvent });
+            }
+          }
         } else {
           broadcastRoom(entry, { type: 'GAME_EVENT', event });
         }

@@ -134,6 +134,8 @@ export default function App() {
   const graphicsQualityRef = useRef<'high' | 'low'>(graphicsQuality);
   const selectedMapRef = useRef<ArenaMapId>(selectedMap);
   const feedbackTimerRef = useRef<number | null>(null);
+  const decoyRevealRef = useRef<DecoyRevealBanner | null>(decoyReveal);
+  const decoyRevealTimerRef = useRef<number | null>(null);
   const reconnectSessionRef = useRef<ReconnectSession | null>(readStoredReconnectSession());
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef<number>(0);
@@ -147,6 +149,7 @@ export default function App() {
   nightModeRef.current = nightMode;
   graphicsQualityRef.current = graphicsQuality;
   selectedMapRef.current = selectedMap;
+  decoyRevealRef.current = decoyReveal;
 
   const handleNameChange = useCallback((name: string) => {
     setPlayerName(name);
@@ -219,6 +222,15 @@ export default function App() {
     }, kind === 'error' ? 260 : 220);
   }, []);
 
+  const clearDecoyReveal = useCallback(() => {
+    if (decoyRevealTimerRef.current !== null) {
+      window.clearTimeout(decoyRevealTimerRef.current);
+      decoyRevealTimerRef.current = null;
+    }
+    decoyRevealRef.current = null;
+    setDecoyReveal(null);
+  }, []);
+
   const processGameEvent = useCallback(
     (event: GameEvent) => {
       engineRef.current?.handleGameEvent(event);
@@ -232,17 +244,42 @@ export default function App() {
           setEliminatedBy(event.attackerName);
           setHackBuffer('');
           hackBufferRef.current = '';
+          clearDecoyReveal();
+        } else if (decoyRevealRef.current?.typerId === event.victimId) {
+          clearDecoyReveal();
         }
       } else if (event.type === 'DECOY_HIT') {
         if (event.typerId === myId) {
           flashHackBuffer('error');
         }
-        if (event.ownerId === myId) {
-          setDecoyReveal({
-            typerName: event.typerName,
-            typerCode: event.typerCode,
-            expiresAt: Date.now() + 5500,
-          });
+        if (event.ownerId === myId && event.typerCode) {
+          const now = Date.now();
+          const durationMs = Math.max(0, event.stunDurationMs || GAME_CONSTANTS.STUN_DURATION_MS);
+          if (decoyRevealTimerRef.current !== null) {
+            window.clearTimeout(decoyRevealTimerRef.current);
+            decoyRevealTimerRef.current = null;
+          }
+          if (durationMs > 0) {
+            const nextReveal: DecoyRevealBanner = {
+              typerId: event.typerId,
+              typerName: event.typerName,
+              typerCode: event.typerCode,
+              expiresAt: now + durationMs,
+              durationMs,
+              serverHitAt: event.stunnedUntil - durationMs,
+              serverStunnedUntil: event.stunnedUntil,
+            };
+            decoyRevealRef.current = nextReveal;
+            setDecoyReveal(nextReveal);
+            setUiNow(now);
+            decoyRevealTimerRef.current = window.setTimeout(() => {
+              decoyRevealTimerRef.current = null;
+              decoyRevealRef.current = null;
+              setDecoyReveal(null);
+            }, durationMs);
+          } else {
+            clearDecoyReveal();
+          }
         }
       } else if (event.type === 'CODE_MISS') {
         if (event.playerId === myId) {
@@ -264,10 +301,13 @@ export default function App() {
           setEliminatedBy('Red Zone');
           setHackBuffer('');
           hackBufferRef.current = '';
+          clearDecoyReveal();
+        } else if (decoyRevealRef.current?.typerId === event.victimId) {
+          clearDecoyReveal();
         }
       }
     },
-    [flashHackBuffer],
+    [clearDecoyReveal, flashHackBuffer],
   );
 
   const toggleMute = useCallback(() => {
@@ -510,6 +550,10 @@ export default function App() {
 
     return () => {
       if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
+      if (decoyRevealTimerRef.current !== null) {
+        window.clearTimeout(decoyRevealTimerRef.current);
+        decoyRevealTimerRef.current = null;
+      }
       stopSoloLoop();
       closeSocket();
       engine.dispose();
@@ -533,14 +577,16 @@ export default function App() {
     engineRef.current?.loadMap(selectedMap);
   }, [selectedMap]);
 
-  // Smooth HUD countdown ticker (10Hz for crisp cooldown timers without thrashing)
+  // Smooth HUD countdown ticker (20Hz while decoy reveal is active, 10Hz otherwise)
+  const hasActiveDecoyReveal = decoyReveal !== null;
   useEffect(() => {
     if (snapshot?.phase !== 'playing') return;
-    const id = window.setInterval(() => setUiNow(Date.now()), 100);
+    const intervalMs = hasActiveDecoyReveal ? 50 : 100;
+    const id = window.setInterval(() => setUiNow(Date.now()), intervalMs);
     return () => window.clearInterval(id);
-  }, [snapshot?.phase]);
+  }, [snapshot?.phase, hasActiveDecoyReveal]);
 
-  // Keep Three.js engine active state synced with match phase
+  // Keep Three.js engine active state synced with match phase & reconcile decoy reveal strictly with stun status
   const prevPhaseRef = useRef<string | null>(null);
   useEffect(() => {
     const engine = engineRef.current;
@@ -559,12 +605,29 @@ export default function App() {
         codeLockoutUntilRef.current = 0;
         setCodeLockoutUntil(0);
         setEliminatedBy(null);
-        setDecoyReveal(null);
+        clearDecoyReveal();
         setCanPunchDisplace(false);
+      } else if (decoyRevealRef.current) {
+        const activeReveal = decoyRevealRef.current;
+        const me = localPlayerId
+          ? snapshot.players.find((p) => p.id === localPlayerId) ?? null
+          : null;
+        const trapped = snapshot.players.find((p) => p.id === activeReveal.typerId) ?? null;
+        const isPostHitSnapshot = snapshot.serverTime >= activeReveal.serverHitAt;
+        if (
+          !me ||
+          !me.alive ||
+          (isPostHitSnapshot &&
+            (!trapped || !trapped.alive || trapped.stunnedUntil <= snapshot.serverTime))
+        ) {
+          clearDecoyReveal();
+        }
       }
+    } else if (decoyRevealRef.current) {
+      clearDecoyReveal();
     }
     prevPhaseRef.current = phase;
-  }, [snapshot, localPlayerId]);
+  }, [snapshot, localPlayerId, clearDecoyReveal]);
 
   const startSoloMatch = useCallback(() => {
     clearReconnectSession();
@@ -806,10 +869,10 @@ export default function App() {
     codeLockoutUntilRef.current = 0;
     setCodeLockoutUntil(0);
     setEliminatedBy(null);
-    setDecoyReveal(null);
+    clearDecoyReveal();
     setCanPunchDisplace(false);
     setError(null);
-  }, [clearReconnectSession, closeSocket, stopSoloLoop]);
+  }, [clearDecoyReveal, clearReconnectSession, closeSocket, stopSoloLoop]);
 
   const handlePlayAgain = useCallback(() => {
     if (mode === 'solo') {
