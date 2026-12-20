@@ -63,6 +63,19 @@ function broadcastRoom(room: RoomEntry, msg: ServerMessage): void {
   }
 }
 
+function broadcastSnapshots(room: RoomEntry, now: number): void {
+  for (const [playerId, ws] of room.clients.entries()) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'ROOM_SNAPSHOT',
+          snapshot: room.sim.getSnapshot(now, playerId),
+        } satisfies ServerMessage),
+      );
+    }
+  }
+}
+
 function leaveCurrentRoom(session: ClientSession): void {
   if (!session.roomCode) return;
   const room = rooms.get(session.roomCode);
@@ -81,10 +94,7 @@ function leaveCurrentRoom(session: ClientSession): void {
   if (room.clients.size === 0 && room.pendingReconnects.size === 0) {
     rooms.delete(room.sim.code);
   } else {
-    broadcastRoom(room, {
-      type: 'ROOM_SNAPSHOT',
-      snapshot: room.sim.getSnapshot(Date.now()),
-    });
+    broadcastSnapshots(room, Date.now());
   }
 }
 
@@ -107,10 +117,7 @@ function handleUnexpectedDisconnect(session: ClientSession): void {
     if (room.clients.size === 0 && room.pendingReconnects.size === 0) {
       rooms.delete(roomCode);
     } else {
-      broadcastRoom(room, {
-        type: 'ROOM_SNAPSHOT',
-        snapshot: room.sim.getSnapshot(Date.now()),
-      });
+      broadcastSnapshots(room, Date.now());
     }
   }, 10_000);
 
@@ -175,7 +182,7 @@ function handleMessage(session: ClientSession, raw: string): void {
         type: 'JOINED_ROOM',
         playerId: session.playerId,
         reconnectToken: session.reconnectToken,
-        snapshot: room.sim.getSnapshot(now),
+        snapshot: room.sim.getSnapshot(now, session.playerId),
       });
       break;
     }
@@ -202,14 +209,14 @@ function handleMessage(session: ClientSession, raw: string): void {
       }
       room.clients.set(session.playerId, session.ws);
       session.roomCode = code;
-      const snapshot = room.sim.getSnapshot(now);
+      const snapshot = room.sim.getSnapshot(now, session.playerId);
       sendJson(session.ws, {
         type: 'JOINED_ROOM',
         playerId: session.playerId,
         reconnectToken: session.reconnectToken,
         snapshot,
       });
-      broadcastRoom(room, { type: 'ROOM_SNAPSHOT', snapshot });
+      broadcastSnapshots(room, now);
       break;
     }
 
@@ -233,7 +240,8 @@ function handleMessage(session: ClientSession, raw: string): void {
       session.reconnectToken = pending.token;
       session.roomCode = room.sim.code;
       room.clients.set(session.playerId, session.ws);
-      const snapshot = room.sim.getSnapshot(now);
+      room.sim.markPlayerReconnected(session.playerId, now);
+      const snapshot = room.sim.getSnapshot(now, session.playerId);
       sendJson(session.ws, {
         type: 'JOINED_ROOM',
         playerId: session.playerId,
@@ -247,7 +255,7 @@ function handleMessage(session: ClientSession, raw: string): void {
           event: { type: 'CODE_LOCKOUT', playerId: session.playerId, lockoutMs },
         });
       }
-      broadcastRoom(room, { type: 'ROOM_SNAPSHOT', snapshot });
+      broadcastSnapshots(room, now);
       break;
     }
 
@@ -256,10 +264,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       const room = rooms.get(session.roomCode);
       if (!room || room.sim.hostId !== session.playerId) return;
       room.sim.setFillWithBots(Boolean(msg.enabled), now);
-      broadcastRoom(room, {
-        type: 'ROOM_SNAPSHOT',
-        snapshot: room.sim.getSnapshot(now),
-      });
+      broadcastSnapshots(room, now);
       break;
     }
 
@@ -270,10 +275,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       if (room.sim.phase !== 'lobby') return;
       if (!isValidMapId(msg.mapId)) return;
       if (!room.sim.setMap(msg.mapId)) return;
-      broadcastRoom(room, {
-        type: 'ROOM_SNAPSHOT',
-        snapshot: room.sim.getSnapshot(now),
-      });
+      broadcastSnapshots(room, now);
       break;
     }
 
@@ -282,10 +284,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       const room = rooms.get(session.roomCode);
       if (!room || room.sim.hostId !== session.playerId) return;
       room.sim.startMatch(now);
-      broadcastRoom(room, {
-        type: 'ROOM_SNAPSHOT',
-        snapshot: room.sim.getSnapshot(now),
-      });
+      broadcastSnapshots(room, now);
       break;
     }
 
@@ -295,10 +294,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       if (!room) return;
       if (room.sim.hostId === session.playerId || room.sim.phase === 'ended') {
         room.sim.returnToLobby(now);
-        broadcastRoom(room, {
-          type: 'ROOM_SNAPSHOT',
-          snapshot: room.sim.getSnapshot(now),
-        });
+        broadcastSnapshots(room, now);
       }
       break;
     }
@@ -329,10 +325,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       if (!room) return;
       const result = room.sim.submitCode(session.playerId, String(msg.code ?? ''), now);
       if (result === 'elimination' || result === 'decoy') {
-        broadcastRoom(room, {
-          type: 'ROOM_SNAPSHOT',
-          snapshot: room.sim.getSnapshot(now),
-        });
+        broadcastSnapshots(room, now);
       }
       break;
     }
@@ -350,10 +343,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       const room = rooms.get(session.roomCode);
       if (!room) return;
       if (room.sim.useDecoy(session.playerId, now)) {
-        broadcastRoom(room, {
-          type: 'ROOM_SNAPSHOT',
-          snapshot: room.sim.getSnapshot(now),
-        });
+        broadcastSnapshots(room, now);
       }
       break;
     }
@@ -363,10 +353,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       const room = rooms.get(session.roomCode);
       if (!room) return;
       if (room.sim.useSmoke(session.playerId, now)) {
-        broadcastRoom(room, {
-          type: 'ROOM_SNAPSHOT',
-          snapshot: room.sim.getSnapshot(now),
-        });
+        broadcastSnapshots(room, now);
       }
       break;
     }
@@ -377,10 +364,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       const room = rooms.get(session.roomCode);
       if (!room) return;
       if (room.sim.usePunch(session.playerId, String(msg.targetId ?? ''), now)) {
-        broadcastRoom(room, {
-          type: 'ROOM_SNAPSHOT',
-          snapshot: room.sim.getSnapshot(now),
-        });
+        broadcastSnapshots(room, now);
       }
       break;
     }
@@ -477,10 +461,7 @@ async function startServer(): Promise<void> {
       }
       if (room.sim.phase === 'playing') {
         room.sim.step(dt, now);
-        broadcastRoom(room, {
-          type: 'ROOM_SNAPSHOT',
-          snapshot: room.sim.getSnapshot(now),
-        });
+        broadcastSnapshots(room, now);
       }
     }
   }, GAME_CONSTANTS.TICK_INTERVAL_MS);

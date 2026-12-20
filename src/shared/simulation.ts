@@ -63,6 +63,8 @@ interface InternalPlayer extends PlayerSnapshot {
   knockbackDirZ: number;
   wrongCodeTimestamps: number[];
   codeLockoutUntil: number;
+  lastMoveAt: number;
+  dashUntil: number;
 }
 
 export type EventSink = (event: GameEvent) => void;
@@ -213,6 +215,8 @@ export class RoomSimulation {
       knockbackDirZ: 0,
       wrongCodeTimestamps: [],
       codeLockoutUntil: 0,
+      lastMoveAt: now,
+      dashUntil: 0,
     };
 
     this.players.set(id, player);
@@ -315,6 +319,8 @@ export class RoomSimulation {
         knockbackDirZ: 0,
         wrongCodeTimestamps: [],
         codeLockoutUntil: 0,
+        lastMoveAt: now,
+        dashUntil: 0,
         bot: {
           waypointIdx: Math.floor(Math.random() * getActivePatrolWaypoints().length),
           pauseUntil: now + Math.random() * 600,
@@ -397,6 +403,8 @@ export class RoomSimulation {
       p.knockbackDirZ = 0;
       p.wrongCodeTimestamps = [];
       p.codeLockoutUntil = 0;
+      p.lastMoveAt = now;
+      p.dashUntil = 0;
       p.backCode = generateFiveDigitCode(usedCodes);
       usedCodes.add(p.backCode);
       if (p.bot) {
@@ -435,8 +443,17 @@ export class RoomSimulation {
     for (const p of this.players.values()) {
       p.wrongCodeTimestamps = [];
       p.codeLockoutUntil = 0;
+      p.lastMoveAt = now;
+      p.dashUntil = 0;
     }
     this.syncLobbyBots(now);
+  }
+
+  markPlayerReconnected(playerId: string, now = Date.now()): void {
+    const player = this.players.get(playerId);
+    if (player) {
+      player.lastMoveAt = now;
+    }
   }
 
   updatePlayerTransform(
@@ -452,33 +469,47 @@ export class RoomSimulation {
     const player = this.players.get(playerId);
     if (!player || !player.alive) return;
 
-    // Ignore position movement while stunned, allow slight look clamp
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(z) ||
+      !Number.isFinite(rotY)
+    ) {
+      return;
+    }
+
+    // Ignore position movement while stunned
     if (player.stunnedUntil > now) {
+      player.lastMoveAt = now;
       return;
     }
 
     // While server-driven punch knockback is active, allow camera yaw updates without overriding arc position
     if (player.knockbackUntil > now) {
-      if (Number.isFinite(rotY)) {
-        player.rotY = normalizeAngle(rotY);
-      }
+      player.rotY = normalizeAngle(rotY);
+      player.lastMoveAt = now;
       return;
     }
 
-    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(rotY)) {
-      return;
+    // Time-based speed budget clamping with jitter allowance & dash/knockback grace tails
+    const dt = Math.min(0.5, Math.max(0.016, (now - player.lastMoveAt) / 1000));
+    let maxSpeed: number = GAME_CONSTANTS.PLAYER_SPEED;
+    if (now <= player.dashUntil + 350) {
+      maxSpeed = Math.max(maxSpeed, GAME_CONSTANTS.DASH_SPEED);
     }
+    if (now <= player.knockbackUntil + 350) {
+      maxSpeed = Math.max(maxSpeed, GAME_CONSTANTS.PUNCH_KNOCKBACK_SPEED);
+    }
+    const maxAllowedDist = maxSpeed * dt * 1.35 + 0.6;
 
-    // Anti-teleport sanity clamp per tick
-    const maxStep = 4.5;
     const dx = x - player.x;
     const dz = z - player.z;
     const dist = Math.hypot(dx, dz);
     let nx = x;
     let nz = z;
-    if (dist > maxStep) {
-      nx = player.x + (dx / dist) * maxStep;
-      nz = player.z + (dz / dist) * maxStep;
+    if (dist > maxAllowedDist) {
+      nx = player.x + (dx / dist) * maxAllowedDist;
+      nz = player.z + (dz / dist) * maxAllowedDist;
     }
 
     const resolved = resolveArenaCollision(nx, nz);
@@ -493,9 +524,10 @@ export class RoomSimulation {
         ? resolvePlayerSeparation(resolved.x, resolved.z, otherAlive)
         : resolved;
     player.x = separated.x;
-    player.y = Number.isFinite(y) ? Math.max(0, Math.min(0.5, y)) : 0;
+    player.y = Math.max(0, Math.min(0.5, y));
     player.z = separated.z;
     player.rotY = normalizeAngle(rotY);
+    player.lastMoveAt = now;
 
     if (
       this.redZoneActive &&
@@ -515,6 +547,7 @@ export class RoomSimulation {
     if (player.dashReadyAt > now) return false;
 
     player.dashReadyAt = now + GAME_CONSTANTS.DASH_COOLDOWN_MS;
+    player.dashUntil = now + GAME_CONSTANTS.DASH_DURATION_MS;
     this.onEvent({
       type: 'GADGET_USED',
       playerId,
@@ -819,6 +852,8 @@ export class RoomSimulation {
         p.respawnAt = 0;
         p.stunnedUntil = 0;
         p.knockbackUntil = 0;
+        p.dashUntil = 0;
+        p.lastMoveAt = now;
         p.y = 0;
         p.backCode = generateFiveDigitCode(this.collectActiveCodes());
         if (p.bot) {
@@ -1452,9 +1487,48 @@ export class RoomSimulation {
     }
   }
 
-  getSnapshot(now = Date.now()): RoomSnapshot {
+  private canViewerReadBackCode(
+    viewer: InternalPlayer,
+    tx: number,
+    tz: number,
+    tRotY: number,
+    now: number,
+  ): boolean {
+    if (!viewer.alive) return false;
+    const dx = viewer.x - tx;
+    const dz = viewer.z - tz;
+    const dist = Math.hypot(dx, dz);
+    // Existing bot readable distance (13.5) + generous 2.5-unit movement buffer = 16.0
+    if (dist > 16.0 || dist < 0.01) return false;
+
+    // Generous rear hemisphere arc so slight latency does not hide a visible back
+    const { fx, fz } = forwardFromRotY(tRotY);
+    const forwardDot = (dx / dist) * fx + (dz / dist) * fz;
+    if (forwardDot > 0.15) return false;
+
+    if (isOccludedBySmoke(viewer.x, viewer.z, tx, tz, this.smokes, now)) {
+      return false;
+    }
+    return true;
+  }
+
+  getSnapshot(now = Date.now(), viewerId?: string): RoomSnapshot {
+    const maskForViewer = viewerId !== undefined && this.phase === 'playing';
+    const viewer = maskForViewer ? this.players.get(viewerId) ?? null : null;
+
     const players: PlayerSnapshot[] = [];
     for (const p of this.players.values()) {
+      let visibleBackCode = p.backCode;
+      if (maskForViewer && p.id !== viewerId) {
+        const readable =
+          viewer !== null &&
+          p.alive &&
+          this.canViewerReadBackCode(viewer, p.x, p.z, p.rotY, now);
+        if (!readable) {
+          visibleBackCode = '?????';
+        }
+      }
+
       players.push({
         id: p.id,
         name: p.name,
@@ -1464,7 +1538,7 @@ export class RoomSimulation {
         y: p.y,
         z: p.z,
         rotY: p.rotY,
-        backCode: p.backCode,
+        backCode: visibleBackCode,
         score: p.score,
         deaths: p.deaths,
         alive: p.alive,
@@ -1478,6 +1552,24 @@ export class RoomSimulation {
       });
     }
 
+    const decoys: DecoySnapshot[] = this.decoys.map((d) => {
+      let visibleFakeCode = d.fakeCode;
+      if (maskForViewer) {
+        const readable =
+          viewer !== null &&
+          viewer.alive &&
+          (d.ownerId === viewerId ||
+            this.canViewerReadBackCode(viewer, d.x, d.z, d.rotY, now));
+        if (!readable) {
+          visibleFakeCode = '?????';
+        }
+      }
+      return {
+        ...d,
+        fakeCode: visibleFakeCode,
+      };
+    });
+
     return {
       code: this.code,
       mapId: this.mapId,
@@ -1488,7 +1580,7 @@ export class RoomSimulation {
       timeRemainingMs: this.timeRemainingMs,
       winnerId: this.winnerId,
       players,
-      decoys: this.decoys.map((d) => ({ ...d })),
+      decoys,
       smokes: this.smokes.map((s) => ({ ...s })),
       killFeed: this.killFeed.map((k) => ({ ...k })),
       redZone: {
