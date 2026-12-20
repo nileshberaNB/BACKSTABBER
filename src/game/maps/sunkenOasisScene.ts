@@ -1465,45 +1465,81 @@ function createOasisGlowHaloTexture(tint: 'warm' | 'cyan'): THREE.CanvasTexture 
   return tex;
 }
 
-function createOasisFlameTexture(): THREE.CanvasTexture {
+function createOasisFlameTexture(variant: 'outer' | 'core' = 'outer'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 128);
 
-  // Outer warm orange flame aura
-  const outer = ctx.createRadialGradient(64, 76, 4, 64, 72, 50);
-  outer.addColorStop(0.0, 'rgba(255, 214, 96, 0.95)');
-  outer.addColorStop(0.42, 'rgba(255, 138, 36, 0.78)');
-  outer.addColorStop(0.75, 'rgba(240, 72, 18, 0.24)');
-  outer.addColorStop(1.0, 'rgba(220, 48, 10, 0)');
-  ctx.fillStyle = outer;
+  if (variant === 'outer') {
+    const outer = ctx.createRadialGradient(64, 78, 3, 64, 74, 52);
+    outer.addColorStop(0.0, 'rgba(255, 198, 76, 0.85)');
+    outer.addColorStop(0.38, 'rgba(255, 118, 24, 0.65)');
+    outer.addColorStop(0.72, 'rgba(232, 58, 12, 0.22)');
+    outer.addColorStop(1.0, 'rgba(200, 36, 6, 0)');
+    ctx.fillStyle = outer;
+    ctx.fillRect(0, 0, 128, 128);
+
+    // Organic outer flame tongue fading smoothly toward tip
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(64, 14);
+    ctx.bezierCurveTo(88, 48, 94, 84, 64, 108);
+    ctx.bezierCurveTo(34, 84, 40, 48, 64, 14);
+    ctx.closePath();
+    const tongueGrad = ctx.createLinearGradient(0, 14, 0, 108);
+    tongueGrad.addColorStop(0.0, 'rgba(255, 224, 122, 0.0)');
+    tongueGrad.addColorStop(0.18, 'rgba(255, 192, 72, 0.68)');
+    tongueGrad.addColorStop(0.55, 'rgba(255, 128, 28, 0.82)');
+    tongueGrad.addColorStop(0.88, 'rgba(240, 74, 16, 0.56)');
+    tongueGrad.addColorStop(1.0, 'rgba(200, 42, 8, 0.0)');
+    ctx.fillStyle = tongueGrad;
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // Bright yellow-white inner core flame tongue
+    const halo = ctx.createRadialGradient(64, 78, 2, 64, 76, 36);
+    halo.addColorStop(0.0, 'rgba(255, 255, 236, 0.96)');
+    halo.addColorStop(0.45, 'rgba(255, 232, 138, 0.7)');
+    halo.addColorStop(0.82, 'rgba(255, 182, 64, 0.16)');
+    halo.addColorStop(1.0, 'rgba(255, 150, 36, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 128, 128);
+
+    ctx.beginPath();
+    ctx.moveTo(64, 24);
+    ctx.bezierCurveTo(80, 54, 82, 84, 64, 102);
+    ctx.bezierCurveTo(46, 84, 48, 54, 64, 24);
+    ctx.closePath();
+    const coreGrad = ctx.createLinearGradient(0, 24, 0, 102);
+    coreGrad.addColorStop(0.0, 'rgba(255, 252, 214, 0.0)');
+    coreGrad.addColorStop(0.24, 'rgba(255, 248, 192, 0.86)');
+    coreGrad.addColorStop(0.66, 'rgba(255, 254, 232, 0.96)');
+    coreGrad.addColorStop(1.0, 'rgba(255, 218, 110, 0.0)');
+    ctx.fillStyle = coreGrad;
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCanalUnderwaterGlowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(205, 254, 255, 0.96)');
+  grad.addColorStop(0.28, 'rgba(56, 236, 255, 0.78)');
+  grad.addColorStop(0.62, 'rgba(34, 216, 245, 0.30)');
+  grad.addColorStop(0.86, 'rgba(20, 188, 224, 0.07)');
+  grad.addColorStop(1.0, 'rgba(12, 160, 200, 0.0)');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
-
-  // Stylized teardrop flame tongue
-  ctx.beginPath();
-  ctx.moveTo(64, 14);
-  ctx.bezierCurveTo(86, 48, 92, 82, 64, 104);
-  ctx.bezierCurveTo(36, 82, 42, 48, 64, 14);
-  ctx.closePath();
-  const tongueGrad = ctx.createLinearGradient(0, 14, 0, 104);
-  tongueGrad.addColorStop(0.0, 'rgba(255, 240, 165, 0.85)');
-  tongueGrad.addColorStop(0.48, 'rgba(255, 178, 62, 0.96)');
-  tongueGrad.addColorStop(1.0, 'rgba(255, 105, 28, 0.9)');
-  ctx.fillStyle = tongueGrad;
-  ctx.fill();
-
-  // White-gold hot core
-  const core = ctx.createRadialGradient(64, 80, 2, 64, 78, 22);
-  core.addColorStop(0.0, 'rgba(255, 254, 232, 1.0)');
-  core.addColorStop(0.55, 'rgba(255, 234, 148, 0.85)');
-  core.addColorStop(1.0, 'rgba(255, 194, 74, 0)');
-  ctx.fillStyle = core;
-  ctx.beginPath();
-  ctx.arc(64, 78, 22, 0, Math.PI * 2);
-  ctx.fill();
-
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -1549,21 +1585,38 @@ function createOasisLightPoolTexture(): THREE.CanvasTexture {
 }
 
 function createCyanVerticalHazeTexture(): THREE.CanvasTexture {
+  const w = 128;
+  const h = 256;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, 'rgba(56, 232, 255, 0.0)');
-  grad.addColorStop(0.45, 'rgba(64, 235, 255, 0.16)');
-  grad.addColorStop(0.84, 'rgba(128, 248, 255, 0.68)');
-  grad.addColorStop(0.96, 'rgba(195, 252, 255, 0.85)');
-  grad.addColorStop(1.0, 'rgba(195, 252, 255, 0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 256);
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+
+  // Smoothly feathered plume that fades cleanly to 0 alpha at top, bottom, and both sides
+  for (let y = 0; y < h; y++) {
+    const v = y / (h - 1); // 0 = top, 1 = bottom
+    const topFade = Math.sin(Math.min(1, v / 0.55) * (Math.PI * 0.5));
+    const botFade = v > 0.72 ? Math.cos(((v - 0.72) / 0.28) * (Math.PI * 0.5)) : 1.0;
+    const vertProfile = Math.pow(Math.max(0, topFade), 1.75) * Math.pow(Math.max(0, botFade), 1.5);
+
+    for (let x = 0; x < w; x++) {
+      const u = x / (w - 1); // 0 = left edge, 1 = right edge
+      const sideFade = Math.pow(Math.sin(u * Math.PI), 2.1);
+      const alpha = Math.max(0, Math.min(1, vertProfile * sideFade));
+      const idx = (y * w + x) * 4;
+      data[idx] = 118;
+      data[idx + 1] = 242;
+      data[idx + 2] = 255;
+      data[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   return tex;
@@ -4932,43 +4985,44 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
   const warmHaloTex = createOasisGlowHaloTexture('warm');
   const cyanHaloTex = createOasisGlowHaloTexture('cyan');
-  const flameTex = createOasisFlameTexture();
+  const canalUnderwaterGlowTex = createCanalUnderwaterGlowTexture();
+  const flameOuterTex = createOasisFlameTexture('outer');
+  const flameCoreTex = createOasisFlameTexture('core');
   const floodBeamTex = createOasisFloodBeamTexture();
   const lightPoolTex = createOasisLightPoolTexture();
   const cyanHazeTex = createCyanVerticalHazeTexture();
   ownedTextures.push(
     warmHaloTex,
     cyanHaloTex,
-    flameTex,
+    canalUnderwaterGlowTex,
+    flameOuterTex,
+    flameCoreTex,
     floodBeamTex,
     lightPoolTex,
     cyanHazeTex,
   );
 
-  // 11a. Center Cyan Mosaic Vertical Light-Haze & Ground Aura
-  const centerCyanHazeMat = new THREE.MeshBasicMaterial({
+  // 11a. Center Cyan Mosaic Smooth Light-Haze & Ground Aura (renderOrder strictly below smoke clouds)
+  const centerCyanHazeMat = new THREE.SpriteMaterial({
     map: cyanHazeTex,
-    color: 0x4ae8ff,
+    color: 0x52ebff,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.17,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
     toneMapped: false,
   });
-  const centerCyanHazeMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.05, 1.85, 2.5, 32, 1, true),
-    centerCyanHazeMat,
-  );
-  centerCyanHazeMesh.position.set(0, 0.03 + 1.25, 0);
-  centerCyanHazeMesh.renderOrder = 4;
-  nightGroup.add(centerCyanHazeMesh);
+  const centerCyanHazeSprite = new THREE.Sprite(centerCyanHazeMat);
+  centerCyanHazeSprite.position.set(0, 1.25, 0);
+  centerCyanHazeSprite.scale.set(4.8, 2.7, 1);
+  centerCyanHazeSprite.renderOrder = 2;
+  nightGroup.add(centerCyanHazeSprite);
 
   const centerCyanDiscMat = new THREE.SpriteMaterial({
     map: cyanHaloTex,
     color: 0x38e8ff,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.22,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -4978,7 +5032,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       map: cyanHaloTex,
       color: 0x38e8ff,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.24,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       polygonOffset: true,
@@ -4988,13 +5042,13 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   );
   centerCyanFloorGlow.rotation.x = -Math.PI / 2;
   centerCyanFloorGlow.position.set(0, 0.024, 0);
-  centerCyanFloorGlow.renderOrder = 3;
+  centerCyanFloorGlow.renderOrder = 1;
   nightGroup.add(centerCyanFloorGlow);
 
   const centerMedallionSprite = new THREE.Sprite(centerCyanDiscMat);
-  centerMedallionSprite.position.set(0, 0.38, 0);
-  centerMedallionSprite.scale.set(4.2, 2.2, 1);
-  centerMedallionSprite.renderOrder = 4;
+  centerMedallionSprite.position.set(0, 0.42, 0);
+  centerMedallionSprite.scale.set(4.0, 2.0, 1);
+  centerMedallionSprite.renderOrder = 2;
   nightGroup.add(centerMedallionSprite);
 
   const centerCyanPointLight = new THREE.PointLight(0x38e8ff, 12, 18, 1.45);
@@ -5002,9 +5056,179 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   nightGroup.add(centerCyanPointLight);
   nightAccentLights.push(centerCyanPointLight);
 
-  // 11b. Draped Warm Festival String Lights (InstancedMesh bulbs + Line wires + Sprite halos)
-  const stringWireMat = new THREE.LineBasicMaterial({ color: 0x1b2236 });
-  const stringBulbGeo = new THREE.SphereGeometry(0.115, 8, 6);
+  // 11a-2. Majestic Underwater Turquoise-Cyan Canal Glow Pools & Warm Canal-Edge Lanterns
+  interface CanalGlowRig {
+    mesh: THREE.Mesh;
+    baseScale: number;
+    phase: number;
+  }
+  const canalGlowRigs: CanalGlowRig[] = [];
+  const canalGlowMats = [0, 1, 2].map(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: canalUnderwaterGlowTex,
+        color: 0x22f0ff,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+  );
+  const canalSplashGlowMat = new THREE.MeshBasicMaterial({
+    map: canalUnderwaterGlowTex,
+    color: 0x38e8ff,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const sharedCanalGlowGeo = new THREE.PlaneGeometry(1, 1);
+
+  const addCanalGlowPool = (
+    x: number,
+    z: number,
+    size: number,
+    phase: number,
+    isSplash = false,
+  ) => {
+    const mat = isSplash ? canalSplashGlowMat : canalGlowMats[canalGlowRigs.length % canalGlowMats.length];
+    const pool = new THREE.Mesh(sharedCanalGlowGeo, mat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x, -1.336, z);
+    pool.scale.set(size, size, 1);
+    pool.renderOrder = 2;
+    nightGroup.add(pool);
+    canalGlowRigs.push({ mesh: pool, baseScale: size, phase });
+  };
+
+  // Bright splash glows directly at the base of the 3 waterfalls
+  for (let w = 0; w < waterfallAngles.length; w++) {
+    const wa = waterfallAngles[w];
+    addCanalGlowPool(25.1 * Math.cos(wa), 25.1 * Math.sin(wa), 8.2, w * 1.4, true);
+    addCanalGlowPool(22.9 * Math.cos(wa), 22.9 * Math.sin(wa), 6.0, w * 1.4 + 0.9, true);
+  }
+
+  // Luminous pools beneath all 4 stone bridges
+  for (let b = 0; b < bridgeAngles.length; b++) {
+    const ba = bridgeAngles[b];
+    addCanalGlowPool(23.9 * Math.cos(ba), 23.9 * Math.sin(ba), 6.6, b * 1.15, true);
+    addCanalGlowPool(22.0 * Math.cos(ba + 0.045), 22.0 * Math.sin(ba + 0.045), 4.6, b * 1.15 + 0.6);
+    addCanalGlowPool(25.5 * Math.cos(ba - 0.045), 25.5 * Math.sin(ba - 0.045), 4.6, b * 1.15 + 1.2);
+  }
+
+  // Glows around stepping stone clusters & organically scattered along the canal stretches
+  for (let i = 0; i < stonePositions.length; i += 3) {
+    const st = stonePositions[i];
+    addCanalGlowPool(st.x, st.z, 4.7 + (i % 3) * 0.45, i * 0.55);
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + 0.14;
+    if (waterfallAngles.some((wa) => angleDist(a, wa) < 0.16)) continue;
+    const r = i % 2 === 0 ? 22.75 : 25.15;
+    addCanalGlowPool(r * Math.cos(a), r * Math.sin(a), 5.0 + (i % 3) * 0.55, i * 0.72);
+  }
+
+  // Small warm golden canal-edge lanterns along the low inner stone rim (clear of crumbling ruins & bridges)
+  const canalEdgeLanternAngles = [
+    -0.14, 0.14,
+    0.59, 0.98,
+    1.42, 1.72,
+    2.16, 2.55,
+    2.98, 3.30,
+    3.74, 4.12,
+    4.56, 4.86,
+    5.30, 5.69,
+  ];
+  const edgeBaseGeo = new THREE.CylinderGeometry(0.14, 0.18, 0.18, 6);
+  const edgeCoreGeo = new THREE.CylinderGeometry(0.1, 0.085, 0.24, 6);
+  const edgeCapGeo = new THREE.ConeGeometry(0.16, 0.12, 6);
+  const edgeStoneMat = new THREE.MeshStandardMaterial({
+    color: 0x5c576e,
+    roughness: 0.86,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const edgeCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffe38a,
+    toneMapped: false,
+  });
+  const edgeHaloMat = new THREE.SpriteMaterial({
+    map: warmHaloTex,
+    color: 0xffcc68,
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const edgeWaterReflectMat = new THREE.MeshBasicMaterial({
+    map: lightPoolTex,
+    color: 0xffca6a,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const edgeReflectGeo = new THREE.PlaneGeometry(2.9, 2.9);
+
+  const edgeBaseInst = new THREE.InstancedMesh(edgeBaseGeo, edgeStoneMat, canalEdgeLanternAngles.length);
+  const edgeCoreInst = new THREE.InstancedMesh(edgeCoreGeo, edgeCoreMat, canalEdgeLanternAngles.length);
+  const edgeCapInst = new THREE.InstancedMesh(edgeCapGeo, edgeStoneMat, canalEdgeLanternAngles.length);
+
+  for (let i = 0; i < canalEdgeLanternAngles.length; i++) {
+    const a = canalEdgeLanternAngles[i];
+    const rx = 20.76 * Math.cos(a);
+    const rz = 20.76 * Math.sin(a);
+    const curbTopY = 0.26;
+
+    dummy.position.set(rx, curbTopY + 0.09, rz);
+    dummy.rotation.set(0, -a, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    edgeBaseInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(rx, curbTopY + 0.3, rz);
+    dummy.updateMatrix();
+    edgeCoreInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(rx, curbTopY + 0.48, rz);
+    dummy.updateMatrix();
+    edgeCapInst.setMatrixAt(i, dummy.matrix);
+
+    const halo = new THREE.Sprite(edgeHaloMat);
+    halo.position.set(rx, curbTopY + 0.32, rz);
+    halo.scale.set(1.55, 1.55, 1);
+    halo.renderOrder = 4;
+    nightGroup.add(halo);
+
+    // Subtle warm golden reflection on the adjacent turquoise canal water
+    const reflect = new THREE.Mesh(edgeReflectGeo, edgeWaterReflectMat);
+    reflect.rotation.x = -Math.PI / 2;
+    reflect.position.set(21.45 * Math.cos(a), -1.334, 21.45 * Math.sin(a));
+    reflect.renderOrder = 2;
+    nightGroup.add(reflect);
+  }
+  edgeBaseInst.instanceMatrix.needsUpdate = true;
+  edgeCoreInst.instanceMatrix.needsUpdate = true;
+  edgeCapInst.instanceMatrix.needsUpdate = true;
+  edgeBaseInst.computeBoundingSphere();
+  edgeCoreInst.computeBoundingSphere();
+  edgeCapInst.computeBoundingSphere();
+  nightGroup.add(edgeBaseInst, edgeCoreInst, edgeCapInst);
+
+  // 11b. Draped Warm Festival String Lights (Visible 3D Catenary Cords + InstancedMesh Bulbs + Halos)
+  const cordTransforms: Array<{ mid: THREE.Vector3; dir: THREE.Vector3; len: number }> = [];
+  const stringBulbGeo = new THREE.SphereGeometry(0.125, 8, 6);
   const stringBulbMat = new THREE.MeshBasicMaterial({
     color: 0xffd875,
     toneMapped: false,
@@ -5013,7 +5237,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     map: warmHaloTex,
     color: 0xffd472,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.76,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -5021,18 +5245,29 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     map: warmHaloTex,
     color: 0xffe296,
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.7,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
 
   const bulbTransforms: THREE.Vector3[] = [];
-  const stringPostGeo = new THREE.CylinderGeometry(0.055, 0.07, 1.9, 6);
-  const stringPostMat = new THREE.MeshStandardMaterial({
-    color: 0x453a46,
-    roughness: 0.85,
-    metalness: 0.05,
-  });
+  const pillarBaseTransforms: THREE.Vector3[] = [];
+  const pillarShaftTransforms: THREE.Vector3[] = [];
+  const pillarFinialTransforms: THREE.Vector3[] = [];
+  const shortPostTransforms: Array<{ pos: THREE.Vector3; h: number }> = [];
+
+  const addCatenaryPoints = (pts: THREE.Vector3[]) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+      const delta = new THREE.Vector3().subVectors(b, a);
+      const len = delta.length();
+      if (len > 0.001) {
+        cordTransforms.push({ mid, dir: delta.normalize(), len });
+      }
+    }
+  };
 
   const addCatenaryArcString = (
     r: number,
@@ -5041,7 +5276,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     yEnd: number,
     sag: number,
     bulbCount: number,
-    addPosts = false,
+    pillarMode: 'none' | 'shortFinial' | 'fullPillar' = 'none',
+    anchorBaseY = 1.65,
   ) => {
     const steps = Math.max(12, bulbCount * 2);
     const pts: THREE.Vector3[] = [];
@@ -5051,21 +5287,31 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const y = yEnd - Math.sin(t * Math.PI) * sag;
       pts.push(new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)));
     }
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    nightGroup.add(new THREE.Line(lineGeo, stringWireMat));
+    addCatenaryPoints(pts);
 
-    if (addPosts) {
+    if (pillarMode === 'fullPillar') {
       for (const a of [a0, a1]) {
-        const post = new THREE.Mesh(stringPostGeo, stringPostMat);
-        post.position.set(r * Math.cos(a), yEnd - 0.92, r * Math.sin(a));
-        nightGroup.add(post);
+        const px = r * Math.cos(a);
+        const pz = r * Math.sin(a);
+        const h = yEnd - anchorBaseY;
+        pillarBaseTransforms.push(new THREE.Vector3(px, anchorBaseY + 0.16, pz));
+        pillarShaftTransforms.push(new THREE.Vector3(px, anchorBaseY + h * 0.5, pz));
+        pillarFinialTransforms.push(new THREE.Vector3(px, yEnd + 0.06, pz));
+      }
+    } else if (pillarMode === 'shortFinial') {
+      for (const a of [a0, a1]) {
+        const h = Math.max(0.35, yEnd - anchorBaseY);
+        shortPostTransforms.push({
+          pos: new THREE.Vector3(r * Math.cos(a), anchorBaseY + h * 0.5, r * Math.sin(a)),
+          h,
+        });
       }
     }
 
     for (let b = 1; b <= bulbCount; b++) {
       const t = b / (bulbCount + 1);
       const a = a0 + (a1 - a0) * t;
-      const y = yEnd - Math.sin(t * Math.PI) * sag - 0.09;
+      const y = yEnd - Math.sin(t * Math.PI) * sag - 0.095;
       bulbTransforms.push(new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)));
     }
   };
@@ -5084,40 +5330,71 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       p.y -= Math.sin(t * Math.PI) * sag;
       pts.push(p);
     }
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-    nightGroup.add(new THREE.Line(lineGeo, stringWireMat));
+    addCatenaryPoints(pts);
 
     for (let b = 1; b <= bulbCount; b++) {
       const t = b / (bulbCount + 1);
       const p = new THREE.Vector3().lerpVectors(p0, p1, t);
-      p.y -= Math.sin(t * Math.PI) * sag + 0.09;
+      p.y -= Math.sin(t * Math.PI) * sag + 0.095;
       bulbTransforms.push(p);
     }
   };
 
-  // String lights draped over inner cover walls & outer market walls
+  // String lights draped along inner cover walls & outer market walls anchored cleanly to pier caps
   for (let i = 0; i < SUNKEN_OASIS_ARCS.length; i++) {
     const arc = SUNKEN_OASIS_ARCS[i];
     const isOuter = arc.radius > 10;
+    const pierTopY = arc.height + 0.22 + 0.14; // top of pier cap
+    const yEnd = pierTopY + (isOuter ? 0.5 : 0.56);
     addCatenaryArcString(
       arc.radius,
       arc.startAngle,
       arc.endAngle,
-      arc.height + (isOuter ? 0.36 : 0.38),
-      isOuter ? 0.42 : 0.34,
-      isOuter ? 7 : 5,
-      false,
+      yEnd,
+      isOuter ? 0.44 : 0.42,
+      isOuter ? 7 : 6,
+      'shortFinial',
+      pierTopY - 0.04,
     );
+
+    // Warm up the sandy mid-ring courtyard around inner cover walls
+    if (!isOuter) {
+      const midA = (arc.startAngle + arc.endAngle) * 0.5;
+      const courtPoolPos = new THREE.Vector3(8.75 * Math.cos(midA), 0.022, 8.75 * Math.sin(midA));
+      const courtPool = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 5.6),
+        new THREE.MeshBasicMaterial({
+          map: lightPoolTex,
+          color: 0xffcf7a,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      );
+      courtPool.rotation.x = -Math.PI / 2;
+      courtPool.position.copy(courtPoolPos);
+      courtPool.renderOrder = 2;
+      nightGroup.add(courtPool);
+
+      const courtLight = new THREE.PointLight(0xffcf82, 8.2, 14.5, 1.45);
+      courtLight.position.set(courtPoolPos.x, 2.45, courtPoolPos.z);
+      nightGroup.add(courtLight);
+      nightAccentLights.push(courtLight);
+    }
   }
 
-  // String lights draped along perimeter sandstone ledges around the canal
+  // Outer perimeter string lights anchored cleanly onto stone pillars on the outer canal coping (clear of palms)
   for (const [aStart, aEnd] of outerWallArcs) {
     const span = aEnd - aStart;
-    const subSpans = span > 1.2 ? 2 : 1;
+    const subSpans = span > 1.15 ? 2 : 1;
     for (let s = 0; s < subSpans; s++) {
-      const sa0 = aStart + 0.02 + (s / subSpans) * (span - 0.04);
-      const sa1 = aStart + 0.02 + ((s + 1) / subSpans) * (span - 0.04);
-      addCatenaryArcString(27.25, sa0, sa1, 3.52, 0.46, 6, true);
+      const sa0 = aStart + 0.025 + (s / subSpans) * (span - 0.05);
+      const sa1 = aStart + 0.025 + ((s + 1) / subSpans) * (span - 0.05);
+      addCatenaryArcString(27.32, sa0, sa1, 3.92, 0.58, 6, 'fullPillar', 1.68);
     }
   }
 
@@ -5125,7 +5402,6 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const bridgeToWorld = (bridgeR: number, angleRad: number, lx: number, ly: number, lz: number): THREE.Vector3 => {
     const c = Math.cos(angleRad);
     const s = Math.sin(angleRad);
-    // group rotation.y = -angleRad -> worldX = cx + lx*c - lz*s, worldZ = cz + lx*s + lz*c
     return new THREE.Vector3(
       bridgeR * c + lx * c - lz * s,
       ly,
@@ -5137,12 +5413,12 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const archShoulder = bridgeToWorld(23.9, ga, 0.85, 4.55, sideZ);
       const innerNewel = bridgeToWorld(23.9, ga, -1.62, 2.74, sideZ);
       const outerNewel = bridgeToWorld(23.9, ga, 4.02, 2.74, sideZ);
-      addCatenaryLineString(innerNewel, archShoulder, 0.28, 4);
-      addCatenaryLineString(archShoulder, outerNewel, 0.28, 4);
+      addCatenaryLineString(innerNewel, archShoulder, 0.3, 4);
+      addCatenaryLineString(archShoulder, outerNewel, 0.3, 4);
     }
   }
 
-  // String lights across the East Fortress Gatehouse (45°) & West Triple-Bay Arch (225°) + outer cliff edges
+  // String lights anchored cleanly across the East Fortress Gatehouse (45°) & West Triple-Bay Arch (225°)
   const gateToWorld = (gateR: number, angleRad: number, lx: number, ly: number, lz: number): THREE.Vector3 => {
     const ry = -angleRad + Math.PI / 2;
     const v = new THREE.Vector3(lx, ly, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
@@ -5164,17 +5440,88 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     7,
   );
 
-  // Outer cliff-edge festival swags framing the desert canyon skyline
-  const cliffSwagArcs: Array<[number, number]> = [
-    [0.24, 0.62],
-    [1.04, 1.56],
-    [2.58, 3.0],
-    [3.3, 3.74],
-    [4.96, 5.38],
-    [5.64, 6.08],
-  ];
-  for (const [ca0, ca1] of cliffSwagArcs) {
-    addCatenaryArcString(36.2, ca0, ca1, 5.45, 0.85, 7, true);
+  // Build visible 3D catenary cord segments
+  const cordGeo = new THREE.CylinderGeometry(0.026, 0.026, 1, 5);
+  const cordMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2d2a,
+    roughness: 0.72,
+    metalness: 0.15,
+  });
+  const cordsInst = new THREE.InstancedMesh(cordGeo, cordMat, cordTransforms.length);
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const tmpQuat = new THREE.Quaternion();
+  for (let i = 0; i < cordTransforms.length; i++) {
+    const c = cordTransforms[i];
+    tmpQuat.setFromUnitVectors(upAxis, c.dir);
+    dummy.position.copy(c.mid);
+    dummy.quaternion.copy(tmpQuat);
+    dummy.scale.set(1, c.len, 1);
+    dummy.updateMatrix();
+    cordsInst.setMatrixAt(i, dummy.matrix);
+  }
+  cordsInst.instanceMatrix.needsUpdate = true;
+  cordsInst.computeBoundingSphere();
+  nightGroup.add(cordsInst);
+  dummy.quaternion.set(0, 0, 0, 1);
+
+  // Build stone perimeter light pillars & pier finials
+  const copingPillarStoneMat = new THREE.MeshStandardMaterial({
+    color: 0x6b6f8c,
+    roughness: 0.86,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const copingPillarBronzeMat = new THREE.MeshStandardMaterial({
+    color: 0x3a2c2b,
+    roughness: 0.55,
+    metalness: 0.5,
+  });
+
+  if (pillarBaseTransforms.length > 0) {
+    const pBaseGeo = new THREE.BoxGeometry(0.38, 0.32, 0.38);
+    const pShaftGeo = new THREE.CylinderGeometry(0.11, 0.145, 2.24, 6);
+    const pFinialGeo = new THREE.ConeGeometry(0.16, 0.2, 6);
+    const pBaseInst = new THREE.InstancedMesh(pBaseGeo, copingPillarStoneMat, pillarBaseTransforms.length);
+    const pShaftInst = new THREE.InstancedMesh(pShaftGeo, copingPillarStoneMat, pillarShaftTransforms.length);
+    const pFinialInst = new THREE.InstancedMesh(pFinialGeo, copingPillarBronzeMat, pillarFinialTransforms.length);
+    for (let i = 0; i < pillarBaseTransforms.length; i++) {
+      dummy.position.copy(pillarBaseTransforms[i]);
+      dummy.rotation.set(0, i * 0.4, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      pBaseInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.copy(pillarShaftTransforms[i]);
+      dummy.updateMatrix();
+      pShaftInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.copy(pillarFinialTransforms[i]);
+      dummy.updateMatrix();
+      pFinialInst.setMatrixAt(i, dummy.matrix);
+    }
+    pBaseInst.instanceMatrix.needsUpdate = true;
+    pShaftInst.instanceMatrix.needsUpdate = true;
+    pFinialInst.instanceMatrix.needsUpdate = true;
+    pBaseInst.computeBoundingSphere();
+    pShaftInst.computeBoundingSphere();
+    pFinialInst.computeBoundingSphere();
+    nightGroup.add(pBaseInst, pShaftInst, pFinialInst);
+  }
+
+  if (shortPostTransforms.length > 0) {
+    const sPostGeo = new THREE.CylinderGeometry(0.055, 0.075, 1, 6);
+    const sPostInst = new THREE.InstancedMesh(sPostGeo, copingPillarBronzeMat, shortPostTransforms.length);
+    for (let i = 0; i < shortPostTransforms.length; i++) {
+      const sp = shortPostTransforms[i];
+      dummy.position.copy(sp.pos);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, sp.h, 1);
+      dummy.updateMatrix();
+      sPostInst.setMatrixAt(i, dummy.matrix);
+    }
+    sPostInst.instanceMatrix.needsUpdate = true;
+    sPostInst.computeBoundingSphere();
+    nightGroup.add(sPostInst);
   }
 
   const stringBulbsInstanced = new THREE.InstancedMesh(
@@ -5194,7 +5541,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       i % 2 === 0 ? nightStringHaloEvenMat : nightStringHaloOddMat,
     );
     halo.position.copy(p);
-    halo.scale.set(1.02, 1.02, 1);
+    halo.scale.set(1.12, 1.12, 1);
     halo.renderOrder = 4;
     nightGroup.add(halo);
   }
@@ -5202,7 +5549,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   stringBulbsInstanced.computeBoundingSphere();
   nightGroup.add(stringBulbsInstanced);
 
-  // 11c. Glowing Market Canopy Lanterns & Archway Lanterns (Instanced housings + glowing cores + Sprites)
+  // 11c. Glowing Market Canopy Lanterns (Front + Under-Canopy) & Archway Lanterns
   const lanternCoords: THREE.Vector3[] = [];
   for (const arc of SUNKEN_OASIS_ARCS) {
     if (arc.radius <= 10) continue;
@@ -5210,24 +5557,32 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const stallR = arc.radius - arc.thickness * 0.5 - 1.02;
     const ry = -midA + Math.PI / 2;
     const up = new THREE.Vector3(0, 1, 0);
+    // Front corner lanterns
     for (const lx of [-1.14, 1.14]) {
       const p = new THREE.Vector3(lx, 1.84, -0.96).applyAxisAngle(up, ry);
       p.x += stallR * Math.cos(midA);
       p.z += stallR * Math.sin(midA);
       lanternCoords.push(p);
     }
+    // Brighter under-canopy lanterns hanging directly beneath the green market canopy
+    for (const lx of [-0.62, 0.62]) {
+      const p = new THREE.Vector3(lx, 1.96, 0.04).applyAxisAngle(up, ry);
+      p.x += stallR * Math.cos(midA);
+      p.z += stallR * Math.sin(midA);
+      lanternCoords.push(p);
+    }
 
-    // Warm ground light pool + PointLight at each market stall
-    const stallPoolPos = new THREE.Vector3(0, 0.023, -0.65).applyAxisAngle(up, ry);
+    // Soft additive warm golden ground light-pool decal directly underneath the green market canopy
+    const stallPoolPos = new THREE.Vector3(0, 0.023, -0.15).applyAxisAngle(up, ry);
     stallPoolPos.x += stallR * Math.cos(midA);
     stallPoolPos.z += stallR * Math.sin(midA);
     const stallPool = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.6, 5.6),
+      new THREE.PlaneGeometry(6.4, 6.4),
       new THREE.MeshBasicMaterial({
         map: lightPoolTex,
-        color: 0xffcf78,
+        color: 0xffd278,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.18,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         polygonOffset: true,
@@ -5240,8 +5595,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     stallPool.renderOrder = 2;
     nightGroup.add(stallPool);
 
-    const stallLight = new THREE.PointLight(0xffcf82, 9.5, 14, 1.5);
-    stallLight.position.set(stallPoolPos.x, 2.05, stallPoolPos.z);
+    const stallLight = new THREE.PointLight(0xffcf82, 12.5, 16.5, 1.45);
+    stallLight.position.set(stallPoolPos.x, 1.92, stallPoolPos.z);
     nightGroup.add(stallLight);
     nightAccentLights.push(stallLight);
   }
@@ -5265,14 +5620,14 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     metalness: 0.65,
   });
   const lanternCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xffe494,
+    color: 0xffe89e,
     toneMapped: false,
   });
   const lanternHaloMat = new THREE.SpriteMaterial({
     map: warmHaloTex,
-    color: 0xffcf70,
+    color: 0xffd275,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.88,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -5307,7 +5662,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     const halo = new THREE.Sprite(lanternHaloMat);
     halo.position.copy(p);
-    halo.scale.set(2.1, 2.1, 1);
+    halo.scale.set(2.35, 2.35, 1);
     halo.renderOrder = 4;
     nightGroup.add(halo);
   }
@@ -5319,11 +5674,15 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   lanternCordsInst.computeBoundingSphere();
   nightGroup.add(lanternCapsInst, lanternCoresInst, lanternCordsInst);
 
-  // 11d. Stylized Low-Poly Stone Fire Braziers with Flickering Flames
+  // 11d. Stylized Low-Poly Stone Fire Braziers with Multi-Layered Flickering Flames
   interface BrazierRig {
-    flameSprite: THREE.Sprite;
+    outerFlame: THREE.Sprite;
+    midFlame: THREE.Sprite;
+    coreFlame: THREE.Sprite;
     glowSprite: THREE.Sprite;
+    baseX: number;
     baseY: number;
+    baseZ: number;
     phase: number;
     pointLight?: THREE.PointLight;
     baseLightIntensity: number;
@@ -5364,7 +5723,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const brazierPedestalGeo = new THREE.CylinderGeometry(0.32, 0.42, 0.56, 7);
   const brazierBowlGeo = new THREE.CylinderGeometry(0.5, 0.28, 0.34, 7);
   const brazierRimGeo = new THREE.CylinderGeometry(0.54, 0.54, 0.09, 7);
-  const brazierEmberGeo = new THREE.IcosahedronGeometry(0.32, 1);
+  const brazierEmberGeo = new THREE.CylinderGeometry(0.38, 0.28, 0.14, 7);
 
   const brazierStoneMat = new THREE.MeshStandardMaterial({
     color: 0x5d576e,
@@ -5379,22 +5738,41 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     flatShading: true,
   });
   const brazierEmberMat = new THREE.MeshBasicMaterial({
-    color: 0xffa638,
+    color: 0xff5a14,
     toneMapped: false,
   });
-  const brazierFlameMat = new THREE.SpriteMaterial({
-    map: flameTex,
-    color: 0xffffff,
+  const baseBrazierOuterFlameMat = new THREE.SpriteMaterial({
+    map: flameOuterTex,
+    color: 0xff8c2c,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.78,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const baseBrazierMidFlameMat = new THREE.SpriteMaterial({
+    map: flameOuterTex,
+    color: 0xffc648,
+    transparent: true,
+    opacity: 0.76,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const baseBrazierCoreFlameMat = new THREE.SpriteMaterial({
+    map: flameCoreTex,
+    color: 0xfff5cc,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
   });
   const brazierGlowMat = new THREE.SpriteMaterial({
     map: warmHaloTex,
-    color: 0xffa844,
+    color: 0xffa640,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.68,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -5435,21 +5813,35 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     dummy.updateMatrix();
     brazierRimInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(x, y + 0.9, z);
-    dummy.scale.set(1.0, 0.58, 1.0);
+    // Flat recessed glowing deep-orange ember bed seated inside the bowl
+    dummy.position.set(x, y + 0.82, z);
+    dummy.scale.set(1.0, 0.85, 1.0);
     dummy.updateMatrix();
     brazierEmberInst.setMatrixAt(i, dummy.matrix);
 
-    const flameSprite = new THREE.Sprite(brazierFlameMat);
-    flameSprite.position.set(x, y + 1.24, z);
-    flameSprite.scale.set(0.95, 1.25, 1);
-    flameSprite.renderOrder = 5;
-    nightGroup.add(flameSprite);
+    // 3 overlapping translucent additive flame sprites
+    const outerFlame = new THREE.Sprite(baseBrazierOuterFlameMat.clone());
+    outerFlame.position.set(x, y + 1.24, z);
+    outerFlame.scale.set(1.02, 1.28, 1);
+    outerFlame.renderOrder = 4;
+    nightGroup.add(outerFlame);
+
+    const midFlame = new THREE.Sprite(baseBrazierMidFlameMat.clone());
+    midFlame.position.set(x + 0.05, y + 1.18, z - 0.04);
+    midFlame.scale.set(0.84, 1.1, 1);
+    midFlame.renderOrder = 5;
+    nightGroup.add(midFlame);
+
+    const coreFlame = new THREE.Sprite(baseBrazierCoreFlameMat.clone());
+    coreFlame.position.set(x, y + 1.08, z);
+    coreFlame.scale.set(0.58, 0.82, 1);
+    coreFlame.renderOrder = 5;
+    nightGroup.add(coreFlame);
 
     const glowSprite = new THREE.Sprite(brazierGlowMat);
     glowSprite.position.set(x, y + 1.15, z);
     glowSprite.scale.set(2.9, 2.9, 1);
-    glowSprite.renderOrder = 4;
+    glowSprite.renderOrder = 3;
     nightGroup.add(glowSprite);
 
     let pLight: THREE.PointLight | undefined;
@@ -5469,14 +5861,21 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
 
     brazierRigs.push({
-      flameSprite,
+      outerFlame,
+      midFlame,
+      coreFlame,
       glowSprite,
-      baseY: y + 1.24,
+      baseX: x,
+      baseY: y + 1.18,
+      baseZ: z,
       phase: i * 1.37,
       pointLight: pLight,
       baseLightIntensity: 11.5,
     });
   }
+  baseBrazierOuterFlameMat.dispose();
+  baseBrazierMidFlameMat.dispose();
+  baseBrazierCoreFlameMat.dispose();
   brazierPedInst.instanceMatrix.needsUpdate = true;
   brazierBowlInst.instanceMatrix.needsUpdate = true;
   brazierRimInst.instanceMatrix.needsUpdate = true;
@@ -5692,8 +6091,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       mesaMats[1].color.setHex(0x47425c);
       mesaMats[2].color.setHex(0x5d5773);
       mesaMats[3].color.setHex(0x3d3952);
-      canopyMat.color.setHex(0x336666);
-      canopyMat.emissiveIntensity = 0.08;
+      canopyMat.color.setHex(0x417a72);
+      canopyMat.emissive.setHex(0x3a5236);
+      canopyMat.emissiveIntensity = 0.16;
       darkWoodMat.color.setHex(0x4a3836);
       crateSlatMat.color.setHex(0x5e4842);
       clayTerracottaMat.color.setHex(0x6e4a49);
@@ -5701,10 +6101,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       blueBannerMat.color.setHex(0x4c6088);
       tealBannerMat.color.setHex(0x457c84);
 
-      // Luminous turquoise-cyan water canals & waterfalls
-      turquoiseTrimMat.color.setHex(0x2ee8d4);
-      turquoiseTrimMat.emissive.setHex(0x18c4b2);
-      turquoiseTrimMat.emissiveIntensity = 0.56;
+      // Dial back outer stone wall trim so glowing turquoise water & underwater lights carry the cyan glow
+      turquoiseTrimMat.color.setHex(0x3b6c75);
+      turquoiseTrimMat.emissive.setHex(0x0b2a30);
+      turquoiseTrimMat.emissiveIntensity = 0.08;
       canalBedMat.color.setHex(0x78e8f5);
       canalBedMat.emissive.setHex(0x0b5b6b);
       canalBedMat.emissiveIntensity = 0.42;
@@ -5777,6 +6177,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       mesaMats[2].color.setHex(0xe8a874);
       mesaMats[3].color.setHex(0xb66a3d);
       canopyMat.color.setHex(0xffffff);
+      canopyMat.emissive.setHex(0x358c7a);
       canopyMat.emissiveIntensity = 0.3;
       darkWoodMat.color.setHex(0x724b2d);
       crateSlatMat.color.setHex(0x946640);
@@ -5908,17 +6309,45 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     if (isNightMode) {
       // Gently twinkle festival string-light halos
-      nightStringHaloEvenMat.opacity = 0.64 + Math.sin(elapsedSec * 2.5) * 0.1;
-      nightStringHaloOddMat.opacity = 0.64 + Math.cos(elapsedSec * 2.7 + 1.1) * 0.1;
+      nightStringHaloEvenMat.opacity = 0.68 + Math.sin(elapsedSec * 2.5) * 0.1;
+      nightStringHaloOddMat.opacity = 0.66 + Math.cos(elapsedSec * 2.7 + 1.1) * 0.1;
 
-      // Subtly flicker stone fire braziers
+      // Gently shimmer underwater turquoise-cyan canal glow pools
+      for (let i = 0; i < canalGlowMats.length; i++) {
+        canalGlowMats[i].opacity = 0.48 + Math.sin(elapsedSec * 1.9 + i * 2.1) * 0.07;
+      }
+      canalSplashGlowMat.opacity = 0.54 + Math.cos(elapsedSec * 2.4) * 0.06;
+      for (let i = 0; i < canalGlowRigs.length; i++) {
+        const g = canalGlowRigs[i];
+        const s = g.baseScale * (1 + Math.sin(elapsedSec * 2.1 + g.phase) * 0.045);
+        g.mesh.scale.set(s, s, 1);
+      }
+
+      // Multi-layered stylized brazier fire flicker
       for (let i = 0; i < brazierRigs.length; i++) {
         const b = brazierRigs[i];
-        const f1 = Math.sin(elapsedSec * 7.8 + b.phase);
-        const f2 = Math.cos(elapsedSec * 12.4 + b.phase * 1.7);
-        const flicker = 1 + f1 * 0.08 + f2 * 0.05;
-        b.flameSprite.scale.set(0.95 * (1 - f1 * 0.04), 1.25 * flicker, 1);
-        b.flameSprite.position.y = b.baseY + (flicker - 1) * 0.16;
+        const f1 = Math.sin(elapsedSec * 7.6 + b.phase);
+        const f2 = Math.cos(elapsedSec * 12.1 + b.phase * 1.7);
+        const f3 = Math.sin(elapsedSec * 16.4 + b.phase * 2.3);
+
+        const outerH = 1.28 * (1 + f1 * 0.1 + f2 * 0.06);
+        const outerW = 1.02 * (1 - f1 * 0.05 + f3 * 0.04);
+        b.outerFlame.scale.set(outerW, outerH, 1);
+        b.outerFlame.position.set(b.baseX + f2 * 0.028, b.baseY + 0.06 + (outerH - 1.28) * 0.35, b.baseZ - f3 * 0.022);
+        (b.outerFlame.material as THREE.SpriteMaterial).opacity = 0.72 + f1 * 0.09 + f2 * 0.05;
+
+        const midH = 1.1 * (1 + f2 * 0.11 + f3 * 0.06);
+        const midW = 0.84 * (1 + f1 * 0.06);
+        b.midFlame.scale.set(midW, midH, 1);
+        b.midFlame.position.set(b.baseX + 0.045 + f3 * 0.032, b.baseY + (midH - 1.1) * 0.32, b.baseZ - 0.035 + f1 * 0.024);
+        (b.midFlame.material as THREE.SpriteMaterial).opacity = 0.74 + f2 * 0.1 + f3 * 0.05;
+
+        const coreH = 0.82 * (1 + f3 * 0.09 + f1 * 0.05);
+        const coreW = 0.58 * (1 + f2 * 0.06);
+        b.coreFlame.scale.set(coreW, coreH, 1);
+        b.coreFlame.position.set(b.baseX - f1 * 0.015, b.baseY - 0.1 + (coreH - 0.82) * 0.25, b.baseZ + f2 * 0.015);
+        (b.coreFlame.material as THREE.SpriteMaterial).opacity = 0.86 + f3 * 0.08;
+
         b.glowSprite.scale.setScalar(2.85 + f1 * 0.18 + f2 * 0.1);
         if (b.pointLight) {
           b.pointLight.intensity = b.baseLightIntensity * (0.94 + f1 * 0.06 + f2 * 0.04);
@@ -5929,8 +6358,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const mosaicPulse = Math.sin(elapsedSec * 2.1);
       mosaicMat.emissiveIntensity = 1.04 + mosaicPulse * 0.14;
       miniMosaicMat.emissiveIntensity = 0.84 + mosaicPulse * 0.1;
-      centerCyanHazeMat.opacity = 0.22 + mosaicPulse * 0.04;
-      centerCyanDiscMat.opacity = 0.32 + mosaicPulse * 0.05;
+      centerCyanHazeMat.opacity = 0.17 + mosaicPulse * 0.025;
+      centerCyanDiscMat.opacity = 0.22 + mosaicPulse * 0.03;
       centerCyanPointLight.intensity = 12 + mosaicPulse * 1.4;
       waterMat.emissiveIntensity = 0.9 + Math.sin(elapsedSec * 1.8) * 0.08;
       waterfallMat.emissiveIntensity = 0.86 + Math.cos(elapsedSec * 2.3) * 0.08;
@@ -6000,6 +6429,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     desertCloudRigs.length = 0;
     camelRigs.length = 0;
     brazierRigs.length = 0;
+    canalGlowRigs.length = 0;
     ownedTextures.length = 0;
   };
 
