@@ -5682,6 +5682,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     midFlame: THREE.Sprite;
     coreFlame: THREE.Sprite;
     glowSprite: THREE.Sprite;
+    pointLight?: THREE.PointLight;
+    baseLightIntensity: number;
     baseX: number;
     baseY: number;
     baseZ: number;
@@ -5697,7 +5699,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const a = wfAngle + sideSign * 0.125;
       brazierSpecs.push({
         pos: new THREE.Vector3(27.3 * Math.cos(a), 1.72, 27.3 * Math.sin(a)),
-        withLight: false,
+        withLight: true,
         withPool: true,
       });
     }
@@ -5853,11 +5855,22 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       nightGroup.add(pool);
     }
 
+    let pLight: THREE.PointLight | undefined;
+    const baseLightIntensity = 11.5;
+    if (spec.withLight) {
+      pLight = new THREE.PointLight(0xffb456, baseLightIntensity, 16, 1.5);
+      pLight.position.set(x, y + 1.45, z);
+      nightGroup.add(pLight);
+      nightAccentLights.push(pLight);
+    }
+
     brazierRigs.push({
       outerFlame,
       midFlame,
       coreFlame,
       glowSprite,
+      pointLight: pLight,
+      baseLightIntensity,
       baseX: x,
       baseY: y + 1.18,
       baseZ: z,
@@ -5877,11 +5890,8 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   brazierEmberInst.computeBoundingSphere();
   nightGroup.add(brazierPedInst, brazierBowlInst, brazierRimInst, brazierEmberInst);
 
-  // 5 Symmetrical Shared PointLights centered between each waterfall & gatehouse brazier pair
+  // 2 Symmetrical Shared PointLights centered between each gatehouse brazier pair
   const sharedBrazierLightPositions: THREE.Vector3[] = [
-    ...waterfallAngles.map(
-      (wfAngle) => new THREE.Vector3(26.6 * Math.cos(wfAngle), 3.15, 26.6 * Math.sin(wfAngle)),
-    ),
     gateToWorld(31.8, Math.PI / 4, 0, 1.85, -2.35),
     gateToWorld(31.6, (5 * Math.PI) / 4, 0, 1.85, -1.95),
   ];
@@ -6649,6 +6659,10 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
         (b.coreFlame.material as THREE.SpriteMaterial).opacity = 0.89 + f3 * 0.04;
 
         b.glowSprite.scale.setScalar(2.9 + f1 * 0.09 + f2 * 0.05);
+
+        if (b.pointLight) {
+          b.pointLight.intensity = b.baseLightIntensity * (1 + Math.sin(elapsedSec * 4.8 + b.phase) * 0.04);
+        }
       }
 
       for (let i = 0; i < sharedBrazierLights.length; i++) {
