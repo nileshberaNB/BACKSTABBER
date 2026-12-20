@@ -100,6 +100,26 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
     sneakerAccent: '#F97316',
     skin: '#F7C9A6',
   },
+  '#3B82F6': {
+    // Team Cobalt / Royal Blue
+    hoodie: '#1D4ED8',
+    secondary: '#FFFDF7',
+    shorts: '#0F172A',
+    headwear: '#60A5FA',
+    headwearStyle: 'cap',
+    sneakerAccent: '#2563EB',
+    skin: '#FCD5B5',
+  },
+  '#14B8A6': {
+    // Team Emerald Teal
+    hoodie: '#0D9488',
+    secondary: '#FFFDF7',
+    shorts: '#115E59',
+    headwear: '#2DD4BF',
+    headwearStyle: 'cap',
+    sneakerAccent: '#14B8A6',
+    skin: '#F3C19D',
+  },
 };
 
 export function resolveSportsKit(accentColor: string): SportsKit {

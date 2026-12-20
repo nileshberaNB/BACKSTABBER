@@ -1621,6 +1621,12 @@ export class BackstabberEngine {
     forceSnap = false,
   ): void {
     let vis = map.get(id);
+    if (vis && vis.avatar.accentColor.toUpperCase() !== color.toUpperCase()) {
+      this.scene.remove(vis.avatar.group);
+      vis.avatar.dispose();
+      map.delete(id);
+      vis = undefined;
+    }
     if (!vis) {
       const avatar = createAgentAvatar(color, code, isDecoy, this.maxAnisotropy);
       this.applyAvatarNightContrast(avatar);
@@ -1671,6 +1677,12 @@ export class BackstabberEngine {
 
   private syncDecoyVisual(d: DecoySnapshot): void {
     let vis = this.remoteDecoys.get(d.id);
+    if (vis && vis.avatar.accentColor.toUpperCase() !== d.color.toUpperCase()) {
+      this.scene.remove(vis.avatar.group);
+      vis.avatar.dispose();
+      this.remoteDecoys.delete(d.id);
+      vis = undefined;
+    }
     if (!vis) {
       const avatar = createAgentAvatar(d.color, d.fakeCode, true, this.maxAnisotropy);
       this.applyAvatarNightContrast(avatar);

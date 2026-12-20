@@ -1301,6 +1301,15 @@ export default function App() {
     [sendWs],
   );
 
+  const handleSelectColor = useCallback(
+    (color: string) => {
+      if (modeRef.current === 'multiplayer' && snapshotRef.current?.phase === 'lobby') {
+        sendWs({ type: 'SELECT_COLOR', color });
+      }
+    },
+    [sendWs],
+  );
+
   const handleJoinRoom = useCallback(() => {
     const clean = joinCode.trim().toUpperCase().slice(0, 4);
     if (clean.length !== 4) {
@@ -1417,6 +1426,7 @@ export default function App() {
           localPlayerId={localPlayerId}
           onToggleFillBots={(enabled) => sendWs({ type: 'SET_FILL_BOTS', enabled })}
           onSetRoomMap={handleSetRoomMap}
+          onSelectColor={handleSelectColor}
           onStartMatch={() => {
             engineRef.current?.audio.unlock();
             sendWs({ type: 'START_MATCH' });

@@ -143,15 +143,45 @@ export class RoomSimulation {
     return used;
   }
 
-  private pickColor(): string {
+  private pickColor(ignoreBots = false): string {
     const used = new Set<string>();
     for (const p of this.players.values()) {
-      used.add(p.color);
+      if (ignoreBots && p.isBot) continue;
+      used.add(p.color.toUpperCase());
     }
     for (const color of AGENT_COLORS) {
-      if (!used.has(color)) return color;
+      if (!used.has(color.toUpperCase())) return color;
     }
     return AGENT_COLORS[this.players.size % AGENT_COLORS.length];
+  }
+
+  setPlayerColor(playerId: string, rawColor: string): boolean {
+    if (this.phase !== 'lobby') return false;
+    const player = this.players.get(playerId);
+    if (!player || player.isBot) return false;
+
+    const requested = rawColor.trim().toUpperCase();
+    const canonical = AGENT_COLORS.find((c) => c.toUpperCase() === requested);
+    if (!canonical) return false;
+
+    for (const other of this.players.values()) {
+      if (other.id !== playerId && !other.isBot && other.color.toUpperCase() === canonical.toUpperCase()) {
+        return false;
+      }
+    }
+
+    if (player.color.toUpperCase() === canonical.toUpperCase()) {
+      return false;
+    }
+
+    player.color = canonical;
+
+    for (const other of this.players.values()) {
+      if (other.isBot && other.color.toUpperCase() === canonical.toUpperCase()) {
+        other.color = this.pickColor(false);
+      }
+    }
+    return true;
   }
 
   private pickSafeSpawn(excludeId?: string): { x: number; z: number; rotY: number } {
@@ -202,12 +232,13 @@ export class RoomSimulation {
     }
 
     const cleanName = rawName.trim().slice(0, 16) || `Agent ${humanCount + 1}`;
+    const chosenColor = this.pickColor(true);
     const spawn = this.pickSafeSpawn();
     const player: InternalPlayer = {
       id,
       name: cleanName,
       isBot: false,
-      color: this.pickColor(),
+      color: chosenColor,
       x: spawn.x,
       y: 0,
       z: spawn.z,
@@ -233,6 +264,11 @@ export class RoomSimulation {
     };
 
     this.players.set(id, player);
+    for (const other of this.players.values()) {
+      if (other.isBot && other.color.toUpperCase() === chosenColor.toUpperCase()) {
+        other.color = this.pickColor(false);
+      }
+    }
     if (!this.hostId) {
       this.hostId = id;
     }

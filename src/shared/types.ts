@@ -198,6 +198,7 @@ export type ClientMessage =
   | { type: 'RECONNECT_ROOM'; code: string; playerId: string; reconnectToken: string }
   | { type: 'SET_FILL_BOTS'; enabled: boolean }
   | { type: 'SET_MAP'; mapId: ArenaMapId }
+  | { type: 'SELECT_COLOR'; color: string }
   | { type: 'START_MATCH' }
   | { type: 'PLAY_AGAIN' }
   | { type: 'LEAVE_ROOM' }

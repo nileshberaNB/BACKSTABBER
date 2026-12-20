@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bot, Check, Copy, GraduationCap, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Check, Copy, GraduationCap, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ArenaMapId } from '../game/maps/types.ts';
+import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
 import type { RoomSnapshot } from '../shared/types.ts';
 import { ViewportScaled } from './ViewportScaled.tsx';
 
@@ -30,6 +31,7 @@ interface LobbyOverlayProps {
   localPlayerId: string | null;
   onToggleFillBots: (enabled: boolean) => void;
   onSetRoomMap: (mapId: ArenaMapId) => void;
+  onSelectColor: (color: string) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
 }
@@ -239,6 +241,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   localPlayerId,
   onToggleFillBots,
   onSetRoomMap,
+  onSelectColor,
   onStartMatch,
   onLeaveRoom,
 }) => {
@@ -286,6 +289,11 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   const isHost = stagingSnapshot !== null && stagingSnapshot.hostId === localPlayerId;
   const stagingMapId: ArenaMapId = stagingSnapshot?.mapId ?? selectedMap;
   const activeMapLabel = stagingMapId === 'sunken_oasis' ? 'Sunken Oasis' : 'Sports Yard';
+  const localStagingPlayer =
+    stagingSnapshot?.players.find((p) => p.id === localPlayerId) ?? null;
+  const selectedColorUpper = localStagingPlayer?.color.toUpperCase() ?? '';
+  const selectedColorLabel =
+    AVATAR_COLOR_OPTIONS.find((opt) => opt.color.toUpperCase() === selectedColorUpper)?.label ?? '';
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between items-center p-4 overflow-hidden pointer-events-none">
@@ -392,7 +400,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="w-3.5 h-6 rounded-full shrink-0 border border-white shadow-xs"
+                          className="w-3.5 h-6 rounded-full shrink-0 border border-white shadow-xs transition-colors duration-150"
                           style={{ backgroundColor: p.color }}
                         />
                         <span className="font-bold text-slate-800 truncate">{p.name}</span>
@@ -405,6 +413,82 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                         {!isMe && !isRoomHost && !p.isBot && <span>Player</span>}
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* FCFS Avatar Color Selector */}
+            <div className="py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm mb-3">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
+                    Avatar Color
+                  </span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    First-Come, First-Served
+                  </span>
+                </div>
+                {selectedColorLabel && (
+                  <span className="text-xs font-extrabold text-sky-700 whitespace-nowrap">
+                    Selected: {selectedColorLabel}
+                  </span>
+                )}
+              </div>
+
+              <div
+                role="group"
+                aria-label="Avatar Color (First-Come, First-Served)"
+                className="flex items-center justify-between gap-2"
+              >
+                {AVATAR_COLOR_OPTIONS.map((opt) => {
+                  const optUpper = opt.color.toUpperCase();
+                  const isSelected = optUpper === selectedColorUpper;
+                  const takenBy =
+                    stagingSnapshot.players.find(
+                      (p) => !p.isBot && p.id !== localPlayerId && p.color.toUpperCase() === optUpper,
+                    ) ?? null;
+                  const isTaken = takenBy !== null;
+
+                  return (
+                    <button
+                      key={opt.color}
+                      type="button"
+                      disabled={isTaken}
+                      aria-pressed={isSelected}
+                      aria-label={
+                        isTaken
+                          ? `${opt.label} — Taken by ${takenBy.name}`
+                          : isSelected
+                            ? `${opt.label} (Selected)`
+                            : `Select ${opt.label}`
+                      }
+                      title={
+                        isTaken
+                          ? `Taken by ${takenBy.name}`
+                          : isSelected
+                            ? `${opt.label} (Your Color)`
+                            : `Select ${opt.label}`
+                      }
+                      onClick={() => {
+                        if (!isTaken) onSelectColor(opt.color);
+                      }}
+                      style={{ backgroundColor: opt.color }}
+                      className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+                        isSelected
+                          ? 'ring-[3px] ring-slate-900 ring-offset-2 ring-offset-white scale-105 shadow-md cursor-pointer'
+                          : isTaken
+                            ? 'opacity-40 cursor-not-allowed border-2 border-white/70'
+                            : 'border-2 border-white shadow-sm hover:scale-110 active:scale-95 cursor-pointer'
+                      }`}
+                    >
+                      {isSelected && (
+                        <Check className="w-4 h-4 text-white stroke-[3] drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]" />
+                      )}
+                      {!isSelected && isTaken && (
+                        <Lock className="w-3.5 h-3.5 text-white stroke-[2.5] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" />
+                      )}
+                    </button>
                   );
                 })}
               </div>

@@ -288,6 +288,15 @@ function handleMessage(session: ClientSession, raw: string): void {
       break;
     }
 
+    case 'SELECT_COLOR': {
+      if (!session.roomCode) return;
+      const room = rooms.get(session.roomCode);
+      if (!room || room.sim.phase !== 'lobby') return;
+      if (!room.sim.setPlayerColor(session.playerId, String(msg.color ?? ''))) return;
+      broadcastSnapshots(room, now);
+      break;
+    }
+
     case 'START_MATCH': {
       if (!session.roomCode) return;
       const room = rooms.get(session.roomCode);

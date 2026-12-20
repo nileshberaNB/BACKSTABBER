@@ -26,14 +26,23 @@ export interface Waypoint {
   wallHugRotY?: number;
 }
 
-export const AGENT_COLORS = [
-  '#06B6D4', // Electric Cyan
-  '#EC4899', // Neon Magenta
-  '#84CC16', // Cyber Lime
-  '#F59E0B', // Tactical Amber
-  '#A855F7', // Ultraviolet
-  '#FB7185', // Coral Pulse
+export interface AvatarColorOption {
+  color: string;
+  label: string;
+}
+
+export const AVATAR_COLOR_OPTIONS: readonly AvatarColorOption[] = [
+  { color: '#06B6D4', label: 'Cyan' },
+  { color: '#EC4899', label: 'Hot Pink' },
+  { color: '#84CC16', label: 'Lime Green' },
+  { color: '#F59E0B', label: 'Amber Gold' },
+  { color: '#A855F7', label: 'Violet' },
+  { color: '#FB7185', label: 'Coral' },
+  { color: '#3B82F6', label: 'Cobalt Blue' },
+  { color: '#14B8A6', label: 'Teal' },
 ] as const;
+
+export const AGENT_COLORS: readonly string[] = AVATAR_COLOR_OPTIONS.map((opt) => opt.color);
 
 export const BOT_CALLSIGNS = [
   'VEX-01',
