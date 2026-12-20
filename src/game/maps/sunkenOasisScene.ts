@@ -6008,6 +6008,194 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     nightGroup.add(floorPool);
   }
 
+  // 11f. High Overhead Perimeter String Lights Connecting Outer Floodlight Poles (360° Rim)
+  interface RimRigNode {
+    pos: THREE.Vector3;
+    kind: 'flood' | 'archSpire' | 'cliffMast';
+    baseY?: number;
+  }
+  const rimAnchorNodes: RimRigNode[] = [
+    { pos: new THREE.Vector3(35.8 * Math.cos((12 * Math.PI) / 180), 11.15, 35.8 * Math.sin((12 * Math.PI) / 180)), kind: 'cliffMast', baseY: Math.max(1.6, sampleDuneHeight(35.8, (12 * Math.PI) / 180) - 0.06) },
+    { pos: gateToWorld(31.8, Math.PI / 4, 0, 8.75, 0), kind: 'archSpire', baseY: 1.6 + 5.9 },
+    { pos: new THREE.Vector3(34.8 * Math.cos((66 * Math.PI) / 180), 11.55, 34.8 * Math.sin((66 * Math.PI) / 180)), kind: 'flood' },
+    { pos: new THREE.Vector3(36.2 * Math.cos((102 * Math.PI) / 180), 11.2, 36.2 * Math.sin((102 * Math.PI) / 180)), kind: 'cliffMast', baseY: Math.max(1.6, sampleDuneHeight(36.2, (102 * Math.PI) / 180) - 0.06) },
+    { pos: new THREE.Vector3(35.6 * Math.cos((135 * Math.PI) / 180), 11.2, 35.6 * Math.sin((135 * Math.PI) / 180)), kind: 'cliffMast', baseY: Math.max(1.6, sampleDuneHeight(35.6, (135 * Math.PI) / 180) - 0.06) },
+    { pos: new THREE.Vector3(34.8 * Math.cos((162 * Math.PI) / 180), 11.55, 34.8 * Math.sin((162 * Math.PI) / 180)), kind: 'flood' },
+    { pos: new THREE.Vector3(36.2 * Math.cos((196 * Math.PI) / 180), 11.1, 36.2 * Math.sin((196 * Math.PI) / 180)), kind: 'cliffMast', baseY: Math.max(1.6, sampleDuneHeight(36.2, (196 * Math.PI) / 180) - 0.06) },
+    { pos: gateToWorld(31.6, (5 * Math.PI) / 4, 0, 8.2, 0), kind: 'archSpire', baseY: 1.6 + 5.28 },
+    { pos: new THREE.Vector3(34.8 * Math.cos((244 * Math.PI) / 180), 11.55, 34.8 * Math.sin((244 * Math.PI) / 180)), kind: 'flood' },
+    { pos: new THREE.Vector3(36.2 * Math.cos((284 * Math.PI) / 180), 11.2, 36.2 * Math.sin((284 * Math.PI) / 180)), kind: 'cliffMast', baseY: Math.max(1.6, sampleDuneHeight(36.2, (284 * Math.PI) / 180) - 0.06) },
+    { pos: new THREE.Vector3(34.8 * Math.cos((322 * Math.PI) / 180), 11.55, 34.8 * Math.sin((322 * Math.PI) / 180)), kind: 'flood' },
+    { pos: new THREE.Vector3(35.8 * Math.cos((350 * Math.PI) / 180), 11.2, 35.8 * Math.sin((350 * Math.PI) / 180)), kind: 'cliffMast', baseY: Math.max(1.6, sampleDuneHeight(35.8, (350 * Math.PI) / 180) - 0.06) },
+  ];
+
+  // Physical anchor hardware: collar rings on floodlight poles, spires on archways, and slim rigging masts on cliff rim
+  const floodCollarGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.22, 8);
+  const archSpireShaftGeo = new THREE.CylinderGeometry(0.08, 0.14, 1, 6);
+  const rimMastBaseGeo = new THREE.CylinderGeometry(0.48, 0.66, 0.9, 7);
+  const rimMastShaftGeo = new THREE.CylinderGeometry(0.18, 0.3, 1, 7);
+  const rimMastFinialGeo = new THREE.ConeGeometry(0.24, 0.34, 7);
+
+  for (const node of rimAnchorNodes) {
+    if (node.kind === 'flood') {
+      const collar = new THREE.Mesh(floodCollarGeo, brazierIronMat);
+      collar.position.copy(node.pos);
+      nightGroup.add(collar);
+    } else if (node.kind === 'archSpire' && node.baseY !== undefined) {
+      const h = Math.max(1.0, node.pos.y - node.baseY);
+      const spire = new THREE.Mesh(archSpireShaftGeo, brazierIronMat);
+      spire.position.set(node.pos.x, node.baseY + h * 0.5, node.pos.z);
+      spire.scale.set(1, h, 1);
+      nightGroup.add(spire);
+
+      const finial = new THREE.Mesh(rimMastFinialGeo, brazierIronMat);
+      finial.position.set(node.pos.x, node.pos.y + 0.17, node.pos.z);
+      nightGroup.add(finial);
+    } else if (node.kind === 'cliffMast' && node.baseY !== undefined) {
+      const h = Math.max(2.0, node.pos.y - node.baseY);
+      const base = new THREE.Mesh(rimMastBaseGeo, pylonStoneMat);
+      base.position.set(node.pos.x, node.baseY + 0.45, node.pos.z);
+      nightGroup.add(base);
+
+      const shaft = new THREE.Mesh(rimMastShaftGeo, pylonStoneMat);
+      shaft.position.set(node.pos.x, node.baseY + h * 0.5, node.pos.z);
+      shaft.scale.set(1, h, 1);
+      nightGroup.add(shaft);
+
+      const collar = new THREE.Mesh(floodCollarGeo, brazierIronMat);
+      collar.position.copy(node.pos);
+      collar.scale.set(0.65, 0.9, 0.65);
+      nightGroup.add(collar);
+
+      const finial = new THREE.Mesh(rimMastFinialGeo, brazierIronMat);
+      finial.position.set(node.pos.x, node.pos.y + 0.24, node.pos.z);
+      nightGroup.add(finial);
+    }
+  }
+
+  const overheadLineMat = new THREE.LineBasicMaterial({ color: 0x262a3d });
+  const overheadBulbs: THREE.Vector3[] = [];
+  for (let i = 0; i < rimAnchorNodes.length; i++) {
+    const p0 = rimAnchorNodes[i].pos;
+    const p1 = rimAnchorNodes[(i + 1) % rimAnchorNodes.length].pos;
+    const dist = p0.distanceTo(p1);
+    const sag = Math.min(1.25, Math.max(0.68, dist * 0.052));
+    const bulbCount = Math.max(7, Math.min(11, Math.round(dist / 2.2)));
+    const steps = bulbCount * 2;
+    const pts: THREE.Vector3[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const pt = new THREE.Vector3().lerpVectors(p0, p1, t);
+      pt.y -= Math.sin(t * Math.PI) * sag;
+      pts.push(pt);
+    }
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    nightGroup.add(new THREE.Line(lineGeo, overheadLineMat));
+
+    for (let b = 1; b <= bulbCount; b++) {
+      const t = b / (bulbCount + 1);
+      const pt = new THREE.Vector3().lerpVectors(p0, p1, t);
+      pt.y -= Math.sin(t * Math.PI) * sag + 0.12;
+      overheadBulbs.push(pt);
+    }
+  }
+
+  const overheadBulbGeo = new THREE.SphereGeometry(0.165, 8, 6);
+  const overheadBulbsInst = new THREE.InstancedMesh(
+    overheadBulbGeo,
+    stringBulbMat,
+    overheadBulbs.length,
+  );
+  for (let i = 0; i < overheadBulbs.length; i++) {
+    const p = overheadBulbs[i];
+    dummy.position.copy(p);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    overheadBulbsInst.setMatrixAt(i, dummy.matrix);
+
+    const halo = new THREE.Sprite(
+      i % 2 === 0 ? nightStringHaloEvenMat : nightStringHaloOddMat,
+    );
+    halo.position.copy(p);
+    halo.scale.set(1.75, 1.75, 1);
+    halo.renderOrder = 4;
+    nightGroup.add(halo);
+  }
+  overheadBulbsInst.instanceMatrix.needsUpdate = true;
+  overheadBulbsInst.computeBoundingSphere();
+  nightGroup.add(overheadBulbsInst);
+
+  // 11g. Subtle Outer Cliff & Palm Rim Warmth (Sparse Cliff-Edge Lantern/Torch Accents)
+  const cliffAccentPlacements: Array<{ deg: number; r: number; yOffset: number }> = [
+    { deg: 20, r: 37.5, yOffset: 0 },
+    { deg: 70, r: 37.6, yOffset: 0 },
+    { deg: 108, r: 37.4, yOffset: 0 },
+    { deg: 128, r: 45.8, yOffset: 0.3 },
+    { deg: 152, r: 37.6, yOffset: 0 },
+    { deg: 184, r: 37.5, yOffset: 0 },
+    { deg: 204, r: 37.8, yOffset: 0 },
+    { deg: 248, r: 37.4, yOffset: 0 },
+    { deg: 282, r: 46.2, yOffset: 0.35 },
+    { deg: 294, r: 37.6, yOffset: 0 },
+    { deg: 338, r: 37.5, yOffset: 0 },
+    { deg: 354, r: 37.4, yOffset: 0 },
+  ];
+  const cliffPostGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.15, 6);
+  const cliffCoreGeo = new THREE.CylinderGeometry(0.12, 0.1, 0.32, 6);
+  const cliffCapGeo = new THREE.ConeGeometry(0.22, 0.16, 6);
+  const cliffCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffd676,
+    toneMapped: false,
+  });
+  const cliffRimHaloMat = new THREE.SpriteMaterial({
+    map: warmHaloTex,
+    color: 0xffb854,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const cliffPostInst = new THREE.InstancedMesh(cliffPostGeo, brazierStoneMat, cliffAccentPlacements.length);
+  const cliffCoreInst = new THREE.InstancedMesh(cliffCoreGeo, cliffCoreMat, cliffAccentPlacements.length);
+  const cliffCapInst = new THREE.InstancedMesh(cliffCapGeo, brazierIronMat, cliffAccentPlacements.length);
+
+  for (let i = 0; i < cliffAccentPlacements.length; i++) {
+    const spec = cliffAccentPlacements[i];
+    const a = (spec.deg * Math.PI) / 180;
+    const cx = spec.r * Math.cos(a);
+    const cz = spec.r * Math.sin(a);
+    const groundY = sampleDuneHeight(spec.r, a) + spec.yOffset - 0.08;
+
+    dummy.position.set(cx, groundY + 0.56, cz);
+    dummy.rotation.set(0, -a, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    cliffPostInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(cx, groundY + 1.28, cz);
+    dummy.updateMatrix();
+    cliffCoreInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(cx, groundY + 1.5, cz);
+    dummy.updateMatrix();
+    cliffCapInst.setMatrixAt(i, dummy.matrix);
+
+    const rimHalo = new THREE.Sprite(cliffRimHaloMat);
+    rimHalo.position.set(cx, groundY + 1.32, cz);
+    rimHalo.scale.set(4.5, 4.5, 1);
+    rimHalo.renderOrder = 3;
+    nightGroup.add(rimHalo);
+  }
+  cliffPostInst.instanceMatrix.needsUpdate = true;
+  cliffCoreInst.instanceMatrix.needsUpdate = true;
+  cliffCapInst.instanceMatrix.needsUpdate = true;
+  cliffPostInst.computeBoundingSphere();
+  cliffCoreInst.computeBoundingSphere();
+  cliffCapInst.computeBoundingSphere();
+  nightGroup.add(cliffPostInst, cliffCoreInst, cliffCapInst);
+
   // 4 warm golden courtyard/bridge PointLights (#ffcf82) + pools
   for (const a of bridgeAngles) {
     const px = 21.8 * Math.cos(a);
