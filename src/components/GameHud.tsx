@@ -15,6 +15,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { PlayerSnapshot, RoomSnapshot } from '../shared/types.ts';
 import type { TutorialHudState } from '../shared/tutorial.ts';
@@ -48,6 +49,7 @@ interface GameHudProps {
   decoyReveal: DecoyRevealBanner | null;
   canPunchDisplace: boolean;
   tutorialHud?: TutorialHudState | null;
+  hudScale?: number;
   now: number;
   onRequestLock: () => void;
   onToggleMute: () => void;
@@ -79,11 +81,14 @@ export const GameHud: React.FC<GameHudProps> = ({
   decoyReveal,
   canPunchDisplace,
   tutorialHud = null,
+  hudScale = 1,
   now,
   onRequestLock,
   onToggleMute,
   onLeaveMatch,
 }) => {
+  const pauseCardRef = useRef<HTMLDivElement | null>(null);
+  const pauseScale = useModalAutoScale(pauseCardRef, 0.68, 1.0);
   const stunRemainingMs = Math.max(0, localPlayer.stunnedUntil - now);
   const isStunned = stunRemainingMs > 0 && localPlayer.alive;
   const respawnRemainingMs = !localPlayer.alive ? Math.max(0, localPlayer.respawnAt - now) : 0;
@@ -284,11 +289,14 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Decoy Stun Glitch Overlay */}
       {isStunned && (
         <div className="fixed inset-0 z-20 pointer-events-none stun-scanlines bg-rose-500/20 backdrop-blur-[2px] animate-stun-glitch flex items-center justify-center">
-          <div className="bg-gradient-to-b from-white/95 to-rose-100/90 backdrop-blur-md border-[3px] border-white px-7 py-5 rounded-[28px] text-center shadow-[0_8px_24px_rgba(225,29,72,0.22)]">
-            <div className="text-xl font-bold tracking-wide text-rose-600">
+          <div
+            style={{ transform: `scale(${hudScale})`, transformOrigin: 'center center' }}
+            className="bg-gradient-to-b from-white/95 to-rose-100/90 backdrop-blur-md border-[3px] border-white px-6 py-4 rounded-3xl text-center shadow-[0_8px_24px_rgba(225,29,72,0.22)]"
+          >
+            <div className="text-lg font-bold tracking-wide text-rose-600">
               SYSTEM LOCKED · DECOY TRAP
             </div>
-            <div className="mt-1.5 text-sm font-semibold text-slate-700 tabular-nums">
+            <div className="mt-1 text-xs sm:text-sm font-semibold text-slate-700 tabular-nums">
               Movement frozen · {(stunRemainingMs / 1000).toFixed(1)}s
             </div>
           </div>
@@ -303,16 +311,19 @@ export const GameHud: React.FC<GameHudProps> = ({
             style={{ backdropFilter: 'blur(36px)', WebkitBackdropFilter: 'blur(36px)' }}
           />
           <div className="fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
-            <div className="bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white px-8 py-6 rounded-[28px] text-center shadow-[0_8px_24px_rgba(14,116,144,0.22)]">
-              <div className="text-2xl font-bold text-rose-600 tracking-wide">
+            <div
+              style={{ transform: `scale(${hudScale})`, transformOrigin: 'center center' }}
+              className="bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white px-6 py-5 rounded-3xl text-center shadow-[0_8px_24px_rgba(14,116,144,0.22)]"
+            >
+              <div className="text-xl font-bold text-rose-600 tracking-wide">
                 {eliminatedBy === 'Red Zone' ? 'Missed the Red Zone' : 'Back Code Compromised'}
               </div>
               {eliminatedBy && (
-                <div className="mt-1.5 text-base font-medium text-slate-700">
+                <div className="mt-1 text-sm font-medium text-slate-700">
                   Eliminated by <span className="font-bold text-slate-900">{eliminatedBy}</span>
                 </div>
               )}
-              <div className="mt-3 text-sm font-semibold text-slate-600 tabular-nums">
+              <div className="mt-2 text-xs sm:text-sm font-semibold text-slate-600 tabular-nums">
                 Respawning with new code in {(respawnRemainingMs / 1000).toFixed(1)}s
               </div>
             </div>
@@ -327,19 +338,24 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Top-Left: Chunky Bubbly Stats Card with Playful Icons */}
-      <div className="fixed top-4 left-4 flex items-center gap-4 lg:gap-5 px-5 lg:px-6 py-3.5 rounded-[32px] bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] text-slate-800">
+      {/* Top-Left: Sleek Stats Pill matching Opening Page Pills */}
+      <div
+        style={{ transform: `scale(${hudScale})`, transformOrigin: 'top left' }}
+        className="fixed top-3.5 left-4 flex items-center gap-3 px-4 py-2 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] text-slate-800"
+      >
         {!tutorialHud && (
           <>
             {/* Timer */}
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-orange-100 border-2 border-orange-200 flex items-center justify-center shrink-0">
-                <Timer className="w-6 h-6 text-orange-500 stroke-[2.5]" />
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
+                <Timer className="w-4 h-4 text-orange-500 stroke-[2.5]" />
               </div>
               <div>
-                <div className="text-[13px] font-semibold text-slate-500 leading-none">Time</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+                  Time
+                </div>
                 <div
-                  className={`text-[29px] font-bold tabular-nums leading-tight ${
+                  className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight ${
                     snapshot.timeRemainingMs < 30_000 ? 'text-rose-500' : 'text-slate-800'
                   }`}
                 >
@@ -348,34 +364,38 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
             </div>
 
-            <div className="h-11 w-0.5 rounded-full bg-white/90" />
+            <div className="h-7 w-0.5 rounded-full bg-white/90" />
 
             {/* Eliminations */}
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-rose-100 border-2 border-rose-200 flex items-center justify-center shrink-0">
-                <Trophy className="w-6 h-6 text-rose-500 stroke-[2.5]" />
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center shrink-0">
+                <Trophy className="w-4 h-4 text-rose-500 stroke-[2.5]" />
               </div>
               <div>
-                <div className="text-[13px] font-semibold text-slate-500 leading-none">Eliminations</div>
-                <div className="text-[29px] font-bold tabular-nums leading-tight text-slate-800">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+                  Kills
+                </div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums leading-tight text-slate-800">
                   <span className="text-sky-600">{localPlayer.score}</span>
-                  <span className="text-base font-semibold text-slate-500"> / {GAME_CONSTANTS.KILL_LIMIT}</span>
+                  <span className="text-xs font-semibold text-slate-500"> / {GAME_CONSTANTS.KILL_LIMIT}</span>
                 </div>
               </div>
             </div>
 
-            <div className="h-11 w-0.5 rounded-full bg-white/90" />
+            <div className="h-7 w-0.5 rounded-full bg-white/90" />
           </>
         )}
 
         {/* Your Back Code */}
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-200 flex items-center justify-center shrink-0">
-            <KeyRound className="w-6 h-6 text-sky-500 stroke-[2.5]" />
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0">
+            <KeyRound className="w-4 h-4 text-sky-500 stroke-[2.5]" />
           </div>
           <div>
-            <div className="text-[13px] font-semibold text-slate-500 leading-none">Your Back Code</div>
-            <div className="text-[29px] font-bold tabular-nums tracking-wider leading-tight text-teal-600">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+              Your Back Code
+            </div>
+            <div className="text-base sm:text-lg font-extrabold tabular-nums tracking-wider leading-tight text-teal-600">
               {localPlayer.backCode}
             </div>
           </div>
@@ -383,10 +403,12 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {!isSolo && !tutorialHud && (
           <>
-            <div className="h-11 w-0.5 rounded-full bg-white/90" />
+            <div className="h-7 w-0.5 rounded-full bg-white/90" />
             <div>
-              <div className="text-[13px] font-semibold text-slate-500 leading-none">Room</div>
-              <div className="text-[22px] font-bold tracking-widest text-orange-500 leading-tight mt-0.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-none">
+                Room
+              </div>
+              <div className="text-sm sm:text-base font-extrabold tracking-widest text-orange-500 leading-tight">
                 {snapshot.code}
               </div>
             </div>
@@ -396,146 +418,137 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Top-Center Stack: Tutorial Instruction Panel OR Kill Count Bar + Bubbly Stacked Red Zone Pill */}
       <div
-        className={`fixed left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none ${
-          tutorialHud
-            ? `top-[20px] gap-5 ${!pointerLocked ? 'z-32' : 'z-15'}`
-            : 'top-4 gap-2.5 z-15'
+        className={`fixed inset-x-0 top-3.5 flex justify-center pointer-events-none ${
+          tutorialHud && !pointerLocked ? 'z-32' : 'z-15'
         }`}
       >
-        {tutorialHud ? (
-          <TutorialHud hud={tutorialHud} onExitTutorial={onLeaveMatch} />
-        ) : (
-          /* Horizontal Cartoon Kill Count Bar */
-          <div className="relative flex items-center">
-            <div
-              className={`flex items-center gap-3 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_6px_18px_rgba(14,116,144,0.16)] rounded-full px-5 py-2 ${
-                isPopping ? 'animate-kill-pop' : ''
-              }`}
-            >
-              <div className="w-7 h-7 rounded-full bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
-                <Target className="w-4 h-4 text-orange-500 stroke-[2.75]" />
-              </div>
-              <span className="text-sm font-bold tracking-wider text-slate-700 uppercase whitespace-nowrap">
-                KILLS
-              </span>
-              <div className="w-36 sm:w-48 bg-sky-200/70 rounded-full h-4 overflow-hidden border border-white/80 shadow-inner">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-orange-400 via-amber-400 to-yellow-300 transition-all duration-300 ease-out"
-                  style={{ width: `${killPct}%` }}
-                />
-              </div>
-              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                <span className="text-[17px] font-bold text-slate-800 tabular-nums">
-                  {localPlayer.score}
-                  <span className="text-sm font-semibold text-slate-500"> / {killLimit}</span>
-                </span>
-                {isFirstPlace && (
-                  <Crown
-                    className="w-5 h-5 text-amber-500 fill-amber-300 stroke-[2.5] shrink-0"
-                    aria-label="1st place"
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Brief Floating +1 Badge */}
-            {showPlusOne && (
-              <span
-                key={`plus-${killPopKey}`}
-                className="animate-kill-plus-one absolute -right-12 top-1/2 -translate-y-1/2 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-orange-400 to-amber-400 border-2 border-white text-sm font-bold text-white shadow-md whitespace-nowrap"
-              >
-                +1
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Bubbly Stacked Red Zone Pill */}
-        {snapshot.redZone?.active ? (() => {
-          const isTagged = snapshot.redZone.taggedIds.includes(localPlayer.id);
-          const timeLeft = Math.max(0, snapshot.redZone.timeLeft);
-          const pct = Math.max(
-            0,
-            Math.min(100, (timeLeft / (GAME_CONSTANTS.RED_ZONE_DURATION_MS / 1000)) * 100),
-          );
-          const compactTutorial = tutorialHud !== null;
-          return (
-            <div className="flex flex-col items-center">
+        <div
+          className={`flex flex-col items-center ${tutorialHud ? 'gap-3' : 'gap-2.5'}`}
+          style={{ transform: `scale(${hudScale})`, transformOrigin: 'top center' }}
+        >
+          {tutorialHud ? (
+            <TutorialHud hud={tutorialHud} onExitTutorial={onLeaveMatch} />
+          ) : (
+            /* Horizontal Cartoon Kill Count Bar */
+            <div className="relative flex items-center">
               <div
-                className={`${
-                  compactTutorial ? 'px-5 py-1.5' : 'px-7 py-2.5'
-                } rounded-full backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.2)] transition-colors ${
-                  isTagged
-                    ? 'bg-gradient-to-b from-emerald-50/95 to-emerald-100/90'
-                    : 'bg-gradient-to-b from-white/95 to-rose-100/90'
+                className={`flex items-center gap-2.5 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_6px_18px_rgba(14,116,144,0.16)] rounded-full px-4 py-1.5 ${
+                  isPopping ? 'animate-kill-pop' : ''
                 }`}
               >
-                <span
-                  className={`${
-                    compactTutorial ? 'text-sm sm:text-[15px]' : 'text-[19px]'
-                  } font-bold tracking-wide uppercase whitespace-nowrap ${
-                    isTagged ? 'text-emerald-700' : 'text-rose-600'
-                  }`}
-                >
-                  {isTagged ? 'ZONE TAGGED — SAFE ✓' : 'RED ZONE ACTIVE — TAP CENTER!'}
+                <div className="w-6 h-6 rounded-full bg-orange-100 border border-orange-200 flex items-center justify-center shrink-0">
+                  <Target className="w-3.5 h-3.5 text-orange-500 stroke-[2.75]" />
+                </div>
+                <span className="text-xs font-bold tracking-wider text-slate-700 uppercase whitespace-nowrap">
+                  KILLS
                 </span>
-              </div>
-
-              {/* Stacked Sub-Pill underneath with timer & progress */}
-              <div
-                className={`${
-                  compactTutorial
-                    ? '-mt-1 min-w-[216px] px-4 py-1 gap-2.5'
-                    : '-mt-1.5 min-w-[248px] px-5 py-2 gap-3.5'
-                } rounded-full bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-2 border-white shadow-md flex items-center`}
-              >
-                <div
-                  className={`flex-1 ${
-                    compactTutorial ? 'h-2.5' : 'h-3'
-                  } rounded-full overflow-hidden ${
-                    isTagged ? 'bg-emerald-200/80' : 'bg-rose-200/80'
-                  }`}
-                >
+                <div className="w-32 sm:w-40 bg-sky-200/70 rounded-full h-3 overflow-hidden border border-white/80 shadow-inner">
                   <div
-                    className={`h-full transition-all duration-75 rounded-full ${
-                      isTagged
-                        ? 'bg-gradient-to-r from-emerald-400 to-teal-500'
-                        : 'bg-gradient-to-r from-rose-500 to-amber-400'
-                    }`}
-                    style={{ width: `${pct}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-orange-400 via-amber-400 to-yellow-300 transition-all duration-300 ease-out"
+                    style={{ width: `${killPct}%` }}
                   />
                 </div>
+                <div className="flex items-center gap-1 whitespace-nowrap">
+                  <span className="text-sm sm:text-base font-bold text-slate-800 tabular-nums">
+                    {localPlayer.score}
+                    <span className="text-xs font-semibold text-slate-500"> / {killLimit}</span>
+                  </span>
+                  {isFirstPlace && (
+                    <Crown
+                      className="w-4 h-4 text-amber-500 fill-amber-300 stroke-[2.5] shrink-0"
+                      aria-label="1st place"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Brief Floating +1 Badge */}
+              {showPlusOne && (
                 <span
-                  className={`${
-                    compactTutorial ? 'text-sm' : 'text-base'
-                  } font-bold tabular-nums normal-case ${
-                    isTagged ? 'text-emerald-700' : 'text-rose-600'
+                  key={`plus-${killPopKey}`}
+                  className="animate-kill-plus-one absolute -right-10 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full bg-gradient-to-r from-orange-400 to-amber-400 border-2 border-white text-xs font-bold text-white shadow-md whitespace-nowrap"
+                >
+                  +1
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Bubbly Stacked Red Zone Pill */}
+          {snapshot.redZone?.active ? (() => {
+            const isTagged = snapshot.redZone.taggedIds.includes(localPlayer.id);
+            const timeLeft = Math.max(0, snapshot.redZone.timeLeft);
+            const pct = Math.max(
+              0,
+              Math.min(100, (timeLeft / (GAME_CONSTANTS.RED_ZONE_DURATION_MS / 1000)) * 100),
+            );
+            return (
+              <div className="flex flex-col items-center">
+                <div
+                  className={`px-5 py-1.5 rounded-full backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.18)] transition-colors ${
+                    isTagged
+                      ? 'bg-gradient-to-b from-emerald-50/95 to-emerald-100/90'
+                      : 'bg-gradient-to-b from-white/95 to-rose-100/90'
                   }`}
                 >
-                  {timeLeft.toFixed(1)}s
+                  <span
+                    className={`text-xs sm:text-sm font-bold tracking-wide uppercase whitespace-nowrap ${
+                      isTagged ? 'text-emerald-700' : 'text-rose-600'
+                    }`}
+                  >
+                    {isTagged ? 'ZONE TAGGED — SAFE ✓' : 'RED ZONE ACTIVE — TAP CENTER!'}
+                  </span>
+                </div>
+
+                {/* Stacked Sub-Pill underneath with timer & progress */}
+                <div className="-mt-1 min-w-[210px] px-3.5 py-1 gap-2.5 rounded-full bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-2 border-white shadow-md flex items-center">
+                  <div
+                    className={`flex-1 h-2 rounded-full overflow-hidden ${
+                      isTagged ? 'bg-emerald-200/80' : 'bg-rose-200/80'
+                    }`}
+                  >
+                    <div
+                      className={`h-full transition-all duration-75 rounded-full ${
+                        isTagged
+                          ? 'bg-gradient-to-r from-emerald-400 to-teal-500'
+                          : 'bg-gradient-to-r from-rose-500 to-amber-400'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span
+                    className={`text-xs sm:text-sm font-bold tabular-nums normal-case ${
+                      isTagged ? 'text-emerald-700' : 'text-rose-600'
+                    }`}
+                  >
+                    {timeLeft.toFixed(1)}s
+                  </span>
+                </div>
+              </div>
+            );
+          })() : !tutorialHud && nextRedZoneSec !== null ? (
+            <div className="flex flex-col items-center">
+              <div className="px-5 py-1.5 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)]">
+                <span className="text-xs sm:text-sm font-bold tracking-wide text-slate-800 uppercase whitespace-nowrap tabular-nums">
+                  RED ZONE IN <span className="text-rose-500 normal-case">{nextRedZoneSec}s</span>
+                </span>
+              </div>
+              <div className="-mt-1 px-4 py-0.5 rounded-full bg-white/90 backdrop-blur-md border-2 border-white shadow-xs">
+                <span className="text-[10px] sm:text-[11px] font-bold tracking-wider text-sky-700 uppercase whitespace-nowrap">
+                  CENTER OBJECTIVE
                 </span>
               </div>
             </div>
-          );
-        })() : !tutorialHud && nextRedZoneSec !== null ? (
-          <div className="flex flex-col items-center">
-            <div className="px-7 py-2.5 rounded-full bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
-              <span className="text-[19px] font-bold tracking-wide text-slate-800 uppercase whitespace-nowrap tabular-nums">
-                RED ZONE IN <span className="text-rose-500 normal-case">{nextRedZoneSec}s</span>
-              </span>
-            </div>
-            <div className="-mt-1.5 px-5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border-2 border-white shadow-sm">
-              <span className="text-[13px] font-bold tracking-wider text-sky-700 uppercase whitespace-nowrap">
-                CENTER OBJECTIVE
-              </span>
-            </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
-      {/* Top-Right: Chunky Pill Capsules for Menu/Pause + Audio + Kill Feed */}
-      <div className="fixed top-4 right-4 flex flex-col items-end gap-3 max-w-sm">
-        <div className="flex items-center gap-3 pointer-events-auto">
+      {/* Top-Right: Sleek Pill Capsules matching Opening Page Audio Button + Kill Feed */}
+      <div
+        style={{ transform: `scale(${hudScale})`, transformOrigin: 'top right' }}
+        className="fixed top-3.5 right-4 flex flex-col items-end gap-2 max-w-sm"
+      >
+        <div className="flex items-center gap-2 pointer-events-auto">
           <button
             type="button"
             onClick={() => {
@@ -546,9 +559,9 @@ export const GameHud: React.FC<GameHudProps> = ({
               }
             }}
             title="Pause / Menu (Esc)"
-            className="flex items-center gap-2 px-5 py-3 text-base font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 text-xs md:text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
           >
-            <Menu className="w-5 h-5 text-slate-800 stroke-[2.75]" />
+            <Menu className="w-4 h-4 text-slate-800 stroke-[2.75]" />
             <span>Esc</span>
           </button>
 
@@ -556,12 +569,12 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             onClick={onToggleMute}
             title="Toggle Audio (M)"
-            className="flex items-center gap-2 px-5 py-3 text-base font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 text-xs md:text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
           >
             {muted ? (
-              <VolumeX className="w-5 h-5 text-rose-600 stroke-[2.75]" />
+              <VolumeX className="w-4 h-4 text-rose-600 stroke-[2.75]" />
             ) : (
-              <Volume2 className="w-5 h-5 text-slate-800 stroke-[2.75]" />
+              <Volume2 className="w-4 h-4 text-sky-600 stroke-[2.75]" />
             )}
             <span>{muted ? 'Muted (M)' : 'Sound (M)'}</span>
           </button>
@@ -569,27 +582,27 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* Kill Feed */}
         {snapshot.killFeed.length > 0 && (
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-col items-end gap-1.5">
             {snapshot.killFeed.slice(0, 4).map((item) => (
               <div
                 key={item.id}
-                className="px-4.5 py-2 rounded-full bg-gradient-to-b from-white/90 to-sky-50/85 backdrop-blur-md border-2 border-white shadow-md shadow-sky-900/10 text-sm font-semibold text-slate-700 whitespace-nowrap"
+                className="px-3.5 py-1 rounded-full bg-gradient-to-b from-white/90 to-sky-50/85 backdrop-blur-md border-2 border-white shadow-sm shadow-sky-900/10 text-xs font-semibold text-slate-700 whitespace-nowrap"
               >
                 {item.kind === 'elimination' ? (
                   <>
                     <span className="font-bold text-sky-600">{item.attackerName}</span>
-                    <span className="text-slate-500 mx-1.5">eliminated</span>
+                    <span className="text-slate-500 mx-1">eliminated</span>
                     <span className="font-bold text-rose-500">{item.victimName}</span>
                   </>
                 ) : item.kind === 'redzone' ? (
                   <>
                     <span className="font-bold text-rose-500">{item.victimName}</span>
-                    <span className="text-slate-600 ml-1.5">missed the Red Zone</span>
+                    <span className="text-slate-600 ml-1">missed the Red Zone</span>
                   </>
                 ) : (
                   <>
                     <span className="font-bold text-amber-600">{item.victimName}</span>
-                    <span className="text-slate-500 mx-1.5">fell for</span>
+                    <span className="text-slate-500 mx-1">fell for</span>
                     <span className="font-bold text-sky-600">{item.attackerName}&apos;s decoy</span>
                   </>
                 )}
@@ -599,183 +612,192 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
       </div>
 
-      {/* Bottom-Center Bubbly Dock: Decoy Reveal + 5-Digit Hack Buffer + 3 Pastel Gadget Squares */}
-      <div className="fixed bottom-5 inset-x-0 flex flex-col items-center gap-3.5 px-4">
-        {/* Decoy Owner Reveal Alert (visible strictly to clone owner for exact stun duration) */}
-        {showReveal && decoyReveal && (
-          <div className="flex flex-col gap-1.5 min-w-[290px] max-w-md px-5 py-2.5 rounded-[24px] bg-gradient-to-b from-amber-50/95 to-orange-100/92 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(217,119,6,0.22)]">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Eye className="w-5 h-5 text-amber-600 shrink-0 stroke-[2.5]" />
-                <div className="text-sm sm:text-base text-slate-700 font-semibold truncate">
-                  Trapped <strong className="text-slate-900">{decoyReveal.typerName}</strong>
-                  <span className="mx-1.5 text-amber-400">·</span>
-                  <span className="text-xs sm:text-sm font-bold uppercase tracking-wide text-amber-700">
-                    Code:
-                  </span>
-                  <span className="ml-1.5 text-lg font-extrabold tracking-widest text-amber-700 tabular-nums">
-                    {decoyReveal.typerCode}
-                  </span>
+      {/* Bottom-Center Sleek Dock: Decoy Reveal + 5-Digit Hack Buffer + 3 Pastel Gadget Squares */}
+      <div className="fixed bottom-4 inset-x-0 flex justify-center px-4 pointer-events-none">
+        <div
+          className="flex flex-col items-center gap-2.5"
+          style={{ transform: `scale(${hudScale})`, transformOrigin: 'bottom center' }}
+        >
+          {/* Decoy Owner Reveal Alert (visible strictly to clone owner for exact stun duration) */}
+          {showReveal && decoyReveal && (
+            <div className="flex flex-col gap-1 min-w-[260px] max-w-sm px-4 py-2 rounded-2xl bg-gradient-to-b from-amber-50/95 to-orange-100/92 backdrop-blur-md border-2 border-white shadow-[0_8px_20px_rgba(217,119,6,0.20)]">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Eye className="w-4 h-4 text-amber-600 shrink-0 stroke-[2.5]" />
+                  <div className="text-xs sm:text-sm text-slate-700 font-semibold truncate">
+                    Trapped <strong className="text-slate-900">{decoyReveal.typerName}</strong>
+                    <span className="mx-1 text-amber-400">·</span>
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
+                      Code:
+                    </span>
+                    <span className="ml-1 text-base font-extrabold tracking-widest text-amber-700 tabular-nums">
+                      {decoyReveal.typerCode}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-amber-200/80 border border-amber-300 text-xs font-extrabold text-amber-900 tabular-nums shrink-0">
-                {(revealRemainingMs / 1000).toFixed(1)}s
-              </span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-amber-200/80 overflow-hidden border border-white/70">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-[width] duration-75 ease-linear"
-                style={{ width: `${revealPct}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Contextual Anti-Wall-Camp Punch Prompt */}
-        {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE &&
-          canPunchDisplace &&
-          localPlayer.alive &&
-          !isStunned && (
-            <div className="bg-gradient-to-b from-white/95 to-sky-100/90 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.22)] rounded-full px-5 py-2.5 flex items-center gap-3">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border-2 border-sky-200 shadow-xs">
-                <svg
-                  className="w-4 h-5 text-slate-700 shrink-0"
-                  viewBox="0 0 18 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="1.5"
-                    y="1.5"
-                    width="15"
-                    height="21"
-                    rx="7.5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    fill="#F8FAFC"
-                  />
-                  <path
-                    d="M9 1.5H8.5C4.634 1.5 1.5 4.634 1.5 8.5V10.5H9V1.5Z"
-                    fill="#0EA5E9"
-                  />
-                  <line x1="9" y1="1.5" x2="9" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
-                  <line x1="1.5" y1="10.5" x2="16.5" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
-                </svg>
-                <span className="text-xs font-extrabold tracking-wide text-sky-600 leading-none">
-                  LMB
+                <span className="px-2 py-0.5 rounded-full bg-amber-200/80 border border-amber-300 text-[11px] font-extrabold text-amber-900 tabular-nums shrink-0">
+                  {(revealRemainingMs / 1000).toFixed(1)}s
                 </span>
               </div>
-              <span className="text-base font-bold text-slate-800 tracking-wide whitespace-nowrap">
-                Punch to displace
-              </span>
+              <div className="w-full h-1.5 rounded-full bg-amber-200/80 overflow-hidden border border-white/70">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-[width] duration-75 ease-linear"
+                  style={{ width: `${revealPct}%` }}
+                />
+              </div>
             </div>
           )}
 
-        {/* Large Bubbly Frosted Dock Capsule */}
-        <div className="flex flex-col sm:flex-row items-center gap-6 px-7 py-4 rounded-[36px] bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
-          {/* 5-Digit Live Hack Buffer */}
-          <div className="flex flex-col items-center">
-            <div className="text-[14px] font-bold tracking-wider text-slate-500 mb-2.5">
-              HACK BUFFER · TYPE 5 DIGITS
-            </div>
-            <div
-              key={shakeKey > 0 ? `hack-shake-${shakeKey}` : 'hack-idle'}
-              className={`flex items-center gap-2.5 ${
-                isShaking ? 'animate-hud-shake' : ''
-              }`}
-            >
-              {[0, 1, 2, 3, 4].map((idx) => {
-                const char = hackBuffer[idx] ?? '';
-                const isLockoutFlash =
-                  hackFeedback === 'error' ||
-                  isStunned ||
-                  (isShaking && hackBuffer.length === 0);
-                const isNext = idx === hackBuffer.length && hackFeedback === 'idle' && !isLockoutFlash;
-                let slotStyle = 'border-sky-200 bg-sky-50/80 text-slate-400';
-                if (isLockoutFlash) {
-                  slotStyle = 'border-rose-400 bg-rose-50/95 text-rose-600 shadow-xs';
-                } else if (hackFeedback === 'success') {
-                  slotStyle = 'border-emerald-400 bg-emerald-100 text-emerald-700';
-                } else if (char) {
-                  slotStyle = 'border-sky-400 bg-sky-100 text-slate-900 shadow-inner';
-                } else if (isNext) {
-                  slotStyle = 'border-sky-400 bg-white text-slate-500 shadow-xs';
-                }
-                return (
-                  <div
-                    key={idx}
-                    className={`w-14 h-14 sm:w-[58px] sm:h-[58px] rounded-[18px] border-2 flex items-center justify-center text-[29px] font-bold tabular-nums transition-colors ${slotStyle}`}
+          {/* Contextual Anti-Wall-Camp Punch Prompt */}
+          {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE &&
+            canPunchDisplace &&
+            localPlayer.alive &&
+            !isStunned && (
+              <div className="bg-gradient-to-b from-white/95 to-sky-100/90 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.20)] rounded-full px-4 py-1.5 flex items-center gap-2.5">
+                <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-sky-200 shadow-xs">
+                  <svg
+                    className="w-3.5 h-4 text-slate-700 shrink-0"
+                    viewBox="0 0 18 24"
+                    fill="none"
+                    aria-hidden="true"
                   >
-                    {char || '·'}
+                    <rect
+                      x="1.5"
+                      y="1.5"
+                      width="15"
+                      height="21"
+                      rx="7.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      fill="#F8FAFC"
+                    />
+                    <path
+                      d="M9 1.5H8.5C4.634 1.5 1.5 4.634 1.5 8.5V10.5H9V1.5Z"
+                      fill="#0EA5E9"
+                    />
+                    <line x1="9" y1="1.5" x2="9" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
+                    <line x1="1.5" y1="10.5" x2="16.5" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
+                  </svg>
+                  <span className="text-[11px] font-extrabold tracking-wide text-sky-600 leading-none">
+                    LMB
+                  </span>
+                </div>
+                <span className="text-xs sm:text-sm font-bold text-slate-800 tracking-wide whitespace-nowrap">
+                  Punch to displace
+                </span>
+              </div>
+            )}
+
+          {/* Sleek Frosted Dock Capsule */}
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 px-5 py-3 rounded-[28px] bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
+            {/* 5-Digit Live Hack Buffer */}
+            <div className="flex flex-col items-center">
+              <div className="text-[11px] font-bold tracking-wider text-slate-500 mb-2">
+                HACK BUFFER · TYPE 5 DIGITS
+              </div>
+              <div
+                key={shakeKey > 0 ? `hack-shake-${shakeKey}` : 'hack-idle'}
+                className={`flex items-center gap-2 ${
+                  isShaking ? 'animate-hud-shake' : ''
+                }`}
+              >
+                {[0, 1, 2, 3, 4].map((idx) => {
+                  const char = hackBuffer[idx] ?? '';
+                  const isLockoutFlash =
+                    hackFeedback === 'error' ||
+                    isStunned ||
+                    (isShaking && hackBuffer.length === 0);
+                  const isNext = idx === hackBuffer.length && hackFeedback === 'idle' && !isLockoutFlash;
+                  let slotStyle = 'border-sky-200 bg-sky-50/80 text-slate-400';
+                  if (isLockoutFlash) {
+                    slotStyle = 'border-rose-400 bg-rose-50/95 text-rose-600 shadow-xs';
+                  } else if (hackFeedback === 'success') {
+                    slotStyle = 'border-emerald-400 bg-emerald-100 text-emerald-700';
+                  } else if (char) {
+                    slotStyle = 'border-sky-400 bg-sky-100 text-slate-900 shadow-inner';
+                  } else if (isNext) {
+                    slotStyle = 'border-sky-400 bg-white text-slate-500 shadow-xs';
+                  }
+                  return (
+                    <div
+                      key={idx}
+                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-[14px] border-2 flex items-center justify-center text-2xl font-bold tabular-nums transition-colors ${slotStyle}`}
+                    >
+                      {char || '·'}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="hidden sm:block h-14 w-0.5 rounded-full bg-white/90" />
+
+            {/* 3 Pastel Cartoon Gadget Squares with Crisp White Keycap Pills Underneath */}
+            <div className="flex items-start gap-3">
+              {gadgets.map((g) => {
+                const Icon = g.icon;
+                const ready = g.remainingMs <= 0;
+                const remainingRatio = ready ? 0 : Math.min(1, g.remainingMs / g.totalMs);
+                return (
+                  <div key={g.name} className="flex flex-col items-center gap-1.5">
+                    <div
+                      className={`relative w-14 h-14 rounded-[14px] border-2 flex flex-col items-center justify-center overflow-hidden shadow-sm transition-all ${g.tileStyle} ${
+                        ready ? '' : 'opacity-65 grayscale-[30%]'
+                      }`}
+                    >
+                      {/* Vertical cooldown fill overlay */}
+                      {!ready && (
+                        <div
+                          className={`absolute inset-x-0 bottom-0 pointer-events-none transition-all duration-100 ${g.overlayColor}`}
+                          style={{ height: `${Math.round(remainingRatio * 100)}%` }}
+                        />
+                      )}
+
+                      <Icon className={`relative z-10 w-5 h-5 stroke-[2.5] ${g.iconColor}`} />
+                      <span className="relative z-10 text-[11px] font-bold leading-none mt-1">
+                        {g.name}
+                      </span>
+
+                      {/* Bold live cooldown countdown right over the tile */}
+                      {!ready && (
+                        <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/55 pointer-events-none px-1">
+                          <span className="text-base font-bold leading-none whitespace-nowrap text-slate-900 tabular-nums drop-shadow-xs">
+                            {g.remainingMs >= 9950
+                              ? `${Math.ceil(g.remainingMs / 1000)}s`
+                              : `${Math.max(0.1, g.remainingMs / 1000).toFixed(1)}s`}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Crisp white rounded keycap pill directly below gadget square */}
+                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-sky-200 shadow-xs text-[11px] font-bold text-slate-800 leading-none">
+                      {g.keyLabel}
+                    </span>
                   </div>
                 );
               })}
             </div>
-          </div>
-
-          <div className="hidden sm:block h-[76px] w-0.5 rounded-full bg-white/90" />
-
-          {/* 3 Large Pastel Cartoon Gadget Squares with Crisp White Keycap Pills Underneath */}
-          <div className="flex items-start gap-3.5">
-            {gadgets.map((g) => {
-              const Icon = g.icon;
-              const ready = g.remainingMs <= 0;
-              const remainingRatio = ready ? 0 : Math.min(1, g.remainingMs / g.totalMs);
-              return (
-                <div key={g.name} className="flex flex-col items-center gap-2">
-                  <div
-                    className={`relative w-[66px] h-[66px] rounded-[18px] border-2 flex flex-col items-center justify-center overflow-hidden shadow-sm transition-all ${g.tileStyle} ${
-                      ready ? '' : 'opacity-65 grayscale-[30%]'
-                    }`}
-                  >
-                    {/* Vertical cooldown fill overlay */}
-                    {!ready && (
-                      <div
-                        className={`absolute inset-x-0 bottom-0 pointer-events-none transition-all duration-100 ${g.overlayColor}`}
-                        style={{ height: `${Math.round(remainingRatio * 100)}%` }}
-                      />
-                    )}
-
-                    <Icon className={`relative z-10 w-7 h-7 stroke-[2.5] ${g.iconColor}`} />
-                    <span className="relative z-10 text-xs font-bold leading-none mt-1">
-                      {g.name}
-                    </span>
-
-                    {/* Big bold live cooldown countdown right over the tile */}
-                    {!ready && (
-                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/55 pointer-events-none px-1">
-                        <span className="text-[19px] font-bold leading-none whitespace-nowrap text-slate-900 tabular-nums drop-shadow-xs">
-                          {g.remainingMs >= 9950
-                            ? `${Math.ceil(g.remainingMs / 1000)}s`
-                            : `${Math.max(0.1, g.remainingMs / 1000).toFixed(1)}s`}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Cute crisp white rounded keycap pill directly below gadget square */}
-                  <span className="px-3 py-1 rounded-full bg-white border-2 border-sky-100 shadow-xs text-[13px] font-bold text-slate-800 leading-none">
-                    {g.keyLabel}
-                  </span>
-                </div>
-              );
-            })}
           </div>
         </div>
       </div>
 
       {/* Pointer Unlock / Pause Overlay */}
       {!pointerLocked && (
-        <div className="fixed inset-0 z-30 bg-sky-900/20 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-auto">
-          <div className="w-full max-w-md bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white rounded-[28px] p-7 text-center shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
-            <h2 className="text-3xl font-bold text-slate-900 tracking-wide">
+        <div className="fixed inset-0 z-30 bg-sky-900/20 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto">
+          <div
+            ref={pauseCardRef}
+            style={{ transform: `scale(${pauseScale})`, transformOrigin: 'center center' }}
+            className="w-[min(90vw,440px)] bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white rounded-3xl p-5 sm:p-6 text-center shadow-[0_10px_28px_rgba(14,116,144,0.20)]"
+          >
+            <h2 className="text-2xl font-bold text-slate-900 tracking-wide">
               {tutorialHud ? 'Tutorial Ready' : 'Arena Ready'}
             </h2>
-            <p className="mt-2 text-base font-medium text-slate-600 leading-relaxed">
-              Click below to lock your cursor and enable 3D spatial audio. Press <span className="px-1.5 py-0.5 rounded-lg bg-white border border-sky-200 font-bold text-slate-900">Esc</span> anytime to pause.
+            <p className="mt-1.5 text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
+              Click below to lock your cursor and enable 3D spatial audio. Press <span className="px-1.5 py-0.5 rounded-md bg-white border border-sky-200 font-bold text-slate-900">Esc</span> anytime to pause.
             </p>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5 text-left text-sm font-medium text-slate-700 bg-white/80 border-2 border-white rounded-2xl p-4 shadow-xs">
+            <div className="mt-4 grid grid-cols-2 gap-2 text-left text-xs sm:text-sm font-medium text-slate-700 bg-white/80 border-2 border-white rounded-2xl p-3 shadow-xs">
               <div><span className="font-bold text-sky-600">WASD</span> Move</div>
               <div><span className="font-bold text-sky-600">0–9</span> Type Back Code</div>
               <div><span className="font-bold text-sky-600">Shift</span> Dash ({GAME_CONSTANTS.DASH_COOLDOWN_MS / 1000}s)</div>
@@ -789,15 +811,15 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
             </div>
 
-            <div className="mt-4 bg-white/80 border-2 border-white rounded-2xl px-4 py-3 text-left shadow-xs">
-              <div className="flex items-center justify-between mb-1.5">
+            <div className="mt-3 bg-white/80 border-2 border-white rounded-2xl px-3.5 py-2.5 text-left shadow-xs">
+              <div className="flex items-center justify-between mb-1">
                 <label
                   htmlFor="pause-mouse-sensitivity"
-                  className="text-sm font-semibold text-slate-700"
+                  className="text-xs sm:text-sm font-semibold text-slate-700"
                 >
                   Mouse Sensitivity
                 </label>
-                <span className="text-sm font-bold text-sky-600 tabular-nums">
+                <span className="text-xs sm:text-sm font-bold text-sky-600 tabular-nums">
                   {mouseSensitivity.toFixed(1)}x
                 </span>
               </div>
@@ -813,20 +835,20 @@ export const GameHud: React.FC<GameHudProps> = ({
               />
             </div>
 
-            <div className="mt-3 px-4 py-2 rounded-2xl bg-white/80 border-2 border-white shadow-xs flex items-center gap-4">
-              <span className="text-xs md:text-sm font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+            <div className="mt-2.5 px-3.5 py-2 rounded-2xl bg-white/80 border-2 border-white shadow-xs flex items-center gap-3">
+              <span className="text-xs font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
                 GRAPHICS
               </span>
               <div
                 role="group"
                 aria-label="Graphics Quality"
-                className="flex-1 grid grid-cols-2 gap-1.5 p-1 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+                className="flex-1 grid grid-cols-2 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
               >
                 <button
                   type="button"
                   aria-pressed={graphicsQuality === 'high'}
                   onClick={() => onGraphicsQualityChange('high')}
-                  className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                  className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
                     graphicsQuality === 'high'
                       ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
                       : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
@@ -838,7 +860,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   type="button"
                   aria-pressed={graphicsQuality === 'low'}
                   onClick={() => onGraphicsQualityChange('low')}
-                  className={`py-1.5 rounded-full text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                  className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
                     graphicsQuality === 'low'
                       ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-b-2 border-teal-600/80 shadow-sm'
                       : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-emerald-50/70'
@@ -849,21 +871,21 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
             </div>
 
-            <div className="mt-5 flex flex-col gap-3">
+            <div className="mt-4 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={onRequestLock}
-                className="w-full flex items-center justify-center gap-2 px-5 py-3 text-base font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-2xl transition-all cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
               >
-                <Play className="w-5 h-5 fill-current" />
+                <Play className="w-4 h-4 fill-current" />
                 <span>{tutorialHud ? 'Resume Tutorial' : 'Resume Match'}</span>
               </button>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={onToggleMute}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-slate-800 bg-white/90 hover:bg-white border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-2xl transition-all cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-slate-800 bg-white/90 hover:bg-white border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
                 >
                   {muted ? <VolumeX className="w-4 h-4 text-rose-500 stroke-[2.5]" /> : <Volume2 className="w-4 h-4 text-sky-600 stroke-[2.5]" />}
                   <span>{muted ? 'Unmute Audio' : 'Mute Audio'}</span>
@@ -871,7 +893,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={onLeaveMatch}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-bold text-rose-600 bg-rose-50/95 hover:bg-rose-100 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-2xl transition-all cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-rose-600 bg-rose-50/95 hover:bg-rose-100 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
                 >
                   <LogOut className="w-4 h-4 stroke-[2.5]" />
                   <span>{tutorialHud ? 'Exit Tutorial' : 'Leave Match'}</span>

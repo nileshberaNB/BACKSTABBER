@@ -6,6 +6,7 @@ import { LobbyOverlay } from './components/LobbyOverlay.tsx';
 import { TutorialCompletionModal } from './components/TutorialHud.tsx';
 import { BackstabberEngine } from './game/scene.ts';
 import type { ArenaMapId } from './game/maps/types.ts';
+import { useHudScale } from './hooks/useViewportScale.ts';
 import { setActiveArenaMap } from './shared/arena.ts';
 import { RoomSimulation } from './shared/simulation.ts';
 import { TUTORIAL_STAGES } from './shared/tutorial.ts';
@@ -55,6 +56,7 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const soloSimRef = useRef<RoomSimulation | null>(null);
   const soloIntervalRef = useRef<number | null>(null);
+  const hudScale = useHudScale();
 
   const [mode, setMode] = useState<AppMode>('menu');
   const [playerName, setPlayerName] = useState<string>(() => {
@@ -1444,6 +1446,7 @@ export default function App() {
           decoyReveal={decoyReveal}
           canPunchDisplace={canPunchDisplace}
           tutorialHud={activeTutorialHud}
+          hudScale={hudScale}
           now={uiNow}
           onRequestLock={() => engineRef.current?.requestPointerLock()}
           onToggleMute={toggleMute}
@@ -1461,13 +1464,16 @@ export default function App() {
 
       {/* Anti-Brute-Force Code Lockout Indicator */}
       {showHud && !tutorialCompleteOpen && localPlayer && localPlayer.alive && codeLockoutUntil > uiNow && (
-        <div className="fixed bottom-[276px] sm:bottom-[156px] inset-x-0 z-10 flex justify-center px-4 pointer-events-none">
-          <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-rose-600/95 text-white border-2 border-white shadow-[0_8px_22px_rgba(225,29,72,0.35)] backdrop-blur-md">
+        <div className="fixed bottom-[196px] sm:bottom-[124px] inset-x-0 z-10 flex justify-center px-4 pointer-events-none">
+          <div
+            style={{ transform: `scale(${hudScale})`, transformOrigin: 'bottom center' }}
+            className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-rose-600/95 text-white border-2 border-white shadow-[0_8px_20px_rgba(225,29,72,0.32)] backdrop-blur-md"
+          >
             <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse" />
-            <span className="text-xs sm:text-sm font-extrabold tracking-wider uppercase">
+            <span className="text-xs font-extrabold tracking-wider uppercase">
               Code Locked
             </span>
-            <span className="text-xs sm:text-sm font-black tabular-nums bg-rose-950/45 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-black tabular-nums bg-rose-950/45 px-2 py-0.5 rounded-full">
               {Math.max(0.1, (codeLockoutUntil - uiNow) / 1000).toFixed(1)}s
             </span>
           </div>
