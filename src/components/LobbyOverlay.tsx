@@ -310,9 +310,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         </ViewportScaled>
 
         <ViewportScaled
-          targetHeightRatio={0.024}
-          minScale={0.45}
-          maxScale={0.9}
+          targetHeightRatio={0.029}
+          minScale={0.55}
+          maxScale={1.0}
           maxWidthRatio={0.32}
           transformOrigin="top right"
           className="shrink-0 pointer-events-auto"
@@ -323,9 +323,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             className="flex items-center gap-2 px-4 py-2 text-xs md:text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
           >
             {muted ? (
-              <VolumeX className="w-4 h-4 text-rose-600 stroke-[2.75]" />
+              <VolumeX className="w-4 h-4 text-rose-600" strokeWidth={2.2} />
             ) : (
-              <Volume2 className="w-4 h-4 text-sky-600 stroke-[2.75]" />
+              <Volume2 className="w-4 h-4 text-sky-600" strokeWidth={2.2} />
             )}
             <span>{muted ? 'Audio Muted' : 'Audio On'}</span>
           </button>
@@ -941,10 +941,10 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
       {/* Zone 3: Detached Bottom Keybind Pill */}
       <footer className="shrink-0 pb-1 w-full flex justify-center pointer-events-none">
         <ViewportScaled
-          targetHeightRatio={0.023}
-          minScale={0.45}
-          maxScale={0.9}
-          maxWidthRatio={0.68}
+          targetHeightRatio={0.028}
+          minScale={0.55}
+          maxScale={1.0}
+          maxWidthRatio={0.75}
           transformOrigin="bottom center"
           className="pointer-events-auto"
         >
