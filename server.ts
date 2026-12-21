@@ -510,8 +510,22 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          const relPath = path.relative(distDir, filePath).replace(/\\/g, '/');
+          if (relPath === 'index.html') {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (relPath.startsWith('assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (relPath.startsWith('images/') || relPath.startsWith('audio/')) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

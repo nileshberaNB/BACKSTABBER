@@ -39,30 +39,55 @@ interface LobbyOverlayProps {
 }
 
 const MAP_THUMBNAIL_URLS = {
-  sports_yard: '/assets/aistudio/sportsyardd_9ba814dc.jpg',
-  sunken_oasis: '/assets/aistudio/sunkenoasis_2998a13f.jpg',
+  sports_yard: '/images/sports-yard-preview.webp',
+  sunken_oasis: '/images/sunken-oasis-preview.webp',
 } as const;
 
 const preloadedThumbCache = new Map<string, HTMLImageElement>();
+const loadedThumbUrls = new Set<string>();
 const failedThumbUrls = new Set<string>();
 
 if (typeof window !== 'undefined') {
   for (const url of Object.values(MAP_THUMBNAIL_URLS)) {
     const img = new Image();
-    img.decoding = 'sync';
+    img.decoding = 'async';
+    img.onload = () => loadedThumbUrls.add(url);
     img.onerror = () => failedThumbUrls.add(url);
     img.src = url;
     preloadedThumbCache.set(url, img);
-    img.decode?.().catch(() => {});
+    if (img.complete && img.naturalWidth > 0) {
+      loadedThumbUrls.add(url);
+    }
+    img.decode?.().then(() => loadedThumbUrls.add(url)).catch(() => {});
   }
+}
+
+function isThumbInitiallyLoaded(url: string): boolean {
+  if (loadedThumbUrls.has(url)) return true;
+  const cached = preloadedThumbCache.get(url);
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    loadedThumbUrls.add(url);
+    return true;
+  }
+  return false;
 }
 
 const SportsYardThumbnail: React.FC = () => {
   const src = MAP_THUMBNAIL_URLS.sports_yard;
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgFailed, setImgFailed] = useState(() => failedThumbUrls.has(src));
+  const [imgLoaded, setImgLoaded] = useState(() => isThumbInitiallyLoaded(src));
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      loadedThumbUrls.add(src);
+      setImgLoaded(true);
+    }
+  }, [src]);
 
   return (
-    <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-slate-900/15">
+    <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-gradient-to-br from-sky-200 to-emerald-100">
       {imgFailed ? (
         <svg
           viewBox="0 0 320 160"
@@ -130,15 +155,23 @@ const SportsYardThumbnail: React.FC = () => {
         </svg>
       ) : (
         <img
+          ref={imgRef}
           src={src}
           alt="Sports Yard arena preview"
           loading="eager"
-          decoding="sync"
+          decoding="async"
+          fetchPriority="high"
+          onLoad={() => {
+            loadedThumbUrls.add(src);
+            setImgLoaded(true);
+          }}
           onError={() => {
             failedThumbUrls.add(src);
             setImgFailed(true);
           }}
-          className="w-full h-full object-cover block"
+          className={`w-full h-full object-cover block transition-opacity duration-200 ${
+            imgLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       )}
     </div>
@@ -147,10 +180,20 @@ const SportsYardThumbnail: React.FC = () => {
 
 const SunkenOasisThumbnail: React.FC = () => {
   const src = MAP_THUMBNAIL_URLS.sunken_oasis;
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgFailed, setImgFailed] = useState(() => failedThumbUrls.has(src));
+  const [imgLoaded, setImgLoaded] = useState(() => isThumbInitiallyLoaded(src));
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      loadedThumbUrls.add(src);
+      setImgLoaded(true);
+    }
+  }, [src]);
 
   return (
-    <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-slate-900/15">
+    <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-gradient-to-br from-amber-200 to-cyan-200">
       {imgFailed ? (
         <svg
           viewBox="0 0 320 160"
@@ -203,15 +246,23 @@ const SunkenOasisThumbnail: React.FC = () => {
         </svg>
       ) : (
         <img
+          ref={imgRef}
           src={src}
           alt="Sunken Oasis arena preview"
           loading="eager"
-          decoding="sync"
+          decoding="async"
+          fetchPriority="high"
+          onLoad={() => {
+            loadedThumbUrls.add(src);
+            setImgLoaded(true);
+          }}
           onError={() => {
             failedThumbUrls.add(src);
             setImgFailed(true);
           }}
-          className="w-full h-full object-cover block"
+          className={`w-full h-full object-cover block transition-opacity duration-200 ${
+            imgLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       )}
     </div>
