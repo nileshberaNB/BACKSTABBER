@@ -759,14 +759,14 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
             <div
               ref={lobbyCardRef}
               style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
-              className="w-full max-w-[640px] p-5 sm:p-6 rounded-3xl space-y-3.5 bg-gradient-to-b from-white/92 via-sky-50/90 to-sky-100/88 backdrop-blur-md border-[3px] border-white shadow-[0_14px_38px_rgba(14,116,144,0.24)] pointer-events-auto"
+              className="w-full max-w-[min(720px,92vw)] p-5 sm:p-6 rounded-3xl space-y-3.5 bg-gradient-to-b from-white/92 via-sky-50/90 to-sky-100/88 backdrop-blur-md border-[3px] border-white shadow-[0_14px_38px_rgba(14,116,144,0.24)] pointer-events-auto"
             >
               {/* Hero Title & Subtitle */}
               <div className="text-center">
-                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-wide text-slate-900 text-center uppercase leading-tight">
+                <h2 className="text-2xl sm:text-[26px] md:text-[29px] font-extrabold tracking-normal text-slate-900 text-center uppercase leading-tight sm:whitespace-nowrap">
                   READ THEIR BACK CODE. TYPE IT FIRST!
                 </h2>
-                <p className="mt-1.5 text-sm font-medium text-slate-600 text-center max-w-xl mx-auto leading-snug">
+                <p className="mt-1.5 text-sm font-medium text-slate-600 text-center max-w-[580px] mx-auto leading-snug">
                   Every agent carries a glowing 5-digit code on their back. Hug walls to guard yours. Type their digits to eliminate them.
                 </p>
               </div>
