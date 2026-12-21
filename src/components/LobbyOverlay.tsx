@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bot, Check, Copy, GraduationCap, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
-import type { ArenaMapId } from '../game/maps/types.ts';
+import type { ArenaMapId, GraphicsQuality } from '../game/maps/types.ts';
 import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
 import type { RoomSnapshot } from '../shared/types.ts';
 import { ViewportScaled } from './ViewportScaled.tsx';
@@ -14,8 +14,9 @@ interface LobbyOverlayProps {
   onMouseSensitivityChange: (value: number) => void;
   nightMode: boolean;
   onNightModeChange: (enabled: boolean) => void;
-  graphicsQuality: 'high' | 'low';
-  onGraphicsQualityChange: (quality: 'high' | 'low') => void;
+  graphicsQuality: GraphicsQuality;
+  onGraphicsQualityChange: (quality: GraphicsQuality) => void;
+  isSoftwareGl?: boolean;
   selectedMap: ArenaMapId;
   onSelectMap: (mapId: ArenaMapId) => void;
   error: string | null;
@@ -227,6 +228,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onNightModeChange,
   graphicsQuality,
   onGraphicsQualityChange,
+  isSoftwareGl = false,
   selectedMap,
   onSelectMap,
   error,
@@ -261,7 +263,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
 
   useLayoutEffect(() => {
     updateLobbyScale();
-  }, [updateLobbyScale, stagingSnapshot, error]);
+  }, [updateLobbyScale, stagingSnapshot, error, isSoftwareGl, graphicsQuality]);
 
   useEffect(() => {
     window.addEventListener('resize', updateLobbyScale);
@@ -643,13 +645,13 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 <div
                   role="group"
                   aria-label="Graphics Quality"
-                  className="inline-flex items-center gap-1.5 p-1 rounded-full bg-slate-100 border border-slate-200"
+                  className="inline-flex items-center gap-1 p-1 rounded-full bg-slate-100 border border-slate-200"
                 >
                   <button
                     type="button"
                     aria-pressed={graphicsQuality === 'high'}
                     onClick={() => onGraphicsQualityChange('high')}
-                    className={`px-4 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
                       graphicsQuality === 'high'
                         ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-2 border-sky-500 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white'
@@ -659,9 +661,21 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={graphicsQuality === 'medium'}
+                    onClick={() => onGraphicsQualityChange('medium')}
+                    className={`px-3 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                      graphicsQuality === 'medium'
+                        ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white border-2 border-orange-500 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    Mid
+                  </button>
+                  <button
+                    type="button"
                     aria-pressed={graphicsQuality === 'low'}
                     onClick={() => onGraphicsQualityChange('low')}
-                    className={`px-4 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-full text-sm font-extrabold transition-all cursor-pointer ${
                       graphicsQuality === 'low'
                         ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-2 border-teal-500 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-white'
@@ -672,6 +686,12 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 </div>
               </div>
             </div>
+
+            {isSoftwareGl && graphicsQuality === 'high' && (
+              <div className="mt-2.5 px-3.5 py-1.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs font-semibold text-amber-800 text-center">
+                Software renderer detected — switch Graphics to Mid or Low for smoother FPS
+              </div>
+            )}
 
             {error && (
               <div className="mt-3 px-4 py-2.5 rounded-2xl bg-rose-50 border-2 border-rose-200 text-sm font-semibold text-rose-600">
@@ -832,7 +852,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 </div>
               </div>
 
-              {/* GRAPHICS High / Low Toggle */}
+              {/* GRAPHICS High / Mid / Low Toggle */}
               <div className="py-2.5 px-3.5 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-2.5">
                 <span className="text-xs font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
                   GRAPHICS
@@ -840,7 +860,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 <div
                   role="group"
                   aria-label="Graphics Quality"
-                  className="flex-1 grid grid-cols-2 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+                  className="flex-1 grid grid-cols-3 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
                 >
                   <button
                     type="button"
@@ -853,6 +873,18 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     }`}
                   >
                     High
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={graphicsQuality === 'medium'}
+                    onClick={() => onGraphicsQualityChange('medium')}
+                    className={`py-1.5 rounded-full text-xs font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                      graphicsQuality === 'medium'
+                        ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white border-b-2 border-orange-600/80 shadow-sm'
+                        : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-amber-50/70'
+                    }`}
+                  >
+                    Mid
                   </button>
                   <button
                     type="button"
@@ -869,6 +901,12 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 </div>
               </div>
             </div>
+
+            {isSoftwareGl && graphicsQuality === 'high' && (
+              <div className="px-3 py-1.5 rounded-xl bg-amber-50/95 border border-amber-200 text-[11px] font-semibold text-amber-800 text-center">
+                Software renderer detected — switch Graphics to Mid or Low for smoother FPS
+              </div>
+            )}
 
             {/* PLAYER NAME & SENS Row */}
             <div className="py-2.5 px-3.5 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">

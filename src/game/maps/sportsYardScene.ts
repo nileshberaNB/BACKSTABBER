@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_WALLS } from '../../shared/arena.ts';
 import { GAME_CONSTANTS } from '../../shared/types.ts';
-import type { ArenaMapInstance, MapSceneOptions } from './types.ts';
+import type { ArenaMapInstance, GraphicsQuality, MapSceneOptions } from './types.ts';
 
 interface FlutterBanner {
   mesh: THREE.Mesh;
@@ -508,7 +508,20 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   const ownedTextures: THREE.Texture[] = [];
 
   let nightMode = false;
+  let graphicsTier: GraphicsQuality = 'high';
   let elapsedSec = 0;
+
+  const bleachersGroup = new THREE.Group();
+  bleachersGroup.name = 'sports_yard:bleachers';
+  root.add(bleachersGroup);
+
+  const bannersGroup = new THREE.Group();
+  bannersGroup.name = 'sports_yard:banners';
+  root.add(bannersGroup);
+
+  const floodTowersGroup = new THREE.Group();
+  floodTowersGroup.name = 'sports_yard:flood_towers';
+  root.add(floodTowersGroup);
 
   // ---------------------------------------------------------------------------
   // 1. Arena Ground, Court Floor, Markings, Perimeter Fence & Pastel Cover Walls
@@ -852,7 +865,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       bank.add(midPost);
     }
 
-    root.add(bank);
+    bleachersGroup.add(bank);
   };
 
   buildBleacherBank(0, -25.8, Math.PI);
@@ -885,17 +898,17 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     const [px, pz, colIdx] = poleCoords[i];
     const pole = new THREE.Mesh(poleGeo, poleMat);
     pole.position.set(px, 4.1, pz);
-    root.add(pole);
+    bannersGroup.add(pole);
 
     const finial = new THREE.Mesh(finialGeo, pennantMats[colIdx % pennantMats.length]);
     finial.position.set(px, 8.3, pz);
-    root.add(finial);
+    bannersGroup.add(finial);
 
     const banner = new THREE.Mesh(bannerGeo, pennantMats[colIdx % pennantMats.length]);
     const baseRotY = Math.atan2(-px, -pz) + Math.PI * 0.25;
     banner.position.set(px, 6.3, pz);
     banner.rotation.y = baseRotY;
-    root.add(banner);
+    bannersGroup.add(banner);
     flutterBanners.push({ mesh: banner, baseRotY, phase: i * 0.85 });
   }
 
@@ -918,7 +931,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       const flag = new THREE.Mesh(pennantGeo, pennantMats[k % pennantMats.length]);
       flag.position.set(x1 + dx * t, yTop - sag, z1 + dz * t);
       flag.rotation.y = rotY;
-      root.add(flag);
+      bannersGroup.add(flag);
       flutterBanners.push({ mesh: flag, baseRotY: rotY, phase: k * 0.55 + x1 * 0.1 });
     }
   };
@@ -1120,7 +1133,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
 
     tower.add(headGroup);
     // Physical stadium floodlight tower stays visible in both Day (unlit) and Night (lit)
-    root.add(tower);
+    floodTowersGroup.add(tower);
 
     // Volumetric light beam aimed from this pole's glowing lamp face inward onto the court (all 8 poles)
     const invTowerLen = 1 / Math.hypot(tx, tz);
@@ -1686,8 +1699,76 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   root.add(parkPerimeterGroup);
 
   // ---------------------------------------------------------------------------
-  // 4. Map Lifecycle Methods (setNightMode, update, dispose)
+  // 4. Map Lifecycle Methods (setNightMode, setGraphicsTier, update, dispose)
   // ---------------------------------------------------------------------------
+  const stdToLambert = new Map<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial>();
+  const lambertToStd = new Map<THREE.MeshLambertMaterial, THREE.MeshStandardMaterial>();
+  let grassLambertMat: THREE.MeshLambertMaterial | null = null;
+  let floorLambertMat: THREE.MeshLambertMaterial | null = null;
+  let dasherLambertMat: THREE.MeshLambertMaterial | null = null;
+  let fenceLambertMat: THREE.MeshLambertMaterial | null = null;
+  let steelPostLambertMat: THREE.MeshLambertMaterial | null = null;
+
+  const ensureLambertMaterials = (): void => {
+    if (stdToLambert.size > 0) return;
+
+    const registerLambert = (
+      std: THREE.MeshStandardMaterial,
+      opts: { untextured?: boolean } = {},
+    ): THREE.MeshLambertMaterial => {
+      const lam = new THREE.MeshLambertMaterial({
+        color: std.color,
+        map: opts.untextured ? null : std.map,
+        emissive: std.emissive,
+        emissiveMap: opts.untextured ? null : std.emissiveMap,
+        emissiveIntensity: std.emissiveIntensity,
+        transparent: std.transparent,
+        alphaTest: std.alphaTest,
+        side: std.side,
+      });
+      stdToLambert.set(std, lam);
+      lambertToStd.set(lam, std);
+      return lam;
+    };
+
+    grassLambertMat = registerLambert(grassMat, { untextured: true });
+    floorLambertMat = registerLambert(floorMat);
+    dasherLambertMat = registerLambert(dasherMat);
+    fenceLambertMat = registerLambert(fenceMat);
+    steelPostLambertMat = registerLambert(steelPostMat);
+    registerLambert(cushionWhiteMat);
+    registerLambert(rubberBaseMat);
+    for (const pm of pastelMats) registerLambert(pm);
+    for (const bm of pastelBumperMats) registerLambert(bm);
+  };
+
+  const syncLambertNightState = (): void => {
+    if (stdToLambert.size === 0) return;
+    if (grassLambertMat) {
+      grassLambertMat.color.setHex(nightMode ? 0x1d352d : 0x5cc471);
+    }
+    if (floorLambertMat) {
+      floorLambertMat.color.copy(floorMat.color);
+    }
+    if (dasherLambertMat) {
+      dasherLambertMat.color.copy(dasherMat.color);
+    }
+    if (fenceLambertMat) {
+      fenceLambertMat.color.copy(fenceMat.color);
+    }
+    if (steelPostLambertMat) {
+      steelPostLambertMat.color.copy(steelPostMat.color);
+    }
+    for (const pm of pastelMats) {
+      const lam = stdToLambert.get(pm);
+      if (lam) {
+        lam.color.copy(pm.color);
+        lam.emissive.copy(pm.emissive);
+        lam.emissiveIntensity = nightMode ? pm.emissiveIntensity * 0.78 : 0;
+      }
+    }
+  };
+
   const setNightMode = (enabled: boolean): void => {
     nightMode = enabled;
 
@@ -1742,22 +1823,83 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       bumper.mat.emissiveIntensity = 0;
     }
 
-    nightGroup.visible = enabled;
+    syncLambertNightState();
+
+    const showNightFX = enabled && graphicsTier !== 'low';
+    nightGroup.visible = showNightFX;
     for (const glowGroup of nightTowerGlowGroups) {
-      glowGroup.visible = enabled;
+      glowGroup.visible = showNightFX;
     }
     for (const light of nightFloodLights) {
-      light.visible = enabled;
+      light.visible = showNightFX;
     }
     for (const beam of nightFloodBeams) {
-      beam.visible = enabled;
+      beam.visible = showNightFX;
     }
     for (const pool of nightFloorPools) {
-      pool.visible = enabled;
+      pool.visible = showNightFX;
     }
   };
 
+  const setGraphicsTier = (tier: GraphicsQuality): void => {
+    const prevTier = graphicsTier;
+    graphicsTier = tier;
+    const isLow = tier === 'low';
+    const isMedOrLow = tier !== 'high';
+
+    const receiveShadow = !isMedOrLow && !isSoftwareGl;
+    outerHedgeWallInstanced.receiveShadow = receiveShadow;
+    outerBushInstanced.receiveShadow = receiveShadow;
+
+    // Decorative props hidden strictly in Low mode (playable court & cover untouched)
+    bleachersGroup.visible = !isLow;
+    bannersGroup.visible = !isLow;
+    parkPerimeterGroup.visible = !isLow;
+    floodTowersGroup.visible = !isLow;
+
+    // Anisotropy reduction strictly in Low mode
+    const targetAniso = isLow ? 1 : Math.max(1, maxAnisotropy);
+    for (const tex of ownedTextures) {
+      tex.anisotropy = targetAniso;
+    }
+
+    if (isLow) {
+      ensureLambertMaterials();
+      syncLambertNightState();
+    }
+
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
+      if (isLow) {
+        if (obj.material instanceof THREE.MeshStandardMaterial) {
+          const lam = stdToLambert.get(obj.material);
+          if (lam) obj.material = lam;
+        }
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      } else {
+        if (obj.material instanceof THREE.MeshLambertMaterial) {
+          const std = lambertToStd.get(obj.material);
+          if (std) obj.material = std;
+        }
+        if (prevTier === 'low') {
+          obj.matrixAutoUpdate = true;
+        }
+      }
+    });
+
+    // Re-sync Night props & lights cleanly whenever switching into/out of Low mode
+    if ((prevTier === 'low') !== isLow) {
+      setNightMode(nightMode);
+    }
+  };
+
+  const setLowGraphics = (enabled: boolean): void => {
+    setGraphicsTier(enabled ? 'medium' : 'high');
+  };
+
   const update = (dt: number): void => {
+    if (graphicsTier === 'low') return;
     elapsedSec += dt;
 
     // Gentle breezy flutter on festival banners & pennant garlands
@@ -1777,6 +1919,9 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>(ownedTextures);
+
+    for (const std of stdToLambert.keys()) materials.add(std);
+    for (const lam of lambertToStd.keys()) materials.add(lam);
 
     const collectMaterialTextures = (mat: THREE.Material) => {
       const m = mat as unknown as Record<string, unknown>;
@@ -1835,6 +1980,8 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     for (const mat of materials) mat.dispose();
     for (const tex of textures) tex.dispose();
 
+    stdToLambert.clear();
+    lambertToStd.clear();
     wallMeshes.length = 0;
     flutterBanners.length = 0;
     nightEmissiveBarriers.length = 0;
@@ -1846,18 +1993,13 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     ownedTextures.length = 0;
   };
 
-  const setLowGraphics = (enabled: boolean): void => {
-    const receiveShadow = !enabled && !isSoftwareGl;
-    outerHedgeWallInstanced.receiveShadow = receiveShadow;
-    outerBushInstanced.receiveShadow = receiveShadow;
-  };
-
   return {
     id: 'sports_yard',
     root,
     wallMeshes,
     setNightMode,
     setLowGraphics,
+    setGraphicsTier,
     update,
     dispose,
   };

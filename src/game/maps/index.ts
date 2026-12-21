@@ -11,6 +11,7 @@ export type {
   ArenaMapId,
   ArenaMapInstance,
   CustomMapInstance,
+  GraphicsQuality,
   MapSceneOptions,
 } from './types.ts';
 export { createSportsYardScene } from './sportsYardScene.ts';

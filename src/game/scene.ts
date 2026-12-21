@@ -18,9 +18,9 @@ import { SpatialAudioEngine } from './audio.ts';
 import { createAgentAvatar, resolveSportsKit } from './avatars.ts';
 import type { AgentAvatar } from './avatars.ts';
 import { createCustomMapScene, createSportsYardScene } from './maps/index.ts';
-import type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/types.ts';
+import type { ArenaMapId, ArenaMapInstance, CustomMapInstance, GraphicsQuality } from './maps/types.ts';
 
-export type { ArenaMapId, ArenaMapInstance, CustomMapInstance } from './maps/types.ts';
+export type { ArenaMapId, ArenaMapInstance, CustomMapInstance, GraphicsQuality } from './maps/types.ts';
 
 // Pre-allocated scratch math objects (zero GC in render loop)
 const _worldUp = new THREE.Vector3(0, 1, 0);
@@ -107,7 +107,8 @@ export interface EngineCallbacks {
   onWebglContextChange?: (lost: boolean) => void;
   initialNightMode?: boolean;
   initialMapId?: ArenaMapId;
-  initialGraphicsQuality?: 'high' | 'low';
+  initialGraphicsQuality?: GraphicsQuality;
+  onGraphicsQualityAutoChange?: (quality: GraphicsQuality) => void;
 }
 
 function detectSoftwareGl(): boolean {
@@ -386,7 +387,10 @@ export class BackstabberEngine {
   private sportsYardMap: ArenaMapInstance | null = null;
   private customMap: CustomMapInstance | null = null;
   private currentNightMode = false;
-  private graphicsQuality: 'high' | 'low' = 'high';
+  private graphicsQuality: GraphicsQuality = 'high';
+  private lowFpsStreakSec = 0;
+  private autoDownHighToMedDone = false;
+  private autoDownMedToLowDone = false;
 
   // Lifecycle & loop
   private disposed = false;
@@ -454,7 +458,9 @@ export class BackstabberEngine {
   private sharedConfettiGeo: THREE.PlaneGeometry;
   private sharedStarGeo: THREE.ExtrudeGeometry;
   private sharedSmokeGeo: THREE.SphereGeometry;
+  private sharedSmokeLowGeo: THREE.SphereGeometry;
   private smokePaletteMats: THREE.MeshStandardMaterial[] = [];
+  private smokeLowPaletteMats: THREE.MeshLambertMaterial[] = [];
   private arenaDisposables: Array<{ dispose: () => void }> = [];
 
   // Animated global sky accents
@@ -462,6 +468,7 @@ export class BackstabberEngine {
   private sportsYardCloudsGroup = new THREE.Group();
 
   // Global Day / Night sky & celestial references
+  private envMapTex!: THREE.Texture;
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
   private bounceFill!: THREE.DirectionalLight;
@@ -469,6 +476,7 @@ export class BackstabberEngine {
   private oasisDaySkyTex!: THREE.CanvasTexture;
   private nightSkyTex!: THREE.CanvasTexture;
   private skyMat!: THREE.MeshBasicMaterial;
+  private skyDomeMesh!: THREE.Mesh;
   private cloudMat!: THREE.MeshStandardMaterial;
   private nightSkyGroup: THREE.Group | null = null;
   private nightStarsPrimaryMat: THREE.PointsMaterial | null = null;
@@ -516,16 +524,24 @@ export class BackstabberEngine {
     this.callbacks = callbacks;
     this.audio = new SpatialAudioEngine();
 
+    const initialQuality = callbacks.initialGraphicsQuality ?? 'high';
     this.isSoftwareGl = detectSoftwareGl();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
+      antialias: initialQuality === 'low' ? false : !this.isSoftwareGl,
+      powerPreference: initialQuality === 'low' ? 'default' : 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping =
+      initialQuality === 'low' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.setPixelRatio(
+      initialQuality === 'low'
+        ? Math.min(window.devicePixelRatio || 1, 0.72)
+        : initialQuality === 'medium' || this.isSoftwareGl
+          ? 1
+          : Math.min(window.devicePixelRatio || 1, 2),
+    );
+    this.renderer.shadowMap.enabled = initialQuality === 'high' && !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
 
@@ -545,7 +561,7 @@ export class BackstabberEngine {
       75,
       (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
       0.08,
-      260,
+      initialQuality === 'low' ? 92 : 260,
     );
     this.camera.rotation.order = 'YXZ';
     // Add camera to scene so attached first-person gloved viewmodel & dash speed lines render
@@ -554,7 +570,8 @@ export class BackstabberEngine {
     // Mandatory studio environment map for clean highlights on visors, gloves, and stadium metal
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = envTex;
+    this.envMapTex = envTex;
+    this.scene.environment = initialQuality === 'low' ? null : envTex;
     this.scene.environmentIntensity = 0.22;
     this.arenaDisposables.push(envTex);
     pmrem.dispose();
@@ -563,6 +580,7 @@ export class BackstabberEngine {
     this.sharedConfettiGeo = new THREE.PlaneGeometry(0.18, 0.11);
     this.sharedStarGeo = createCelebrationStarGeometry();
     this.sharedSmokeGeo = new THREE.SphereGeometry(1.18, 16, 14);
+    this.sharedSmokeLowGeo = new THREE.SphereGeometry(1.18, 8, 6);
     const smokeColors = [0xfbcfe8, 0xf9a8d4, 0xfff7ed, 0xfde2e4];
     for (const hex of smokeColors) {
       const mat = new THREE.MeshStandardMaterial({
@@ -576,6 +594,16 @@ export class BackstabberEngine {
         depthWrite: false,
       });
       this.smokePaletteMats.push(mat);
+
+      const lowMat = new THREE.MeshLambertMaterial({
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 0.2,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      });
+      this.smokeLowPaletteMats.push(lowMat);
     }
 
     this.buildLighting();
@@ -597,8 +625,8 @@ export class BackstabberEngine {
     this.buildFirstPersonViewmodel();
     this.buildDashSpeedLines();
     this.setNightMode(callbacks.initialNightMode ?? this.currentNightMode);
-    if (callbacks.initialGraphicsQuality && callbacks.initialGraphicsQuality !== 'high') {
-      this.setGraphicsQuality(callbacks.initialGraphicsQuality);
+    if (initialQuality !== 'high') {
+      this.setGraphicsQuality(initialQuality);
     }
 
     if (!this.isSoftwareGl) {
@@ -612,21 +640,44 @@ export class BackstabberEngine {
     this.tick();
   }
 
+  public isUsingSoftwareGl(): boolean {
+    return this.isSoftwareGl;
+  }
+
+  public getGraphicsQuality(): GraphicsQuality {
+    return this.graphicsQuality;
+  }
+
   /**
-   * Switches between High (full resolution + shadows) and Low (1x DPR + no shadows) quality.
+   * Switches between High (full resolution + shadows), Mid (1x DPR + no shadows),
+   * and Low (potato-PC mode: stripped scenery, Lambert mats, zero lights/fog/env).
    */
-  public setGraphicsQuality(quality: 'high' | 'low'): void {
+  public setGraphicsQuality(quality: GraphicsQuality): void {
     this.graphicsQuality = quality;
+    this.lowFpsStreakSec = 0;
+    const isLow = quality === 'low';
     const prevShadowEnabled = this.renderer.shadowMap.enabled;
-    if (quality === 'low') {
-      this.renderer.setPixelRatio(1);
-      this.renderer.shadowMap.enabled = false;
-      this.renderer.shadowMap.needsUpdate = true;
-    } else {
+
+    if (quality === 'high') {
       this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-      this.renderer.shadowMap.needsUpdate = true;
+    } else if (quality === 'medium') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.72));
+      this.renderer.shadowMap.enabled = false;
     }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.toneMapping = isLow ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    this.scene.environment = isLow ? null : this.envMapTex;
+
+    const targetFar = isLow ? 92 : 260;
+    if (this.camera.far !== targetFar) {
+      this.camera.far = targetFar;
+      this.camera.updateProjectionMatrix();
+    }
+
     if (this.renderer.shadowMap.enabled !== prevShadowEnabled) {
       this.scene.traverse((obj) => {
         if ('material' in obj && obj.material) {
@@ -639,12 +690,20 @@ export class BackstabberEngine {
         }
       });
     }
-    this.handleResize();
-    const low = quality === 'low';
-    if (this.activeMapId === 'sports_yard') {
-      this.sportsYardMap?.setLowGraphics?.(low);
+
+    for (const vis of this.remotePlayers.values()) {
+      vis.avatar.setLowGraphicsMode?.(isLow);
     }
-    this.customMap?.setLowGraphics?.(low);
+    for (const vis of this.remoteDecoys.values()) {
+      vis.avatar.setLowGraphicsMode?.(isLow);
+    }
+
+    this.handleResize();
+    if (this.activeMapId === 'sports_yard') {
+      this.sportsYardMap?.setGraphicsTier?.(quality);
+    }
+    this.customMap?.setGraphicsTier?.(quality);
+    this.setNightMode(this.currentNightMode);
   }
 
   /**
@@ -667,7 +726,7 @@ export class BackstabberEngine {
     if (mapId === 'sports_yard') {
       this.sportsYardGroup.visible = true;
       this.sportsYardMap?.setNightMode(this.currentNightMode);
-      this.sportsYardMap?.setLowGraphics?.(this.graphicsQuality === 'low');
+      this.sportsYardMap?.setGraphicsTier?.(this.graphicsQuality);
       this.setNightMode(this.currentNightMode);
       return;
     }
@@ -681,11 +740,9 @@ export class BackstabberEngine {
     this.customMap = nextMap;
     if (nextMap) {
       this.scene.add(nextMap.root);
+      nextMap.setGraphicsTier?.(this.graphicsQuality);
     }
     this.setNightMode(this.currentNightMode);
-    if (this.graphicsQuality === 'low') {
-      this.customMap?.setLowGraphics?.(true);
-    }
   }
 
   private buildLighting(): void {
@@ -735,6 +792,8 @@ export class BackstabberEngine {
     });
     const skyDome = new THREE.Mesh(skyGeo, this.skyMat);
     skyDome.renderOrder = -10;
+    skyDome.visible = this.graphicsQuality !== 'low';
+    this.skyDomeMesh = skyDome;
     this.scene.add(skyDome);
     this.arenaDisposables.push(this.daySkyTex, this.oasisDaySkyTex, this.nightSkyTex, skyGeo, this.skyMat);
 
@@ -924,9 +983,13 @@ export class BackstabberEngine {
   setNightMode(enabled: boolean): void {
     this.currentNightMode = enabled;
     const isOasis = this.activeMapId === 'sunken_oasis';
+    const isLow = this.graphicsQuality === 'low';
 
-    // Lock puffy spherical clouds strictly to Sports Yard (hidden in Sunken Oasis)
-    this.sportsYardCloudsGroup.visible = this.activeMapId === 'sports_yard';
+    // Lock puffy spherical clouds strictly to Sports Yard (hidden in Sunken Oasis & Low mode)
+    this.sportsYardCloudsGroup.visible = this.activeMapId === 'sports_yard' && !isLow;
+    if (this.skyDomeMesh) {
+      this.skyDomeMesh.visible = !isLow;
+    }
 
     // Fit shadow frustum cleanly to each map's architecture
     if (!this.isSoftwareGl) {
@@ -942,7 +1005,7 @@ export class BackstabberEngine {
     if (enabled) {
       // Deep midnight-blue sky dome, dark twilight fog, and soft moonlit periwinkle-blue clouds
       this.scene.background = new THREE.Color(0x050b1c);
-      this.scene.fog = new THREE.FogExp2(0x0c1633, isOasis ? 0.01 : 0.012);
+      this.scene.fog = isLow ? null : new THREE.FogExp2(0x0c1633, isOasis ? 0.01 : 0.012);
       this.skyMat.map = this.nightSkyTex;
       this.skyMat.needsUpdate = true;
 
@@ -967,7 +1030,7 @@ export class BackstabberEngine {
     } else if (isOasis) {
       // Sunken Oasis crisp golden-hour desert sunlight with deep warm ochre shadow contrast
       this.scene.background = new THREE.Color(0x4a93d6);
-      this.scene.fog = new THREE.Fog(0xf5e0bc, 128, 270);
+      this.scene.fog = isLow ? null : new THREE.Fog(0xf5e0bc, 128, 270);
       this.skyMat.map = this.oasisDaySkyTex;
       this.skyMat.needsUpdate = true;
 
@@ -995,7 +1058,7 @@ export class BackstabberEngine {
     } else {
       // Sports Yard rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
       this.scene.background = new THREE.Color(0x4aa3f0);
-      this.scene.fog = new THREE.FogExp2(0xdceeff, 0.0065);
+      this.scene.fog = isLow ? null : new THREE.FogExp2(0xdceeff, 0.0065);
       this.skyMat.map = this.daySkyTex;
       this.skyMat.needsUpdate = true;
 
@@ -1021,9 +1084,9 @@ export class BackstabberEngine {
     }
 
     if (this.nightSkyGroup) {
-      this.nightSkyGroup.visible = enabled;
+      this.nightSkyGroup.visible = enabled && !isLow;
     }
-    if (this.redZoneNightLight && !enabled) {
+    if (this.redZoneNightLight && (!enabled || isLow)) {
       this.redZoneNightLight.visible = false;
     }
 
@@ -1655,6 +1718,7 @@ export class BackstabberEngine {
     const serverNow = this.getServerNow();
     if (!vis) {
       const avatar = createAgentAvatar(color, code, isDecoy, this.maxAnisotropy);
+      avatar.setLowGraphicsMode?.(this.graphicsQuality === 'low');
       this.applyAvatarNightContrast(avatar);
       avatar.group.position.set(p.x, p.y, p.z);
       avatar.group.rotation.y = p.rotY;
@@ -1734,6 +1798,7 @@ export class BackstabberEngine {
     const nowPerf = performance.now();
     if (!vis) {
       const avatar = createAgentAvatar(d.color, d.fakeCode, true, this.maxAnisotropy);
+      avatar.setLowGraphicsMode?.(this.graphicsQuality === 'low');
       this.applyAvatarNightContrast(avatar);
       avatar.group.position.set(d.x, d.y, d.z);
       avatar.group.rotation.y = d.rotY;
@@ -1795,28 +1860,41 @@ export class BackstabberEngine {
     const spheres: THREE.Mesh[] = [];
     const offsets: THREE.Vector3[] = [];
     const baseScales: number[] = [];
+    const isLow = this.graphicsQuality === 'low';
 
-    // Dense 12-sphere puffy bubble cloud cluster (blocks sightlines and backplate codes cleanly)
-    const layout = [
-      [0, 1.35, 0, 1.52],
-      [1.32, 1.15, 0.65, 1.32],
-      [-1.32, 1.18, 0.7, 1.36],
-      [0.85, 1.25, -1.25, 1.28],
-      [-1.05, 1.15, -1.1, 1.26],
-      [0.2, 2.32, 0.25, 1.24],
-      [-0.72, 2.12, -0.5, 1.18],
-      [0.82, 2.05, 0.65, 1.12],
-      [1.68, 0.88, -0.5, 1.08],
-      [-1.62, 0.88, -0.3, 1.12],
-      [0.1, 0.92, 1.55, 1.22],
-      [0.0, 2.85, -0.1, 0.96],
-    ];
+    // Full 12-sphere cloud in High/Mid; 6 low-poly spheres in Low preserving full horizontal + vertical sightline footprint
+    const layout = isLow
+      ? [
+          [0, 1.35, 0, 1.65],
+          [1.45, 1.05, 0.72, 1.44],
+          [-1.45, 1.08, 0.75, 1.46],
+          [0.95, 1.12, -1.35, 1.42],
+          [-1.12, 1.08, -1.22, 1.42],
+          [0.05, 2.38, 0.12, 1.36],
+        ]
+      : [
+          [0, 1.35, 0, 1.52],
+          [1.32, 1.15, 0.65, 1.32],
+          [-1.32, 1.18, 0.7, 1.36],
+          [0.85, 1.25, -1.25, 1.28],
+          [-1.05, 1.15, -1.1, 1.26],
+          [0.2, 2.32, 0.25, 1.24],
+          [-0.72, 2.12, -0.5, 1.18],
+          [0.82, 2.05, 0.65, 1.12],
+          [1.68, 0.88, -0.5, 1.08],
+          [-1.62, 0.88, -0.3, 1.12],
+          [0.1, 0.92, 1.55, 1.22],
+          [0.0, 2.85, -0.1, 0.96],
+        ];
+
+    const smokeGeo = isLow ? this.sharedSmokeLowGeo : this.sharedSmokeGeo;
+    const smokePalette = isLow ? this.smokeLowPaletteMats : this.smokePaletteMats;
 
     for (let i = 0; i < layout.length; i++) {
       const [ox, oy, oz, scale] = layout[i];
-      const baseMat = this.smokePaletteMats[i % this.smokePaletteMats.length];
+      const baseMat = smokePalette[i % smokePalette.length];
       const mat = baseMat.clone();
-      const mesh = new THREE.Mesh(this.sharedSmokeGeo, mat);
+      const mesh = new THREE.Mesh(smokeGeo, mat);
       mesh.position.set(ox * 0.25, oy * 0.3, oz * 0.25);
       mesh.scale.setScalar(0.2);
       mesh.renderOrder = 6;
@@ -1910,9 +1988,11 @@ export class BackstabberEngine {
       new THREE.Color(0xffffff), // Crisp white
     ];
     const now = performance.now();
+    const isLow = this.graphicsQuality === 'low';
+    const count = isLow ? 10 : 46;
 
-    for (let i = 0; i < 46; i++) {
-      const isStar = i % 3 === 0;
+    for (let i = 0; i < count; i++) {
+      const isStar = !isLow && i % 3 === 0;
       const color = palette[i % palette.length];
       const mat = new THREE.MeshBasicMaterial({
         color,
@@ -1952,7 +2032,7 @@ export class BackstabberEngine {
   }
 
   /**
-   * Crisp 14-star cartoon impact burst on side-flank "Punch to displace".
+   * Crisp 14-star cartoon impact burst (5 flat confetti planes in Low mode) on side-flank "Punch to displace".
    */
   private spawnPunchImpactBurst(x: number, y: number, z: number): void {
     const palette = [
@@ -1961,15 +2041,17 @@ export class BackstabberEngine {
       new THREE.Color(0xfb923c), // Punchy orange
     ];
     const now = performance.now();
+    const isLow = this.graphicsQuality === 'low';
+    const count = isLow ? 5 : 14;
 
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: palette[i % palette.length],
         transparent: true,
         opacity: 1,
         side: THREE.DoubleSide,
       });
-      const mesh = new THREE.Mesh(this.sharedStarGeo, mat);
+      const mesh = new THREE.Mesh(isLow ? this.sharedConfettiGeo : this.sharedStarGeo, mat);
       mesh.position.set(
         x + (Math.random() - 0.5) * 0.4,
         y + (Math.random() - 0.35) * 0.55,
@@ -1978,7 +2060,7 @@ export class BackstabberEngine {
       mesh.scale.setScalar(0.75 + Math.random() * 0.65);
       this.scene.add(mesh);
 
-      const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
       const speed = 2.6 + Math.random() * 3.4;
       this.confettiParticles.push({
         mesh,
@@ -1994,7 +2076,7 @@ export class BackstabberEngine {
         ),
         bornAt: now,
         lifeSec: 0.55 + Math.random() * 0.25,
-        isStar: true,
+        isStar: !isLow,
         flutterPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -2512,8 +2594,9 @@ export class BackstabberEngine {
     this.redZoneSparksMat.opacity = this.currentNightMode ? 1.0 : 0.92;
 
     if (this.redZoneNightLight) {
-      this.redZoneNightLight.visible = this.currentNightMode;
-      if (this.currentNightMode) {
+      const showRzLight = this.currentNightMode && this.graphicsQuality !== 'low';
+      this.redZoneNightLight.visible = showRzLight;
+      if (showRzLight) {
         this.redZoneNightLight.color.setHex(beamColor);
         this.redZoneNightLight.intensity = 7.5 + pulse * 1.4;
       }
@@ -2545,6 +2628,7 @@ export class BackstabberEngine {
   }
 
   private updateEnvironmentMotion(dt: number, timeSec: number): void {
+    if (this.graphicsQuality === 'low') return;
     // Gently drift puffy Sports Yard clouds when Sports Yard is active
     if (this.sportsYardCloudsGroup.visible) {
       for (let i = 0; i < this.clouds.length; i++) {
@@ -2728,14 +2812,37 @@ export class BackstabberEngine {
     const nowMs = performance.now();
     const elapsed = nowMs - this.perfLastLogMs;
     if (elapsed >= 1000) {
+      const fps = Math.round((this.perfFrameCount * 1000) / elapsed);
       if (this.perfLogEnabled) {
-        const fps = Math.round((this.perfFrameCount * 1000) / elapsed);
         const { calls, triangles } = this.renderer.info.render;
         const { geometries, textures } = this.renderer.info.memory;
         console.log(
           `[PERF] map=${this.activeMapId} mode=${this.currentNightMode ? 'night' : 'day'} gfx=${this.graphicsQuality} | FPS: ${fps} | calls: ${calls} | tris: ${triangles} | geos: ${geometries} | tex: ${textures}`,
         );
       }
+
+      if (this.activePlaying) {
+        if (fps < 28) {
+          this.lowFpsStreakSec += elapsed / 1000;
+          if (this.lowFpsStreakSec >= 4) {
+            this.lowFpsStreakSec = 0;
+            if (this.graphicsQuality === 'high' && !this.autoDownHighToMedDone) {
+              this.autoDownHighToMedDone = true;
+              this.setGraphicsQuality('medium');
+              this.callbacks.onGraphicsQualityAutoChange?.('medium');
+            } else if (this.graphicsQuality === 'medium' && !this.autoDownMedToLowDone) {
+              this.autoDownMedToLowDone = true;
+              this.setGraphicsQuality('low');
+              this.callbacks.onGraphicsQualityAutoChange?.('low');
+            }
+          }
+        } else {
+          this.lowFpsStreakSec = 0;
+        }
+      } else {
+        this.lowFpsStreakSec = 0;
+      }
+
       this.perfFrameCount = 0;
       this.perfLastLogMs = nowMs;
     }
@@ -2791,7 +2898,9 @@ export class BackstabberEngine {
     this.sharedConfettiGeo.dispose();
     this.sharedStarGeo.dispose();
     this.sharedSmokeGeo.dispose();
+    this.sharedSmokeLowGeo.dispose();
     for (const m of this.smokePaletteMats) m.dispose();
+    for (const m of this.smokeLowPaletteMats) m.dispose();
     for (const d of this.arenaDisposables) d.dispose();
 
     this.audio.dispose();

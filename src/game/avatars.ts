@@ -26,6 +26,7 @@ export interface AgentAvatar {
     fwdNorm?: number,
     strafeNorm?: number,
   ) => void;
+  setLowGraphicsMode?: (low: boolean) => void;
   dispose: () => void;
 }
 
@@ -976,6 +977,7 @@ export function createAgentAvatar(
 
   stunFaceGroup.add(leftEyePivot, rightEyePivot, leftBrow, rightBrow, wavyMouth);
 
+  let hairMat: THREE.MeshStandardMaterial | null = null;
   if (kit.headwearStyle === 'cap') {
     // Cute Backward Baseball Cap
     const capCrown = new THREE.Mesh(
@@ -1037,7 +1039,7 @@ export function createAgentAvatar(
     headGroup.add(visorBrim);
 
     // Cute hair puff peeking above the open-top athletic visor
-    const hairMat = trackMat(
+    hairMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x3b2f2f,
         roughness: 0.85,
@@ -1171,56 +1173,42 @@ export function createAgentAvatar(
     uGlitchTime: { value: 0 },
   };
 
-  if (isDecoy) {
-    const glitchMats: THREE.Material[] = [
-      hoodieMat,
-      whiteTrimMat,
-      shortsMat,
-      skinMat,
-      headwearMat,
-      sneakerUpperMat,
-      soleMat,
-      outsoleMat,
-      packMat,
-      backPlateMat,
-    ];
-    for (let i = 0; i < glitchMats.length; i++) {
-      const mat = glitchMats[i];
-      mat.customProgramCacheKey = () => 'decoy-tv-glitch';
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uGlitchStrength = glitchUniforms.uGlitchStrength;
-        shader.uniforms.uGlitchTime = glitchUniforms.uGlitchTime;
+  const applyDecoyGlitchShader = (mat: THREE.Material) => {
+    mat.customProgramCacheKey = () => 'decoy-tv-glitch';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGlitchStrength = glitchUniforms.uGlitchStrength;
+      shader.uniforms.uGlitchTime = glitchUniforms.uGlitchTime;
 
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
 uniform float uGlitchStrength;
 uniform float uGlitchTime;
 varying float vGlitchY;`,
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
 vGlitchY = (modelMatrix * vec4(transformed, 1.0)).y;
 if (uGlitchStrength > 0.001) {
   float band = floor(vGlitchY * 14.0 + floor(uGlitchTime * 24.0) * 1.7);
   float h = fract(sin(band * 127.1 + floor(uGlitchTime * 28.0) * 311.7) * 43758.5453);
   transformed.x += step(0.55, h) * (h - 0.77) * 0.28 * uGlitchStrength;
 }`,
-          );
+        );
 
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
 uniform float uGlitchStrength;
 uniform float uGlitchTime;
 varying float vGlitchY;`,
-          )
-          .replace(
-            '#include <dithering_fragment>',
-            `if (uGlitchStrength > 0.001) {
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `if (uGlitchStrength > 0.001) {
   float scan = sin(vGlitchY * 95.0 + uGlitchTime * 45.0) * 0.5 + 0.5;
   float staticNoise = fract(sin(floor(vGlitchY * 40.0) * 91.7 + floor(uGlitchTime * 30.0) * 17.3) * 43758.5453);
   gl_FragColor.rgb = mix(
@@ -1230,11 +1218,94 @@ varying float vGlitchY;`,
   );
 }
 #include <dithering_fragment>`,
-          );
-      };
-      mat.needsUpdate = true;
+        );
+    };
+    mat.needsUpdate = true;
+  };
+
+  const glitchSourceSet = new Set<THREE.Material>([
+    hoodieMat,
+    whiteTrimMat,
+    shortsMat,
+    skinMat,
+    headwearMat,
+    sneakerUpperMat,
+    soleMat,
+    outsoleMat,
+    packMat,
+    backPlateMat,
+  ]);
+
+  if (isDecoy) {
+    for (const mat of glitchSourceSet) {
+      applyDecoyGlitchShader(mat);
     }
   }
+
+  let lowModeActive = false;
+  let stdToLambertMap: Map<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial> | null = null;
+  const lambertToStdMap = new Map<THREE.MeshLambertMaterial, THREE.MeshStandardMaterial>();
+  const stdAvatarMats: THREE.MeshStandardMaterial[] = [
+    hoodieMat,
+    whiteTrimMat,
+    shortsMat,
+    skinMat,
+    headwearMat,
+    visorLensMat,
+    sneakerUpperMat,
+    soleMat,
+    outsoleMat,
+    packMat,
+    eyeMat,
+    blushMat,
+    stunStarMat,
+  ];
+  if (hairMat) stdAvatarMats.push(hairMat);
+
+  const ensureLambertClones = () => {
+    if (stdToLambertMap) return;
+    stdToLambertMap = new Map();
+    for (const std of stdAvatarMats) {
+      const lambert = trackMat(
+        new THREE.MeshLambertMaterial({
+          color: std.color,
+          emissive: std.emissive,
+          emissiveIntensity: std.emissiveIntensity,
+          transparent: std.transparent,
+          opacity: std.opacity,
+          flatShading: std.flatShading,
+        }),
+      );
+      if (isDecoy && glitchSourceSet.has(std)) {
+        applyDecoyGlitchShader(lambert);
+      }
+      stdToLambertMap.set(std, lambert);
+      lambertToStdMap.set(lambert, std);
+    }
+  };
+
+  const setLowGraphicsMode = (low: boolean) => {
+    if (low === lowModeActive) return;
+    lowModeActive = low;
+    if (low) {
+      ensureLambertClones();
+    }
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj === backPlateMesh) return;
+      if (low) {
+        if (obj.material instanceof THREE.MeshStandardMaterial) {
+          const lam = stdToLambertMap?.get(obj.material);
+          if (lam) obj.material = lam;
+        }
+      } else {
+        if (obj.material instanceof THREE.MeshLambertMaterial) {
+          const std = lambertToStdMap.get(obj.material);
+          if (std) obj.material = std;
+        }
+      }
+    });
+  };
 
   let currentCode = initialCode;
   const idlePhaseOffset = Math.random() * Math.PI * 2;
@@ -1281,6 +1352,7 @@ varying float vGlitchY;`,
     accentColor,
     isDecoy,
     setBackplateCode,
+    setLowGraphicsMode,
     updateCode(code: string) {
       setBackplateCode(code);
     },

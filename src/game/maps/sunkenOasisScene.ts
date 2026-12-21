@@ -4,7 +4,7 @@ import {
   SUNKEN_OASIS_MOSAIC_RADIUS,
   SUNKEN_OASIS_RADIUS,
 } from '../../shared/arena.ts';
-import type { ArenaMapInstance, MapSceneOptions } from './types.ts';
+import type { ArenaMapInstance, GraphicsQuality, MapSceneOptions } from './types.ts';
 
 const ENABLE_CAMEL_NECK_LIGHTS = true;
 
@@ -2369,7 +2369,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   const nightLightBaseIntensities = new Map<THREE.PointLight, number>();
   const nightHighDetailObjects: THREE.Object3D[] = [];
   const lowDetailObjects: THREE.Object3D[] = [];
+  const ultraLowObjects: THREE.Object3D[] = [];
   let lowGraphics = false;
+  let graphicsTier: GraphicsQuality = 'high';
   let isNightMode = false;
 
   interface PalmRig {
@@ -3086,6 +3088,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       createArcContactShadowGeometry(rIn - 0.26, rOut + 0.26, arc.startAngle, arc.endAngle, 0.009, 14),
       contactLinearMat,
     );
+    ultraLowObjects.push(wallContact);
     root.add(wallContact);
 
     const wallGeo = createCurvedArcPrismGeometry(
@@ -3138,6 +3141,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       );
       pierContact.rotation.x = -Math.PI / 2;
       pierContact.position.y = 0.01;
+      ultraLowObjects.push(pierContact);
       pierGroup.add(pierContact);
 
       const plinth = new THREE.Mesh(new THREE.BoxGeometry(pierW + 0.16, 0.24, 0.94), capStoneMat);
@@ -3204,6 +3208,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const stallContact = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.9), contactRadialMat);
       stallContact.rotation.x = -Math.PI / 2;
       stallContact.position.set(0, 0.011, -0.05);
+      ultraLowObjects.push(stallContact);
       stallGroup.add(stallContact);
 
       const canopy = new THREE.Mesh(sharedCanopyGeo, canopyMat);
@@ -3249,16 +3254,19 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const crateA = buildStylizedCrate(1.0);
       crateA.position.set(-0.82, 0, 0.42);
       crateA.rotation.y = 0.18;
+      ultraLowObjects.push(crateA);
       stallGroup.add(crateA);
 
       const crateB = buildStylizedCrate(0.76);
       crateB.position.set(-0.22, 0, 0.56);
       crateB.rotation.y = -0.24;
+      ultraLowObjects.push(crateB);
       stallGroup.add(crateB);
 
       const crateTop = buildStylizedCrate(0.62);
       crateTop.position.set(-0.78, 0.54, 0.44);
       crateTop.rotation.y = 0.45;
+      ultraLowObjects.push(crateTop);
       stallGroup.add(crateTop);
 
       const jarTall = new THREE.Mesh(sharedAmphoraTallGeo, clayTerracottaMat);
@@ -3295,6 +3303,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     createAnnularWaterGeometry(canalInnerR - 0.1, canalOuterR + 0.1, -2.4, 72),
     canalBedMat,
   );
+  ultraLowObjects.push(canalBed);
   root.add(canalBed);
 
   const canalWater = new THREE.Mesh(
@@ -3625,6 +3634,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     );
     entryContact.rotation.x = -Math.PI / 2;
     entryContact.position.set(-3.25, 0.01, 0);
+    ultraLowObjects.push(entryContact);
     bridge.add(entryContact);
 
     const stepCount = 6;
@@ -3754,6 +3764,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     );
     entryContact.rotation.x = -Math.PI / 2;
     entryContact.position.set(-3.45, 0.01, 0);
+    ultraLowObjects.push(entryContact);
     bridge.add(entryContact);
 
     const innerAbutment = new THREE.Mesh(
@@ -3863,6 +3874,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       balusterInst.setMatrixAt(idx, dummy.matrix);
     });
     balusterInst.instanceMatrix.needsUpdate = true;
+    ultraLowObjects.push(balusterInst);
     root.add(balusterInst);
   }
 
@@ -4025,17 +4037,20 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const banner = new THREE.Mesh(bannerGeo, isBlue ? blueBannerMat : tealBannerMat);
       banner.position.set(bx, 4.95, -1.68);
       banner.castShadow = !isSoftwareGl;
+      ultraLowObjects.push(banner);
       gate.add(banner);
 
       const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.2, 6), darkWoodMat);
       rod.rotation.z = Math.PI / 2;
       rod.position.set(bx, 4.98, -1.66);
+      ultraLowObjects.push(rod);
       gate.add(rod);
     }
 
     const gateContact = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 5.4), contactRadialMat);
     gateContact.rotation.x = -Math.PI / 2;
     gateContact.position.set(0, 0.012, -0.2);
+    ultraLowObjects.push(gateContact);
     gate.add(gateContact);
 
     // Crisp wide flanking staircases with exposed treads and low stepped front curbs
@@ -4043,6 +4058,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       const stairContact = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.8), contactRadialMat);
       stairContact.rotation.x = -Math.PI / 2;
       stairContact.position.set(sideSign * 8.0, 0.012, 0);
+      ultraLowObjects.push(stairContact);
       gate.add(stairContact);
 
       const steps = 10;
@@ -4085,6 +4101,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const westContact = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 4.2), contactRadialMat);
     westContact.rotation.x = -Math.PI / 2;
     westContact.position.set(0, 0.012, -0.2);
+    ultraLowObjects.push(westContact);
     westGate.add(westContact);
 
     const landing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 4.34), capStoneMat);
@@ -4169,6 +4186,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     for (const bx of [-2.68, 2.68]) {
       const b = new THREE.Mesh(smallBannerGeo, blueBannerMat);
       b.position.set(bx, 4.4, -0.94);
+      ultraLowObjects.push(b);
       westGate.add(b);
     }
 
@@ -4424,6 +4442,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       rockBack.rotation.y = sideSign * 0.45 + wIdx * 0.5;
       rockBack.castShadow = !isSoftwareGl;
       rockBack.receiveShadow = !isSoftwareGl;
+      ultraLowObjects.push(rockBack);
       wfGroup.add(rockBack);
 
       const rockCap = new THREE.Mesh(
@@ -4434,6 +4453,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       rockCap.scale.set(4.2, 3.4, 4.0);
       rockCap.rotation.y = -sideSign * 0.35;
       rockCap.castShadow = !isSoftwareGl;
+      ultraLowObjects.push(rockCap);
       wfGroup.add(rockCap);
     }
 
@@ -4443,12 +4463,14 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
     // Non-scrolling crest-and-bottom foam overlay hugging the sculpted water volume
     const foamOverlay = new THREE.Mesh(sharedWaterfallFoamGeo, waterfallFoamOverlayMat);
+    ultraLowObjects.push(foamOverlay);
     wfGroup.add(foamOverlay);
 
     // Scalloped frothy splash apron + inner ripple ring lying flat on the canal surface
     const splashRipple = new THREE.Mesh(sharedSplashRippleGeo, splashRippleMat);
     splashRipple.rotation.x = -Math.PI / 2;
     splashRipple.position.set(0, -1.31, -1.15);
+    ultraLowObjects.push(splashRipple);
     wfGroup.add(splashRipple);
     foamRigs.push({
       mesh: splashRipple,
@@ -4467,6 +4489,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     outerRipple.rotation.x = -Math.PI / 2;
     outerRipple.position.set(0, -1.32, -1.32);
     outerRipple.scale.set(1.18, 1.24, 1.0);
+    ultraLowObjects.push(outerRipple);
     wfGroup.add(outerRipple);
     foamRigs.push({
       mesh: outerRipple,
@@ -4487,6 +4510,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       puff.position.set(px, baseY, pz);
       puff.rotation.set((p * 0.7) % 3, (p * 1.1) % 3, 0);
       puff.scale.set(bsx, bsy, bsz);
+      ultraLowObjects.push(puff);
       wfGroup.add(puff);
       foamRigs.push({
         mesh: puff,
@@ -4591,6 +4615,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       rock.receiveShadow = !isSoftwareGl;
       mesa.add(rock);
     }
+    ultraLowObjects.push(mesa);
     root.add(mesa);
   });
 
@@ -4628,6 +4653,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       cactus.add(armCap);
     }
 
+    ultraLowObjects.push(cactus);
     root.add(cactus);
   };
 
@@ -4637,6 +4663,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
   const duneTerrain = new THREE.Mesh(createRollingDunesGeometry(), duneTerrainMat);
   duneTerrain.receiveShadow = !isSoftwareGl;
+  ultraLowObjects.push(duneTerrain);
   root.add(duneTerrain);
 
   // ---------------------------------------------------------------------------
@@ -4720,6 +4747,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
 
     palm.add(crown);
+    ultraLowObjects.push(palm);
     root.add(palm);
     palmRigs.push({
       crown,
@@ -4782,6 +4810,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     cloudGroup.scale.setScalar(scale);
     cloudGroup.position.set(Math.cos(angle) * orbitRadius, baseY, Math.sin(angle) * orbitRadius);
     cloudGroup.rotation.y = -angle + Math.PI / 2;
+    ultraLowObjects.push(cloudGroup);
     root.add(cloudGroup);
 
     desertCloudRigs.push({
@@ -4968,6 +4997,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       cfg.orbitRadius * Math.sin(nextA),
     );
     group.lookAt(_camelNextTarget);
+    ultraLowObjects.push(group);
     root.add(group);
     camelRigs.push({
       group,
@@ -6357,10 +6387,106 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   // ---------------------------------------------------------------------------
   // 12. Lifecycle Methods (setNightMode, setLowGraphics, update, dispose)
   // ---------------------------------------------------------------------------
+  const stdToLambert = new Map<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial>();
+  const lambertToStd = new Map<THREE.MeshLambertMaterial, THREE.MeshStandardMaterial>();
+  let waterLambertMat: THREE.MeshLambertMaterial | null = null;
+  let waterfallLambertMat: THREE.MeshLambertMaterial | null = null;
+  let mosaicLambertMat: THREE.MeshLambertMaterial | null = null;
+  let miniMosaicLambertMat: THREE.MeshLambertMaterial | null = null;
+  let canopyLambertMat: THREE.MeshLambertMaterial | null = null;
+  let turquoiseLambertMat: THREE.MeshLambertMaterial | null = null;
+
+  const ensureLambertMaterials = (): void => {
+    if (stdToLambert.size > 0) return;
+
+    const registerLambert = (
+      std: THREE.MeshStandardMaterial,
+      opts: {
+        untextured?: boolean;
+        opaque?: boolean;
+        colorHex?: number;
+        side?: THREE.Side;
+      } = {},
+    ): THREE.MeshLambertMaterial => {
+      const lam = new THREE.MeshLambertMaterial({
+        color: opts.colorHex !== undefined ? opts.colorHex : std.color,
+        map: opts.untextured ? null : std.map,
+        emissive: opts.opaque ? new THREE.Color(0x000000) : std.emissive,
+        emissiveMap: opts.untextured ? null : std.emissiveMap,
+        emissiveIntensity: opts.opaque ? 0 : std.emissiveIntensity,
+        transparent: opts.opaque ? false : std.transparent,
+        opacity: opts.opaque ? 1.0 : std.opacity,
+        depthWrite: opts.opaque ? true : std.depthWrite,
+        side: opts.side ?? std.side,
+        flatShading: std.flatShading,
+        polygonOffset: std.polygonOffset,
+        polygonOffsetFactor: std.polygonOffsetFactor,
+        polygonOffsetUnits: std.polygonOffsetUnits,
+      });
+      stdToLambert.set(std, lam);
+      lambertToStd.set(lam, std);
+      return lam;
+    };
+
+    registerLambert(floorMat);
+    registerLambert(terraceSandMat);
+    registerLambert(paverMat);
+    registerLambert(masonryTrimMat);
+    registerLambert(masonryPlainMat);
+    registerLambert(ruinStoneMat);
+    registerLambert(stepPaverMat);
+    registerLambert(stairStepMat);
+    registerLambert(capStoneMat);
+    registerLambert(darkWoodMat);
+    registerLambert(wetStoneMat);
+    turquoiseLambertMat = registerLambert(turquoiseTrimMat);
+    canopyLambertMat = registerLambert(canopyMat);
+    mosaicLambertMat = registerLambert(mosaicMat);
+    miniMosaicLambertMat = registerLambert(miniMosaicMat);
+    waterLambertMat = registerLambert(waterMat, {
+      untextured: true,
+      opaque: true,
+      colorHex: 0x3ecad6,
+    });
+    waterfallLambertMat = registerLambert(waterfallMat, {
+      untextured: true,
+      opaque: true,
+      colorHex: 0x8de8f2,
+      side: THREE.DoubleSide,
+    });
+  };
+
+  const syncLambertNightState = (): void => {
+    if (stdToLambert.size === 0) return;
+    for (const [std, lam] of stdToLambert.entries()) {
+      if (lam === waterLambertMat) {
+        lam.color.setHex(isNightMode ? 0x168e9e : 0x3ecad6);
+        lam.emissive.setHex(isNightMode ? 0x0d5d6b : 0x000000);
+        lam.emissiveIntensity = isNightMode ? 0.55 : 0;
+        continue;
+      }
+      if (lam === waterfallLambertMat) {
+        lam.color.setHex(isNightMode ? 0x26b2c6 : 0x8de8f2);
+        lam.emissive.setHex(isNightMode ? 0x126d7c : 0x000000);
+        lam.emissiveIntensity = isNightMode ? 0.48 : 0;
+        continue;
+      }
+      lam.color.copy(std.color);
+      if (lam === mosaicLambertMat || lam === miniMosaicLambertMat) {
+        lam.emissive.copy(std.emissive);
+        lam.emissiveIntensity = isNightMode ? std.emissiveIntensity * 0.78 : 0;
+      } else if (lam === canopyLambertMat || lam === turquoiseLambertMat) {
+        lam.emissive.copy(std.emissive);
+        lam.emissiveIntensity = std.emissiveIntensity;
+      }
+    }
+  };
+
   const applyNightLights = (): void => {
+    const isUltraLow = graphicsTier === 'low';
     for (let i = 0; i < nightAccentLights.length; i++) {
       const light = nightAccentLights[i];
-      const isKept = !lowGraphics || lowGraphicsKeepLights.has(light);
+      const isKept = !isUltraLow && (!lowGraphics || lowGraphicsKeepLights.has(light));
       light.visible = isNightMode && isKept;
       if (isKept) {
         const baseIntensity = nightLightBaseIntensities.get(light);
@@ -6372,34 +6498,78 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   };
 
   const syncNightGraphicsState = (): void => {
+    const isUltraLow = graphicsTier === 'low';
+    nightGroup.visible = isNightMode && !isUltraLow;
     for (let i = 0; i < nightHighDetailObjects.length; i++) {
       nightHighDetailObjects[i].visible = !lowGraphics;
     }
     if (ENABLE_CAMEL_NECK_LIGHTS) {
       for (let i = 0; i < camelNeckLightGroups.length; i++) {
-        camelNeckLightGroups[i].visible = isNightMode && !lowGraphics;
+        camelNeckLightGroups[i].visible = isNightMode && !lowGraphics && !isUltraLow;
       }
     }
     applyNightLights();
   };
 
-  const setLowGraphics = (enabled: boolean): void => {
-    lowGraphics = enabled;
+  const setGraphicsTier = (tier: GraphicsQuality): void => {
+    const prevTier = graphicsTier;
+    graphicsTier = tier;
+    const isLow = tier === 'low';
+    lowGraphics = tier !== 'high';
+
     for (let i = 0; i < lowDetailObjects.length; i++) {
-      lowDetailObjects[i].visible = !enabled;
+      lowDetailObjects[i].visible = !lowGraphics;
     }
+    for (let i = 0; i < ultraLowObjects.length; i++) {
+      ultraLowObjects[i].visible = !isLow;
+    }
+
+    const targetAniso = isLow ? 1 : Math.max(1, maxAnisotropy);
+    for (const tex of ownedTextures) {
+      tex.anisotropy = targetAniso;
+    }
+
+    if (isLow) {
+      ensureLambertMaterials();
+      syncLambertNightState();
+    }
+
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (isLow) {
+        if (obj.material instanceof THREE.MeshStandardMaterial) {
+          const lam = stdToLambert.get(obj.material);
+          if (lam) obj.material = lam;
+        }
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      } else {
+        if (obj.material instanceof THREE.MeshLambertMaterial) {
+          const std = lambertToStd.get(obj.material);
+          if (std) obj.material = std;
+        }
+        if (prevTier === 'low') {
+          obj.matrixAutoUpdate = true;
+        }
+      }
+    });
+
     syncNightGraphicsState();
-    waterMat.depthWrite = !enabled;
-    waterfallMat.depthWrite = !enabled;
-    foamMat.depthWrite = !enabled;
+
+    waterMat.depthWrite = !lowGraphics;
+    waterfallMat.depthWrite = !lowGraphics;
+    foamMat.depthWrite = !lowGraphics;
     waterMat.needsUpdate = true;
     waterfallMat.needsUpdate = true;
     foamMat.needsUpdate = true;
   };
 
+  const setLowGraphics = (enabled: boolean): void => {
+    setGraphicsTier(enabled ? 'medium' : 'high');
+  };
+
   const setNightMode = (enabled: boolean): void => {
     isNightMode = enabled;
-    nightGroup.visible = enabled;
     syncNightGraphicsState();
 
     if (enabled) {
@@ -6573,9 +6743,12 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
       camelShadowMat.color.setHex(0x5c3618);
       camelShadowMat.opacity = 0.52;
     }
+
+    syncLambertNightState();
   };
 
   const update = (dt: number): void => {
+    if (graphicsTier === 'low') return;
     elapsedSec += dt;
 
     waterTex.offset.x = (elapsedSec * 0.022) % 1;
@@ -6741,6 +6914,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const materials = new Set<THREE.Material>();
     const textures = new Set<THREE.Texture>(ownedTextures);
 
+    for (const std of stdToLambert.keys()) materials.add(std);
+    for (const lam of lambertToStd.keys()) materials.add(lam);
+
     const collectMaterialTextures = (mat: THREE.Material) => {
       const m = mat as unknown as Record<string, unknown>;
       const texKeys = [
@@ -6791,12 +6967,15 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     for (const mat of materials) mat.dispose();
     for (const tex of textures) tex.dispose();
 
+    stdToLambert.clear();
+    lambertToStd.clear();
     wallMeshes.length = 0;
     nightAccentLights.length = 0;
     lowGraphicsKeepLights.clear();
     nightLightBaseIntensities.clear();
     nightHighDetailObjects.length = 0;
     lowDetailObjects.length = 0;
+    ultraLowObjects.length = 0;
     palmRigs.length = 0;
     foamRigs.length = 0;
     desertCloudRigs.length = 0;
@@ -6814,6 +6993,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     wallMeshes,
     setNightMode,
     setLowGraphics,
+    setGraphicsTier,
     update,
     dispose,
   };

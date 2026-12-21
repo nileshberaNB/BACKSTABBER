@@ -15,6 +15,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import type { GraphicsQuality } from '../game/maps/types.ts';
 import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { PlayerSnapshot, RoomSnapshot } from '../shared/types.ts';
@@ -44,8 +45,8 @@ interface GameHudProps {
   muted: boolean;
   mouseSensitivity: number;
   onMouseSensitivityChange: (value: number) => void;
-  graphicsQuality: 'high' | 'low';
-  onGraphicsQualityChange: (quality: 'high' | 'low') => void;
+  graphicsQuality: GraphicsQuality;
+  onGraphicsQualityChange: (quality: GraphicsQuality) => void;
   eliminatedBy: string | null;
   decoyReveal: DecoyRevealBanner | null;
   canPunchDisplace: boolean;
@@ -952,7 +953,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div
                 role="group"
                 aria-label="Graphics Quality"
-                className="flex-1 grid grid-cols-2 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+                className="flex-1 grid grid-cols-3 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
               >
                 <button
                   type="button"
@@ -965,6 +966,18 @@ export const GameHud: React.FC<GameHudProps> = ({
                   }`}
                 >
                   High
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={graphicsQuality === 'medium'}
+                  onClick={() => onGraphicsQualityChange('medium')}
+                  className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
+                    graphicsQuality === 'medium'
+                      ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white border-b-2 border-orange-600/80 shadow-sm'
+                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-amber-50/70'
+                  }`}
+                >
+                  Mid
                 </button>
                 <button
                   type="button"
