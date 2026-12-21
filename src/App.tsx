@@ -156,6 +156,8 @@ export default function App() {
   const reconnectSessionRef = useRef<ReconnectSession | null>(readStoredReconnectSession());
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef<number>(0);
+  const serverTimeOffsetRef = useRef<number>(0);
+  const hasServerClockSyncRef = useRef<boolean>(false);
 
   const tutorialModeRef = useRef<boolean>(tutorialMode);
   const tutorialStageIndexRef = useRef<number>(tutorialStageIndex);
@@ -241,6 +243,19 @@ export default function App() {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(msg));
+    }
+  }, []);
+
+  const getServerNow = useCallback(() => Date.now() + serverTimeOffsetRef.current, []);
+
+  const syncServerClock = useCallback((serverTime: number) => {
+    if (!Number.isFinite(serverTime)) return;
+    const sampleOffset = serverTime - Date.now();
+    if (!hasServerClockSyncRef.current || Math.abs(sampleOffset - serverTimeOffsetRef.current) > 2500) {
+      serverTimeOffsetRef.current = sampleOffset;
+      hasServerClockSyncRef.current = true;
+    } else {
+      serverTimeOffsetRef.current += (sampleOffset - serverTimeOffsetRef.current) * 0.15;
     }
   }, []);
 
@@ -437,9 +452,9 @@ export default function App() {
           flashHackBuffer('error');
         }
         if (event.ownerId === myId && event.typerCode) {
-          const now = Date.now();
+          const now = getServerNow();
           if (tutorialModeRef.current && tutorialStageIndexRef.current === 5) {
-            tutDecoyTrappedAtRef.current = now;
+            tutDecoyTrappedAtRef.current = Date.now();
           }
           const durationMs = Math.max(0, event.stunDurationMs || GAME_CONSTANTS.STUN_DURATION_MS);
           if (decoyRevealTimerRef.current !== null) {
@@ -451,7 +466,7 @@ export default function App() {
               typerId: event.typerId,
               typerName: event.typerName,
               typerCode: event.typerCode,
-              expiresAt: now + durationMs,
+              expiresAt: event.stunnedUntil,
               durationMs,
               serverHitAt: event.stunnedUntil - durationMs,
               serverStunnedUntil: event.stunnedUntil,
@@ -459,11 +474,12 @@ export default function App() {
             decoyRevealRef.current = nextReveal;
             setDecoyReveal(nextReveal);
             setUiNow(now);
+            const timeoutMs = Math.max(50, event.stunnedUntil - now);
             decoyRevealTimerRef.current = window.setTimeout(() => {
               decoyRevealTimerRef.current = null;
               decoyRevealRef.current = null;
               setDecoyReveal(null);
-            }, durationMs);
+            }, timeoutMs);
           } else {
             clearDecoyReveal();
           }
@@ -474,7 +490,7 @@ export default function App() {
         }
       } else if (event.type === 'CODE_LOCKOUT') {
         if (event.playerId === myId) {
-          const now = Date.now();
+          const now = getServerNow();
           const until = now + Math.max(0, event.lockoutMs);
           codeLockoutUntilRef.current = until;
           setCodeLockoutUntil(until);
@@ -512,7 +528,7 @@ export default function App() {
         }
       }
     },
-    [clearDecoyReveal, completeTutorialStage, flashHackBuffer, showTutorialTip],
+    [clearDecoyReveal, completeTutorialStage, flashHackBuffer, getServerNow, showTutorialTip],
   );
 
   const toggleMute = useCallback(() => {
@@ -600,7 +616,7 @@ export default function App() {
         const myId = localIdRef.current;
         if (!snap || !myId || snap.phase !== 'playing') return;
         const me = snap.players.find((p) => p.id === myId);
-        const now = Date.now();
+        const now = getServerNow();
         if (!me || !me.alive || me.stunnedUntil > now || me.dashReadyAt > now) return;
 
         if (modeRef.current === 'solo' && soloSimRef.current) {
@@ -622,7 +638,7 @@ export default function App() {
         const myId = localIdRef.current;
         if (!snap || !myId || snap.phase !== 'playing') return;
         const me = snap.players.find((p) => p.id === myId);
-        const now = Date.now();
+        const now = getServerNow();
         if (!me || !me.alive || me.stunnedUntil > now || me.decoyReadyAt > now) return;
 
         if (modeRef.current === 'solo' && soloSimRef.current) {
@@ -640,7 +656,7 @@ export default function App() {
         const myId = localIdRef.current;
         if (!snap || !myId || snap.phase !== 'playing') return;
         const me = snap.players.find((p) => p.id === myId);
-        const now = Date.now();
+        const now = getServerNow();
         if (!me || !me.alive || me.stunnedUntil > now || me.smokeReadyAt > now) return;
 
         if (modeRef.current === 'solo' && soloSimRef.current) {
@@ -680,7 +696,7 @@ export default function App() {
         const myId = localIdRef.current;
         if (!snap || !myId || snap.phase !== 'playing') return;
         const me = snap.players.find((p) => p.id === myId);
-        const now = Date.now();
+        const now = getServerNow();
         if (!me || !me.alive || me.stunnedUntil > now || me.punchReadyAt > now) return;
 
         if (modeRef.current === 'solo' && soloSimRef.current) {
@@ -699,7 +715,7 @@ export default function App() {
         const snap = snapshotRef.current;
         const myId = localIdRef.current;
         if (!snap || !myId || snap.phase !== 'playing') return;
-        const now = Date.now();
+        const now = getServerNow();
         if (tutorialModeRef.current) {
           const stageIdx = tutorialStageIndexRef.current;
           const allowRevealedBotTyping =
@@ -749,7 +765,7 @@ export default function App() {
         }
       },
       onBackspace: () => {
-        if (Date.now() < codeLockoutUntilRef.current) {
+        if (getServerNow() < codeLockoutUntilRef.current) {
           if (hackBufferRef.current.length > 0) {
             hackBufferRef.current = '';
             setHackBuffer('');
@@ -799,7 +815,7 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [closeSocket, sendWs, stopSoloLoop]);
+  }, [closeSocket, getServerNow, sendWs, stopSoloLoop]);
 
   // Immediately sync Day / Night lighting (forced Day during Tutorial without overwriting user preference)
   useEffect(() => {
@@ -823,9 +839,10 @@ export default function App() {
   useEffect(() => {
     if (snapshot?.phase !== 'playing') return;
     const intervalMs = hasActiveDecoyReveal ? 50 : 100;
-    const id = window.setInterval(() => setUiNow(Date.now()), intervalMs);
+    setUiNow(getServerNow());
+    const id = window.setInterval(() => setUiNow(getServerNow()), intervalMs);
     return () => window.clearInterval(id);
-  }, [snapshot?.phase, hasActiveDecoyReveal]);
+  }, [snapshot?.phase, hasActiveDecoyReveal, getServerNow]);
 
   // Keep Three.js engine active state synced with match phase & reconcile decoy reveal strictly with stun status
   const prevPhaseRef = useRef<string | null>(null);
@@ -838,8 +855,8 @@ export default function App() {
 
     if (isPlaying && snapshot) {
       const justStarted = prevPhaseRef.current !== 'playing';
-      engine.applySnapshot(snapshot, justStarted);
       if (justStarted) {
+        engine.applySnapshot(snapshot, true);
         setHackBuffer('');
         hackBufferRef.current = '';
         setHackFeedback('idle');
@@ -874,6 +891,8 @@ export default function App() {
     clearReconnectSession();
     closeSocket();
     stopSoloLoop();
+    serverTimeOffsetRef.current = 0;
+    hasServerClockSyncRef.current = false;
     tutorialModeRef.current = false;
     setTutorialMode(false);
     resetTutorialTimersAndProgress();
@@ -926,6 +945,8 @@ export default function App() {
     clearReconnectSession();
     closeSocket();
     stopSoloLoop();
+    serverTimeOffsetRef.current = 0;
+    hasServerClockSyncRef.current = false;
     resetTutorialTimersAndProgress();
     setError(null);
     codeLockoutUntilRef.current = 0;
@@ -1161,6 +1182,7 @@ export default function App() {
           return;
         }
         if (msg.type === 'JOINED_ROOM') {
+          syncServerClock(msg.snapshot.serverTime);
           reconnectAttemptRef.current = 0;
           if (reconnectTimerRef.current !== null) {
             window.clearTimeout(reconnectTimerRef.current);
@@ -1190,6 +1212,7 @@ export default function App() {
           }
           setError(null);
         } else if (msg.type === 'ROOM_SNAPSHOT') {
+          syncServerClock(msg.snapshot.serverTime);
           if (msg.snapshot.mapId !== selectedMapRef.current) {
             setActiveArenaMap(msg.snapshot.mapId);
             selectedMapRef.current = msg.snapshot.mapId;
@@ -1253,6 +1276,8 @@ export default function App() {
 
           setConnecting(false);
           if (modeRef.current === 'multiplayer') {
+            serverTimeOffsetRef.current = 0;
+            hasServerClockSyncRef.current = false;
             setMode('menu');
             setSnapshot(null);
             setLocalPlayerId(null);
@@ -1261,7 +1286,7 @@ export default function App() {
         }
       };
     },
-    [clearReconnectSession, closeSocket, processGameEvent, saveReconnectSession, stopSoloLoop],
+    [clearReconnectSession, closeSocket, processGameEvent, saveReconnectSession, stopSoloLoop, syncServerClock],
   );
 
   // Resume active room session automatically after tab refresh (within 10s server grace window)
@@ -1324,6 +1349,8 @@ export default function App() {
     clearReconnectSession();
     stopSoloLoop();
     closeSocket();
+    serverTimeOffsetRef.current = 0;
+    hasServerClockSyncRef.current = false;
     tutorialModeRef.current = false;
     setTutorialMode(false);
     resetTutorialTimersAndProgress();

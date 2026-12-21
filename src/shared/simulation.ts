@@ -65,6 +65,7 @@ interface InternalPlayer extends PlayerSnapshot {
   wrongCodeTimestamps: number[];
   codeLockoutUntil: number;
   lastMoveAt: number;
+  lastPinnedAt: number;
   dashUntil: number;
 }
 
@@ -88,6 +89,7 @@ export class RoomSimulation {
   private redZoneEndsAt = 0;
   private redZoneCycleIndex = 0;
   private redZoneTaggedIds: Set<string> = new Set();
+  private lastReadableMap: Map<string, number> = new Map();
   private idCounter = 1;
   private onEvent: EventSink;
   readonly tutorialMode: boolean;
@@ -155,6 +157,43 @@ export class RoomSimulation {
     return AGENT_COLORS[this.players.size % AGENT_COLORS.length];
   }
 
+  private ensureUniqueColors(): void {
+    const used = new Set<string>();
+    const botsToReassign: InternalPlayer[] = [];
+
+    for (const p of this.players.values()) {
+      if (!p.isBot) {
+        const key = p.color.toUpperCase();
+        if (!used.has(key)) {
+          used.add(key);
+        } else {
+          const fallback = AGENT_COLORS.find((c) => !used.has(c.toUpperCase())) ?? p.color;
+          p.color = fallback;
+          used.add(fallback.toUpperCase());
+        }
+      }
+    }
+
+    for (const p of this.players.values()) {
+      if (p.isBot) {
+        const key = p.color.toUpperCase();
+        if (!used.has(key)) {
+          used.add(key);
+        } else {
+          botsToReassign.push(p);
+        }
+      }
+    }
+
+    for (const bot of botsToReassign) {
+      const next =
+        AGENT_COLORS.find((c) => !used.has(c.toUpperCase())) ??
+        AGENT_COLORS[used.size % AGENT_COLORS.length];
+      bot.color = next;
+      used.add(next.toUpperCase());
+    }
+  }
+
   setPlayerColor(playerId: string, rawColor: string): boolean {
     if (this.phase !== 'lobby') return false;
     const player = this.players.get(playerId);
@@ -175,12 +214,7 @@ export class RoomSimulation {
     }
 
     player.color = canonical;
-
-    for (const other of this.players.values()) {
-      if (other.isBot && other.color.toUpperCase() === canonical.toUpperCase()) {
-        other.color = this.pickColor(false);
-      }
-    }
+    this.ensureUniqueColors();
     return true;
   }
 
@@ -260,15 +294,11 @@ export class RoomSimulation {
       wrongCodeTimestamps: [],
       codeLockoutUntil: 0,
       lastMoveAt: now,
+      lastPinnedAt: 0,
       dashUntil: 0,
     };
 
     this.players.set(id, player);
-    for (const other of this.players.values()) {
-      if (other.isBot && other.color.toUpperCase() === chosenColor.toUpperCase()) {
-        other.color = this.pickColor(false);
-      }
-    }
     if (!this.hostId) {
       this.hostId = id;
     }
@@ -276,6 +306,7 @@ export class RoomSimulation {
     if (this.phase === 'lobby') {
       this.syncLobbyBots(now);
     }
+    this.ensureUniqueColors();
     return player;
   }
 
@@ -369,6 +400,7 @@ export class RoomSimulation {
         wrongCodeTimestamps: [],
         codeLockoutUntil: 0,
         lastMoveAt: now,
+        lastPinnedAt: 0,
         dashUntil: 0,
         bot: {
           waypointIdx: Math.floor(Math.random() * getActivePatrolWaypoints().length),
@@ -402,6 +434,7 @@ export class RoomSimulation {
       existingBots.push(botPlayer);
       nameIdx++;
     }
+    this.ensureUniqueColors();
   }
 
   startMatch(now = Date.now(), explicitBotCount?: number): void {
@@ -412,6 +445,7 @@ export class RoomSimulation {
     } else if (this.fillWithBots) {
       this.syncLobbyBots(now);
     }
+    this.ensureUniqueColors();
 
     this.phase = 'playing';
     this.winnerId = null;
@@ -425,6 +459,7 @@ export class RoomSimulation {
     this.redZoneEndsAt = 0;
     this.redZoneCycleIndex = 0;
     this.redZoneTaggedIds.clear();
+    this.lastReadableMap.clear();
 
     const usedCodes = new Set<string>();
     const spawnOrder = [...getActiveSpawnPoints()].sort(() => Math.random() - 0.5);
@@ -453,6 +488,7 @@ export class RoomSimulation {
       p.wrongCodeTimestamps = [];
       p.codeLockoutUntil = 0;
       p.lastMoveAt = now;
+      p.lastPinnedAt = 0;
       p.dashUntil = 0;
       p.backCode = generateFiveDigitCode(usedCodes);
       usedCodes.add(p.backCode);
@@ -803,10 +839,12 @@ export class RoomSimulation {
     this.redZoneEndsAt = 0;
     this.redZoneCycleIndex = 0;
     this.redZoneTaggedIds.clear();
+    this.lastReadableMap.clear();
     for (const p of this.players.values()) {
       p.wrongCodeTimestamps = [];
       p.codeLockoutUntil = 0;
       p.lastMoveAt = now;
+      p.lastPinnedAt = 0;
       p.dashUntil = 0;
     }
     this.syncLobbyBots(now);
@@ -891,6 +929,9 @@ export class RoomSimulation {
     player.z = separated.z;
     player.rotY = normalizeAngle(rotY);
     player.lastMoveAt = now;
+    if (isBackPinnedAgainstBlocker(player.x, player.z, player.rotY, this.mapId)) {
+      player.lastPinnedAt = now;
+    }
 
     if (
       this.redZoneActive &&
@@ -1040,9 +1081,15 @@ export class RoomSimulation {
     if (attacker.stunnedUntil > now || attacker.knockbackUntil > now) return false;
     if (attacker.punchReadyAt > now) return false;
 
-    if (!isBackPinnedAgainstBlocker(victim.x, victim.z, victim.rotY, this.mapId)) return false;
+    const isPinnedNow = isBackPinnedAgainstBlocker(victim.x, victim.z, victim.rotY, this.mapId);
+    const recentlyPinned = now - victim.lastPinnedAt <= 350;
+    if (!isPinnedNow && !recentlyPinned) return false;
 
-    const res = evaluatePunchTarget(attacker, victim, 0.3);
+    const res = evaluatePunchTarget(attacker, victim, {
+      rangeTolerance: 0.9,
+      mapId: this.mapId,
+      allowRecentPinGrace: !isPinnedNow && recentlyPinned,
+    });
     if (!res) return false;
 
     attacker.punchReadyAt = now + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
@@ -1282,6 +1329,7 @@ export class RoomSimulation {
         p.knockbackUntil = 0;
         p.dashUntil = 0;
         p.lastMoveAt = now;
+        p.lastPinnedAt = 0;
         p.y = 0;
         p.backCode = generateFiveDigitCode(this.collectActiveCodes());
         if (p.bot) {
@@ -1295,6 +1343,9 @@ export class RoomSimulation {
           p.bot.glanceOffset = 0;
           p.bot.glanceUntil = 0;
         }
+      }
+      if (p.alive && isBackPinnedAgainstBlocker(p.x, p.z, p.rotY, this.mapId)) {
+        p.lastPinnedAt = now;
       }
     }
 
@@ -2065,6 +2116,7 @@ export class RoomSimulation {
 
   private canViewerReadBackCode(
     viewer: InternalPlayer,
+    targetId: string,
     tx: number,
     tz: number,
     tRotY: number,
@@ -2074,18 +2126,31 @@ export class RoomSimulation {
     const dx = viewer.x - tx;
     const dz = viewer.z - tz;
     const dist = Math.hypot(dx, dz);
-    // Existing bot readable distance (13.5) + generous 2.5-unit movement buffer = 16.0
-    if (dist > 16.0 || dist < 0.01) return false;
+    if (dist < 0.01) return false;
 
-    // Generous rear hemisphere arc so slight latency does not hide a visible back
-    const { fx, fz } = forwardFromRotY(tRotY);
-    const forwardDot = (dx / dist) * fx + (dz / dist) * fz;
-    if (forwardDot > 0.15) return false;
+    const pairKey = `${viewer.id}:${targetId}`;
+    const perpX = -dz / dist;
+    const perpZ = dx / dist;
+    const hasClearWallLos =
+      hasWallLineOfSight(viewer.x, viewer.z, tx, tz, this.mapId) ||
+      hasWallLineOfSight(viewer.x, viewer.z, tx + perpX * 0.35, tz + perpZ * 0.35, this.mapId) ||
+      hasWallLineOfSight(viewer.x, viewer.z, tx - perpX * 0.35, tz - perpZ * 0.35, this.mapId);
 
-    if (isOccludedBySmoke(viewer.x, viewer.z, tx, tz, this.smokes, now)) {
+    if (!hasClearWallLos || isOccludedBySmoke(viewer.x, viewer.z, tx, tz, this.smokes, now)) {
+      this.lastReadableMap.delete(pairKey);
       return false;
     }
-    return true;
+
+    // Generous rear/side-rear hemisphere arc with 450ms turn latency grace
+    const { fx, fz } = forwardFromRotY(tRotY);
+    const forwardDot = (dx / dist) * fx + (dz / dist) * fz;
+    if (forwardDot <= 0.35) {
+      this.lastReadableMap.set(pairKey, now);
+      return true;
+    }
+
+    const lastSeen = this.lastReadableMap.get(pairKey);
+    return lastSeen !== undefined && now - lastSeen <= 450;
   }
 
   getSnapshot(now = Date.now(), viewerId?: string): RoomSnapshot {
@@ -2099,7 +2164,7 @@ export class RoomSimulation {
         const readable =
           viewer !== null &&
           p.alive &&
-          this.canViewerReadBackCode(viewer, p.x, p.z, p.rotY, now);
+          this.canViewerReadBackCode(viewer, p.id, p.x, p.z, p.rotY, now);
         if (!readable) {
           visibleBackCode = '?????';
         }
@@ -2135,7 +2200,7 @@ export class RoomSimulation {
           viewer !== null &&
           viewer.alive &&
           (d.ownerId === viewerId ||
-            this.canViewerReadBackCode(viewer, d.x, d.z, d.rotY, now));
+            this.canViewerReadBackCode(viewer, d.id, d.x, d.z, d.rotY, now));
         if (!readable) {
           visibleFakeCode = '?????';
         }

@@ -38,8 +38,8 @@ export const AVATAR_COLOR_OPTIONS: readonly AvatarColorOption[] = [
   { color: '#F59E0B', label: 'Amber Gold' },
   { color: '#A855F7', label: 'Violet' },
   { color: '#FB7185', label: 'Coral' },
-  { color: '#3B82F6', label: 'Cobalt Blue' },
-  { color: '#14B8A6', label: 'Teal' },
+  { color: '#EF4444', label: 'Crimson Red' },
+  { color: '#334155', label: 'Stealth Slate' },
 ] as const;
 
 export const AGENT_COLORS: readonly string[] = AVATAR_COLOR_OPTIONS.map((opt) => opt.color);
@@ -664,6 +664,7 @@ export function isBackPinnedAgainstBlocker(
 export interface EvaluatePunchOptions {
   rangeTolerance?: number;
   mapId?: string;
+  allowRecentPinGrace?: boolean;
 }
 
 /**
@@ -686,6 +687,10 @@ export function evaluatePunchTarget(
   const targetMap = resolveMapId(
     typeof optionsOrTolerance === 'number' ? undefined : optionsOrTolerance.mapId,
   );
+  const allowRecentPinGrace =
+    typeof optionsOrTolerance === 'number'
+      ? false
+      : Boolean(optionsOrTolerance.allowRecentPinGrace);
   const maxRange = GAME_CONSTANTS.PUNCH_RANGE + rangeTolerance;
 
   const dx = target.x - attacker.x;
@@ -701,8 +706,9 @@ export function evaluatePunchTarget(
   if (attackerFwd.fx * dirToTargetX + attackerFwd.fz * dirToTargetZ <= 0.5) return null;
 
   const probeInfo = probeBackBlocker(target.x, target.z, target.rotY, targetMap);
-  if (!probeInfo.pinned) return null;
+  if (!probeInfo.pinned && !allowRecentPinGrace) return null;
 
+  const targetFwd = forwardFromRotY(target.rotY);
   const wallInfo = getWallBehindPlayer(
     target.x,
     target.z,
@@ -710,11 +716,18 @@ export function evaluatePunchTarget(
     GAME_CONSTANTS.PUNCH_WALL_DIST,
     targetMap,
   );
-  const blockerNormalX = wallInfo.nearWall ? wallInfo.normalX : probeInfo.normalX;
-  const blockerNormalZ = wallInfo.nearWall ? wallInfo.normalZ : probeInfo.normalZ;
+  const blockerNormalX = wallInfo.nearWall
+    ? wallInfo.normalX
+    : probeInfo.pinned
+      ? probeInfo.normalX
+      : targetFwd.fx;
+  const blockerNormalZ = wallInfo.nearWall
+    ? wallInfo.normalZ
+    : probeInfo.pinned
+      ? probeInfo.normalZ
+      : targetFwd.fz;
 
   // Strict side-flank check: reject face-to-face (> 0.52) and directly behind (< -0.58)
-  const targetFwd = forwardFromRotY(target.rotY);
   const dirTargetToAttackerX = -dirToTargetX;
   const dirTargetToAttackerZ = -dirToTargetZ;
   const frontDot = targetFwd.fx * dirTargetToAttackerX + targetFwd.fz * dirTargetToAttackerZ;

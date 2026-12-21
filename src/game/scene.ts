@@ -35,6 +35,11 @@ interface RemoteVisual {
   targetY: number;
   targetZ: number;
   targetRotY: number;
+  lastSnapX: number;
+  lastSnapZ: number;
+  velX: number;
+  velZ: number;
+  lastSnapPerf: number;
   curX: number;
   curY: number;
   curZ: number;
@@ -400,8 +405,14 @@ export class BackstabberEngine {
   private activePlaying = false;
   private localPlayerId: string | null = null;
   private latestSnapshot: RoomSnapshot | null = null;
+  private serverTimeOffsetMs = 0;
+  private hasServerClockSync = false;
   private pointerLocked = false;
   private orbitAngle = 0;
+
+  private getServerNow(): number {
+    return Date.now() + this.serverTimeOffsetMs;
+  }
 
   // Local first-person kinematics
   private localX = 0;
@@ -1326,8 +1337,8 @@ export class BackstabberEngine {
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
-    if (!this.pointerLocked || !this.activePlaying) return;
-    const now = Date.now();
+    if (!this.pointerLocked || !this.activePlaying || !this.localAlive) return;
+    const now = this.getServerNow();
     const stunFactor = this.localStunnedUntil > now ? 0.25 : 1.0;
     const mouseSensitivity = this.callbacks.getMouseSensitivity?.() ?? 1.0;
     const sensitivity = 0.0022 * stunFactor;
@@ -1358,7 +1369,7 @@ export class BackstabberEngine {
     ) {
       return;
     }
-    const nowEpoch = Date.now();
+    const nowEpoch = this.getServerNow();
     const nowPerf = performance.now();
     if (
       nowEpoch < this.localPunchReadyAt ||
@@ -1442,6 +1453,8 @@ export class BackstabberEngine {
     this.localPlayerId = localPlayerId;
 
     if (!playing) {
+      this.hasServerClockSync = false;
+      this.serverTimeOffsetMs = 0;
       this.keys.clear();
       this.audio.setRearDanger(0);
       this.reportRearDanger(0);
@@ -1488,7 +1501,7 @@ export class BackstabberEngine {
   }
 
   triggerLocalDash(): void {
-    const now = Date.now();
+    const now = this.getServerNow();
     if (!this.localAlive || this.localStunnedUntil > now) return;
 
     // Derive camera's flat horizontal forward (y = 0, normalized) and right (cross(forward, up))
@@ -1536,6 +1549,15 @@ export class BackstabberEngine {
    * Reconciles incoming 20Hz authoritative snapshot (from WS server or solo local engine).
    */
   applySnapshot(snapshot: RoomSnapshot, forceLocalSnap = false): void {
+    if (Number.isFinite(snapshot.serverTime)) {
+      const sampleOffset = snapshot.serverTime - Date.now();
+      if (!this.hasServerClockSync || Math.abs(sampleOffset - this.serverTimeOffsetMs) > 2500) {
+        this.serverTimeOffsetMs = sampleOffset;
+        this.hasServerClockSync = true;
+      } else {
+        this.serverTimeOffsetMs += (sampleOffset - this.serverTimeOffsetMs) * 0.15;
+      }
+    }
     this.latestSnapshot = snapshot;
     if (!this.activePlaying) return;
 
@@ -1627,6 +1649,8 @@ export class BackstabberEngine {
       map.delete(id);
       vis = undefined;
     }
+    const nowPerf = performance.now();
+    const serverNow = this.getServerNow();
     if (!vis) {
       const avatar = createAgentAvatar(color, code, isDecoy, this.maxAnisotropy);
       this.applyAvatarNightContrast(avatar);
@@ -1639,6 +1663,11 @@ export class BackstabberEngine {
         targetY: p.y,
         targetZ: p.z,
         targetRotY: p.rotY,
+        lastSnapX: p.x,
+        lastSnapZ: p.z,
+        velX: 0,
+        velZ: 0,
+        lastSnapPerf: nowPerf,
         curX: p.x,
         curY: p.y,
         curZ: p.z,
@@ -1648,7 +1677,7 @@ export class BackstabberEngine {
         smoothFwd: 0,
         smoothStrafe: 0,
         stepAccum: 0,
-        stunned: p.stunnedUntil > Date.now(),
+        stunned: p.stunnedUntil > serverNow,
         alive: p.alive,
       };
       map.set(id, vis);
@@ -1660,16 +1689,33 @@ export class BackstabberEngine {
         vis.curY = p.y;
         vis.curZ = p.z;
         vis.curRotY = p.rotY;
+        vis.velX = 0;
+        vis.velZ = 0;
         vis.smoothSpeed = 0;
         vis.smoothFwd = 0;
         vis.smoothStrafe = 0;
+      } else {
+        const dtSnap = Math.max(0.016, Math.min(0.25, (nowPerf - vis.lastSnapPerf) / 1000));
+        let rawVx = (p.x - vis.lastSnapX) / dtSnap;
+        let rawVz = (p.z - vis.lastSnapZ) / dtSnap;
+        const speed = Math.hypot(rawVx, rawVz);
+        if (speed > GAME_CONSTANTS.DASH_SPEED) {
+          const scale = GAME_CONSTANTS.DASH_SPEED / speed;
+          rawVx *= scale;
+          rawVz *= scale;
+        }
+        vis.velX += (rawVx - vis.velX) * 0.55;
+        vis.velZ += (rawVz - vis.velZ) * 0.55;
       }
+      vis.lastSnapX = p.x;
+      vis.lastSnapZ = p.z;
+      vis.lastSnapPerf = nowPerf;
       vis.targetX = p.x;
       vis.targetY = p.y;
       vis.targetZ = p.z;
       vis.targetRotY = p.rotY;
       vis.alive = p.alive;
-      vis.stunned = p.stunnedUntil > Date.now();
+      vis.stunned = p.stunnedUntil > serverNow;
       vis.avatar.updateCode(code);
     }
     vis.avatar.group.visible = p.alive;
@@ -1683,6 +1729,7 @@ export class BackstabberEngine {
       this.remoteDecoys.delete(d.id);
       vis = undefined;
     }
+    const nowPerf = performance.now();
     if (!vis) {
       const avatar = createAgentAvatar(d.color, d.fakeCode, true, this.maxAnisotropy);
       this.applyAvatarNightContrast(avatar);
@@ -1695,6 +1742,11 @@ export class BackstabberEngine {
         targetY: d.y,
         targetZ: d.z,
         targetRotY: d.rotY,
+        lastSnapX: d.x,
+        lastSnapZ: d.z,
+        velX: 0,
+        velZ: 0,
+        lastSnapPerf: nowPerf,
         curX: d.x,
         curY: d.y,
         curZ: d.z,
@@ -1709,6 +1761,20 @@ export class BackstabberEngine {
       };
       this.remoteDecoys.set(d.id, vis);
     } else {
+      const dtSnap = Math.max(0.016, Math.min(0.25, (nowPerf - vis.lastSnapPerf) / 1000));
+      let rawVx = (d.x - vis.lastSnapX) / dtSnap;
+      let rawVz = (d.z - vis.lastSnapZ) / dtSnap;
+      const speed = Math.hypot(rawVx, rawVz);
+      if (speed > GAME_CONSTANTS.DASH_SPEED) {
+        const scale = GAME_CONSTANTS.DASH_SPEED / speed;
+        rawVx *= scale;
+        rawVz *= scale;
+      }
+      vis.velX += (rawVx - vis.velX) * 0.55;
+      vis.velZ += (rawVz - vis.velZ) * 0.55;
+      vis.lastSnapX = d.x;
+      vis.lastSnapZ = d.z;
+      vis.lastSnapPerf = nowPerf;
       vis.targetX = d.x;
       vis.targetY = d.y;
       vis.targetZ = d.z;
@@ -2131,8 +2197,8 @@ export class BackstabberEngine {
     // Animate first-person gloved viewmodel & comic dash lines
     this.updateViewmodelAndDashLines(dt, nowPerf / 1000, movedDist > 0.002 && !isKnockedBack, isDashing);
 
-    // Emit local transform at 20Hz
-    if (nowPerf - this.lastMoveEmitAt >= GAME_CONSTANTS.TICK_INTERVAL_MS) {
+    // Emit local transform at 20Hz only while alive
+    if (this.localAlive && nowPerf - this.lastMoveEmitAt >= GAME_CONSTANTS.TICK_INTERVAL_MS) {
       this.lastMoveEmitAt = nowPerf;
       this.callbacks.onSendMove(this.localX, knockbackY, this.localZ, this.localYaw);
     }
@@ -2255,8 +2321,9 @@ export class BackstabberEngine {
     map: Map<string, RemoteVisual>,
     dt: number,
     timeSec: number,
+    nowPerf: number,
   ): void {
-    const posAlpha = 1 - Math.exp(-11 * dt);
+    const posAlpha = 1 - Math.exp(-14 * dt);
     const rotAlpha = 1 - Math.exp(-13 * dt);
 
     for (const [id, vis] of map.entries()) {
@@ -2265,6 +2332,19 @@ export class BackstabberEngine {
       const prevX = vis.curX;
       const prevZ = vis.curZ;
       const prevRotY = vis.curRotY;
+
+      const sinceSnapSec = Math.max(0, (nowPerf - vis.lastSnapPerf) / 1000);
+      if (sinceSnapSec <= 0.1) {
+        if (Math.hypot(vis.velX, vis.velZ) > 0.05) {
+          const pred = resolveArenaCollision(vis.targetX + vis.velX * dt, vis.targetZ + vis.velZ * dt);
+          vis.targetX = pred.x;
+          vis.targetZ = pred.z;
+        }
+      } else {
+        const decay = Math.exp(-14 * dt);
+        vis.velX *= decay;
+        vis.velZ *= decay;
+      }
 
       if (Math.hypot(vis.targetX - vis.curX, vis.targetZ - vis.curZ) > 6) {
         vis.curX = vis.targetX;
@@ -2589,7 +2669,7 @@ export class BackstabberEngine {
     const nowPerf = performance.now();
     const dt = Math.min(0.08, Math.max(0.001, (nowPerf - this.lastFrameTime) / 1000));
     this.lastFrameTime = nowPerf;
-    const nowEpoch = Date.now();
+    const serverNow = this.getServerNow();
     const timeSec = nowPerf / 1000;
 
     this.updateEnvironmentMotion(dt, timeSec);
@@ -2599,15 +2679,15 @@ export class BackstabberEngine {
     this.customMap?.update?.(dt);
 
     if (this.activePlaying) {
-      this.updateLocalController(dt, nowPerf, nowEpoch);
-      this.updateRemoteInterpolation(this.remotePlayers, dt, timeSec);
-      this.updateRemoteInterpolation(this.remoteDecoys, dt, timeSec);
-      this.updateSmokes(nowEpoch, timeSec);
+      this.updateLocalController(dt, nowPerf, serverNow);
+      this.updateRemoteInterpolation(this.remotePlayers, dt, timeSec, nowPerf);
+      this.updateRemoteInterpolation(this.remoteDecoys, dt, timeSec, nowPerf);
+      this.updateSmokes(serverNow, timeSec);
       this.updateRedZoneVisual(timeSec);
       this.updateParticles(dt, nowPerf);
       this.audio.updateListener(this.camera);
-      this.updateRearDanger(nowEpoch);
-      this.updatePunchPrompt(nowEpoch, nowPerf);
+      this.updateRearDanger(serverNow);
+      this.updatePunchPrompt(serverNow, nowPerf);
     } else {
       // Aerial orbit preview over the active arena while in Lobby / Ended
       this.orbitAngle += dt * 0.14;

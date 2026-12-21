@@ -51,13 +51,13 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
     skin: '#FCD5B5',
   },
   '#EC4899': {
-    // Team Berry Red / Magenta
-    hoodie: '#FF4769',
+    // Team Hot Pink
+    hoodie: '#EC4899',
     secondary: '#FFF8FA',
     shorts: '#334155',
-    headwear: '#FB7185',
+    headwear: '#F472B6',
     headwearStyle: 'cap',
-    sneakerAccent: '#F43F5E',
+    sneakerAccent: '#DB2777',
     skin: '#F3C19D',
   },
   '#84CC16': {
@@ -100,24 +100,24 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
     sneakerAccent: '#F97316',
     skin: '#F7C9A6',
   },
-  '#3B82F6': {
-    // Team Cobalt / Royal Blue
-    hoodie: '#1D4ED8',
+  '#EF4444': {
+    // Team Crimson Red
+    hoodie: '#DC2626',
     secondary: '#FFFDF7',
-    shorts: '#0F172A',
-    headwear: '#60A5FA',
+    shorts: '#111827',
+    headwear: '#EF4444',
     headwearStyle: 'cap',
-    sneakerAccent: '#2563EB',
+    sneakerAccent: '#B91C1C',
     skin: '#FCD5B5',
   },
-  '#14B8A6': {
-    // Team Emerald Teal
-    hoodie: '#0D9488',
+  '#334155': {
+    // Team Stealth Slate / Onyx
+    hoodie: '#334155',
     secondary: '#FFFDF7',
-    shorts: '#115E59',
-    headwear: '#2DD4BF',
+    shorts: '#0F172A',
+    headwear: '#64748B',
     headwearStyle: 'cap',
-    sneakerAccent: '#14B8A6',
+    sneakerAccent: '#475569',
     skin: '#F3C19D',
   },
 };
