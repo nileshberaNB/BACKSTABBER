@@ -2,14 +2,10 @@ import crypto from 'crypto';
 import express from 'express';
 import http from 'http';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { RoomSimulation } from './src/shared/simulation.ts';
 import { GAME_CONSTANTS } from './src/shared/types.ts';
 import type { ArenaMapId, ClientMessage, GameEvent, ServerMessage } from './src/shared/types.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 interface ClientSession {
   ws: WebSocket;
@@ -48,25 +44,30 @@ function generateRoomCode(): string | null {
   return null;
 }
 
-function sendJson(ws: WebSocket, msg: ServerMessage): void {
-  if (ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(msg));
+const MAX_WS_BUFFERED_BYTES = 64 * 1024;
+
+function safeSend(ws: WebSocket, payload: string): void {
+  if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < MAX_WS_BUFFERED_BYTES) {
+    ws.send(payload, () => {});
   }
+}
+
+function sendJson(ws: WebSocket, msg: ServerMessage): void {
+  safeSend(ws, JSON.stringify(msg));
 }
 
 function broadcastRoom(room: RoomEntry, msg: ServerMessage): void {
   const payload = JSON.stringify(msg);
   for (const ws of room.clients.values()) {
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.send(payload);
-    }
+    safeSend(ws, payload);
   }
 }
 
 function broadcastSnapshots(room: RoomEntry, now: number): void {
   for (const [playerId, ws] of room.clients.entries()) {
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.send(
+    if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < MAX_WS_BUFFERED_BYTES) {
+      safeSend(
+        ws,
         JSON.stringify({
           type: 'ROOM_SNAPSHOT',
           snapshot: room.sim.getSnapshot(now, playerId),
@@ -392,7 +393,13 @@ function handleMessage(session: ClientSession, raw: string): void {
 async function startServer(): Promise<void> {
   const app = express();
   const server = http.createServer(app);
+  server.keepAliveTimeout = 120_000;
+  server.headersTimeout = 125_000;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+
+  wss.on('error', (err) => {
+    console.error('[WSS] error:', err);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, rooms: rooms.size });
@@ -400,6 +407,7 @@ async function startServer(): Promise<void> {
 
   // Attach WebSocket upgrade handler while leaving Vite HMR untouched if ever enabled
   server.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => {});
     const protocol = request.headers['sec-websocket-protocol'];
     if (protocol && protocol.includes('vite-hmr')) {
       return;
@@ -439,7 +447,11 @@ async function startServer(): Promise<void> {
       if (session.msgCount > 60) {
         return;
       }
-      handleMessage(session, typeof data === 'string' ? data : data.toString('utf8'));
+      try {
+        handleMessage(session, typeof data === 'string' ? data : data.toString('utf8'));
+      } catch (err) {
+        console.error('[WS] handleMessage error:', err);
+      }
     });
 
     ws.on('close', () => {
@@ -454,7 +466,7 @@ async function startServer(): Promise<void> {
   });
 
   // 25-second WebSocket heartbeat to drop dead sockets promptly
-  setInterval(() => {
+  const heartbeatTimer = setInterval(() => {
     for (const session of sessions.values()) {
       if (!session.isAlive) {
         session.ws.terminate();
@@ -467,7 +479,7 @@ async function startServer(): Promise<void> {
 
   // Authoritative 20Hz simulation & broadcast loop
   let lastTick = Date.now();
-  setInterval(() => {
+  const tickTimer = setInterval(() => {
     const now = Date.now();
     const dt = (now - lastTick) / 1000;
     lastTick = now;
@@ -478,8 +490,12 @@ async function startServer(): Promise<void> {
         continue;
       }
       if (room.sim.phase === 'playing') {
-        room.sim.step(dt, now);
-        broadcastSnapshots(room, now);
+        try {
+          room.sim.step(dt, now);
+          broadcastSnapshots(room, now);
+        } catch (err) {
+          console.error(`[ROOM ${code}] tick error:`, err);
+        }
       }
     }
   }, GAME_CONSTANTS.TICK_INTERVAL_MS);
@@ -493,7 +509,7 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
@@ -504,7 +520,41 @@ async function startServer(): Promise<void> {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`BACKSTABBER server running on http://0.0.0.0:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[SERVER] Received ${signal}, shutting down cleanly...`);
+    clearInterval(heartbeatTimer);
+    clearInterval(tickTimer);
+    for (const client of wss.clients) {
+      try {
+        client.close(1001, 'Server restarting');
+      } catch {
+        // Ignore close errors during shutdown
+      }
+    }
+    wss.close(() => {
+      server.close(() => {
+        process.exit(0);
+      });
+    });
+    setTimeout(() => process.exit(0), 5_000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[UNHANDLED REJECTION]', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[UNCAUGHT EXCEPTION]', err);
+  process.exit(1);
+});
 
 startServer().catch((err) => {
   console.error('Failed to start server:', err);
