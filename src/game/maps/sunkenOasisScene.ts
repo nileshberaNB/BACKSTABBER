@@ -6168,6 +6168,7 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
 
   const overheadLineMat = new THREE.LineBasicMaterial({ color: 0x262a3d });
   const overheadBulbs: THREE.Vector3[] = [];
+  const overheadCordTransforms: Array<{ mid: THREE.Vector3; dir: THREE.Vector3; len: number }> = [];
   for (let i = 0; i < rimAnchorNodes.length; i++) {
     const p0 = rimAnchorNodes[i].pos;
     const p1 = rimAnchorNodes[(i + 1) % rimAnchorNodes.length].pos;
@@ -6186,6 +6187,18 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     const overheadLine = new THREE.Line(lineGeo, overheadLineMat);
     nightGroup.add(overheadLine);
     nightMedHighOnlyObjects.push(overheadLine);
+
+    for (let s = 0; s < pts.length - 1; s++) {
+      const delta = new THREE.Vector3().subVectors(pts[s + 1], pts[s]);
+      const len = delta.length();
+      if (len > 0.001) {
+        overheadCordTransforms.push({
+          mid: new THREE.Vector3().addVectors(pts[s], pts[s + 1]).multiplyScalar(0.5),
+          dir: delta.divideScalar(len),
+          len,
+        });
+      }
+    }
 
     for (let b = 1; b <= bulbCount; b++) {
       const t = b / (bulbCount + 1);
@@ -6221,6 +6234,50 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
   overheadBulbsInst.instanceMatrix.needsUpdate = true;
   overheadBulbsInst.computeBoundingSphere();
   nightGroup.add(overheadBulbsInst);
+
+  // Ultra-cheap 1-draw-call merged cable mesh (4-sided unlit tubes) connecting lower & overhead bulbs in Low mode
+  let lowStringCablesMesh: THREE.Mesh | null = null;
+  {
+    const baseCableSeg = new THREE.CylinderGeometry(0.032, 0.032, 1, 4, 1, true).toNonIndexed();
+    for (const key of Object.keys(baseCableSeg.attributes)) {
+      if (key !== 'position') baseCableSeg.deleteAttribute(key);
+    }
+    const cableGeos: THREE.BufferGeometry[] = [];
+    const cableScale = new THREE.Vector3();
+    const cableMat4 = new THREE.Matrix4();
+
+    const appendCableList = (
+      list: Array<{ mid: THREE.Vector3; dir: THREE.Vector3; len: number }>,
+      thicknessScale: number,
+    ) => {
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        tmpQuat.setFromUnitVectors(upAxis, c.dir);
+        cableScale.set(thicknessScale, c.len, thicknessScale);
+        cableMat4.compose(c.mid, tmpQuat, cableScale);
+        const g = baseCableSeg.clone();
+        g.applyMatrix4(cableMat4);
+        cableGeos.push(g);
+      }
+    };
+    appendCableList(cordTransforms, 1.0);
+    appendCableList(overheadCordTransforms, 1.35);
+    baseCableSeg.dispose();
+
+    if (cableGeos.length > 0) {
+      const mergedCableGeo = mergeGeometries(cableGeos, false);
+      for (const g of cableGeos) g.dispose();
+      if (mergedCableGeo) {
+        const lowCableMat = new THREE.MeshBasicMaterial({ color: 0x2b242c });
+        lowStringCablesMesh = new THREE.Mesh(mergedCableGeo, lowCableMat);
+        lowStringCablesMesh.castShadow = false;
+        lowStringCablesMesh.receiveShadow = false;
+        lowStringCablesMesh.matrixAutoUpdate = false;
+        lowStringCablesMesh.visible = false;
+        nightGroup.add(lowStringCablesMesh);
+      }
+    }
+  }
 
   // 11g. Subtle Outer Cliff & Palm Rim Warmth (Sparse Cliff-Edge Lantern/Torch Accents)
   const cliffAccentPlacements: Array<{ deg: number; r: number; yOffset: number }> = [
@@ -6618,6 +6675,9 @@ export function createSunkenOasisScene(options: MapSceneOptions = {}): ArenaMapI
     }
     for (let i = 0; i < nightMedHighOnlyObjects.length; i++) {
       nightMedHighOnlyObjects[i].visible = !isUltraLow;
+    }
+    if (lowStringCablesMesh) {
+      lowStringCablesMesh.visible = isUltraLow;
     }
     if (ENABLE_CAMEL_NECK_LIGHTS) {
       for (let i = 0; i < camelNeckLightGroups.length; i++) {

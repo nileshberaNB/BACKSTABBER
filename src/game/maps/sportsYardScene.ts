@@ -1286,6 +1286,64 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   bulbsInstanced.computeBoundingSphere();
   nightGroup.add(bulbsInstanced);
 
+  // Ultra-cheap 1-draw-call merged festoon wire mesh for Low Night Mode
+  let lowStringWiresMesh: THREE.Mesh | null = null;
+  {
+    const baseWireSeg = new THREE.CylinderGeometry(0.032, 0.032, 1, 4, 1, true).toNonIndexed();
+    for (const key of Object.keys(baseWireSeg.attributes)) {
+      if (key !== 'position') baseWireSeg.deleteAttribute(key);
+    }
+    const wireGeos: THREE.BufferGeometry[] = [];
+    const wireUp = new THREE.Vector3(0, 1, 0);
+    const wireQuat = new THREE.Quaternion();
+    const wireScale = new THREE.Vector3(1, 1, 1);
+    const wireMat4 = new THREE.Matrix4();
+    const wireMid = new THREE.Vector3();
+    const wireDelta = new THREE.Vector3();
+
+    const lowSegsPerSwag = 8;
+    const lowSteps = swagsPerSide * lowSegsPerSwag;
+    for (const [x1, z1, x2, z2] of spans) {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      let prevPt: THREE.Vector3 | null = null;
+      for (let s = 0; s <= lowSteps; s++) {
+        const t = s / lowSteps;
+        const swagPhase = (t * swagsPerSide) % 1;
+        const sag = Math.sin(swagPhase * Math.PI) * 0.82;
+        const pt = new THREE.Vector3(x1 + dx * t, 5.6 - sag, z1 + dz * t);
+        if (prevPt) {
+          wireDelta.subVectors(pt, prevPt);
+          const len = wireDelta.length();
+          if (len > 0.001) {
+            wireMid.addVectors(prevPt, pt).multiplyScalar(0.5);
+            wireQuat.setFromUnitVectors(wireUp, wireDelta.divideScalar(len));
+            wireScale.set(1, len, 1);
+            wireMat4.compose(wireMid, wireQuat, wireScale);
+            const g = baseWireSeg.clone();
+            g.applyMatrix4(wireMat4);
+            wireGeos.push(g);
+          }
+        }
+        prevPt = pt;
+      }
+    }
+    baseWireSeg.dispose();
+    if (wireGeos.length > 0) {
+      const mergedWireGeo = mergeGeometries(wireGeos, false);
+      for (const g of wireGeos) g.dispose();
+      if (mergedWireGeo) {
+        const lowWireMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+        lowStringWiresMesh = new THREE.Mesh(mergedWireGeo, lowWireMat);
+        lowStringWiresMesh.castShadow = false;
+        lowStringWiresMesh.receiveShadow = false;
+        lowStringWiresMesh.matrixAutoUpdate = false;
+        lowStringWiresMesh.visible = false;
+        nightGroup.add(lowStringWiresMesh);
+      }
+    }
+  }
+
   root.add(nightGroup);
 
   // ---------------------------------------------------------------------------
@@ -1952,6 +2010,9 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }
     if (lowNightFloodBulbsMesh) {
       lowNightFloodBulbsMesh.visible = enabled && isLow;
+    }
+    if (lowStringWiresMesh) {
+      lowStringWiresMesh.visible = enabled && isLow;
     }
     for (const light of nightFloodLights) {
       light.visible = showHighNightFX;
