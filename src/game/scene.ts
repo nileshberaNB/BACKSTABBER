@@ -1457,6 +1457,7 @@ export class BackstabberEngine {
       this.serverTimeOffsetMs = 0;
       this.keys.clear();
       this.audio.setRearDanger(0);
+      this.audio.stopRedZoneSiren();
       this.reportRearDanger(0);
       this.activePunchTargetId = null;
       this.punchGesture = 0;
@@ -1472,6 +1473,7 @@ export class BackstabberEngine {
   }
 
   private clearDynamicEntities(): void {
+    this.audio.stopRedZoneSiren();
     for (const [id, r] of this.remotePlayers.entries()) {
       this.scene.remove(r.avatar.group);
       r.avatar.dispose();
@@ -1843,6 +1845,9 @@ export class BackstabberEngine {
     if (event.type === 'ELIMINATION') {
       this.spawnCelebrationBurst(event.x, event.y, event.z, event.victimColor);
       this.audio.playElimination(event.attackerId === this.localPlayerId);
+      if (event.victimId === this.localPlayerId) {
+        this.audio.stopRedZoneSiren();
+      }
       if (event.attackerId === this.localPlayerId) {
         this.cheerGesture = 1.0;
       }
@@ -1864,14 +1869,20 @@ export class BackstabberEngine {
       }
     } else if (event.type === 'RED_ZONE_ACTIVATED') {
       this.redZoneLocalSafe = false;
-      this.audio.playRedZoneAlert();
+      if (this.localAlive) {
+        this.audio.playRedZoneAlert();
+      }
     } else if (event.type === 'RED_ZONE_TAGGED') {
       if (event.playerId === this.localPlayerId) {
         this.redZoneLocalSafe = true;
+        this.audio.stopRedZoneSiren();
         this.audio.playRedZoneTagged();
       }
     } else if (event.type === 'RED_ZONE_PENALTY') {
       this.spawnCelebrationBurst(event.x, event.y, event.z, event.victimColor);
+      if (event.victimId === this.localPlayerId) {
+        this.audio.stopRedZoneSiren();
+      }
       this.audio.playElimination(false);
     } else if (event.type === 'PUNCH_DISPLACE') {
       this.audio.playPunchDisplace();
@@ -2461,6 +2472,7 @@ export class BackstabberEngine {
     if (!this.activePlaying || !redZone || !redZone.active) {
       this.redZoneGroup.visible = false;
       this.redZoneLocalSafe = false;
+      this.audio.updateRedZoneSiren(false, 0, false, this.localAlive);
       return;
     }
 
@@ -2473,6 +2485,13 @@ export class BackstabberEngine {
     const isSafe =
       this.redZoneLocalSafe ||
       (this.localPlayerId !== null && redZone.taggedIds.includes(this.localPlayerId));
+
+    this.audio.updateRedZoneSiren(
+      Boolean(this.activePlaying && redZone?.active),
+      redZone?.timeLeft ?? 0,
+      isSafe,
+      this.localAlive,
+    );
 
     // Switch vibrant red/yellow beacon to translucent green once local player tags in
     const outerColor = isSafe ? 0x22c55e : 0xff2e4c;

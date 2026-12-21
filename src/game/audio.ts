@@ -116,9 +116,28 @@ export class SpatialAudioEngine {
   private rearMasterGain: GainNode | null = null;
   private rearActive = false;
 
+  // Red Zone repeating voice line + escalating tactical siren
+  private redZoneVoiceRawPromise: Promise<ArrayBuffer | null> | null = null;
+  private redZoneVoiceBuffer: AudioBuffer | null = null;
+  private redZoneVoiceDecodeStarted = false;
+  private redZoneVoiceActive = false;
+  private redZoneVoiceSource: AudioBufferSourceNode | null = null;
+  private redZoneVoiceGain: GainNode | null = null;
+  private redZoneVoiceRepeatTimer: number | null = null;
+
+  private redZoneSirenActive = false;
+  private redZoneSirenOscMain: OscillatorNode | null = null;
+  private redZoneSirenOscHarm: OscillatorNode | null = null;
+  private redZoneSirenFilter: BiquadFilterNode | null = null;
+  private redZoneSirenPulseGain: GainNode | null = null;
+  private redZoneSirenLfo: OscillatorNode | null = null;
+  private redZoneSirenLfoDepth: GainNode | null = null;
+  private redZoneSirenMasterGain: GainNode | null = null;
+
   constructor() {
     if (typeof window !== 'undefined') {
       this.prefetchFootstepRaw();
+      this.prefetchRedZoneVoiceRaw();
     }
   }
 
@@ -159,12 +178,49 @@ export class SpatialAudioEngine {
     }
   }
 
+  private prefetchRedZoneVoiceRaw(): void {
+    if (!this.redZoneVoiceRawPromise) {
+      this.redZoneVoiceRawPromise = fetch('/audio/redzone-voice.mp3')
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null);
+    }
+  }
+
+  private preloadRedZoneVoiceSample(): void {
+    if (this.redZoneVoiceDecodeStarted || !this.ctx) return;
+    this.redZoneVoiceDecodeStarted = true;
+    this.prefetchRedZoneVoiceRaw();
+    const ctx = this.ctx;
+
+    void this.redZoneVoiceRawPromise?.then(async (raw) => {
+      if (!raw || this.disposed || this.ctx !== ctx) return;
+      try {
+        const decoded = await ctx.decodeAudioData(raw.slice(0));
+        if (this.disposed || this.ctx !== ctx) return;
+        this.redZoneVoiceBuffer = decoded;
+        if (
+          this.redZoneVoiceActive &&
+          !this.muted &&
+          !this.redZoneVoiceSource &&
+          this.redZoneVoiceRepeatTimer === null
+        ) {
+          this.triggerRedZoneVoiceCycle();
+        }
+      } catch {
+        // Ignore decode errors cleanly if asset is missing or unsupported
+      }
+    });
+  }
+
   isMuted(): boolean {
     return this.muted;
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopRedZoneSiren();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, this.ctx.currentTime, 0.03);
     }
@@ -182,6 +238,7 @@ export class SpatialAudioEngine {
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
       this.initRearDangerSynth(this.ctx);
       this.preloadFootstepSamples();
+      this.preloadRedZoneVoiceSample();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -827,8 +884,309 @@ export class SpatialAudioEngine {
     });
   }
 
+  private triggerRedZoneVoiceCycle(): void {
+    if (
+      !this.redZoneVoiceActive ||
+      this.muted ||
+      this.disposed ||
+      !this.ctx ||
+      !this.masterGain ||
+      !this.redZoneVoiceBuffer ||
+      this.ctx.state !== 'running'
+    ) {
+      return;
+    }
+
+    if (this.redZoneVoiceRepeatTimer !== null) {
+      window.clearTimeout(this.redZoneVoiceRepeatTimer);
+      this.redZoneVoiceRepeatTimer = null;
+    }
+
+    if (this.redZoneVoiceSource) {
+      return;
+    }
+
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.redZoneVoiceBuffer;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.88, t + 0.012);
+
+    src.connect(gain);
+    gain.connect(this.masterGain);
+
+    this.redZoneVoiceSource = src;
+    this.redZoneVoiceGain = gain;
+
+    src.onended = () => {
+      try {
+        src.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore already disconnected nodes
+      }
+      if (this.redZoneVoiceSource !== src) {
+        return;
+      }
+      this.redZoneVoiceSource = null;
+      this.redZoneVoiceGain = null;
+
+      if (this.redZoneVoiceActive && !this.muted && !this.disposed) {
+        this.redZoneVoiceRepeatTimer = window.setTimeout(() => {
+          this.redZoneVoiceRepeatTimer = null;
+          this.triggerRedZoneVoiceCycle();
+        }, 550);
+      }
+    };
+
+    try {
+      src.start(t);
+    } catch {
+      this.redZoneVoiceSource = null;
+      this.redZoneVoiceGain = null;
+    }
+  }
+
+  private startRedZoneSiren(): void {
+    if (
+      this.redZoneSirenActive ||
+      this.muted ||
+      this.disposed ||
+      !this.ctx ||
+      !this.masterGain ||
+      this.ctx.state !== 'running'
+    ) {
+      return;
+    }
+
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1320, t);
+    filter.Q.setValueAtTime(1.2, t);
+
+    const pulseGain = ctx.createGain();
+    pulseGain.gain.setValueAtTime(0.54, t);
+
+    const sirenMaster = ctx.createGain();
+    sirenMaster.gain.setValueAtTime(0.0001, t);
+    sirenMaster.gain.linearRampToValueAtTime(0.105, t + 0.045);
+
+    const oscMain = ctx.createOscillator();
+    oscMain.type = 'triangle';
+    oscMain.frequency.setValueAtTime(420, t);
+
+    const oscHarm = ctx.createOscillator();
+    oscHarm.type = 'sine';
+    oscHarm.frequency.setValueAtTime(630, t);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(1.45, t);
+
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.setValueAtTime(0.44, t);
+
+    oscMain.connect(filter);
+    oscHarm.connect(filter);
+    filter.connect(pulseGain);
+    pulseGain.connect(sirenMaster);
+    sirenMaster.connect(this.masterGain);
+
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(pulseGain.gain);
+
+    oscMain.start(t);
+    oscHarm.start(t);
+    lfo.start(t);
+
+    this.redZoneSirenOscMain = oscMain;
+    this.redZoneSirenOscHarm = oscHarm;
+    this.redZoneSirenFilter = filter;
+    this.redZoneSirenPulseGain = pulseGain;
+    this.redZoneSirenLfo = lfo;
+    this.redZoneSirenLfoDepth = lfoDepth;
+    this.redZoneSirenMasterGain = sirenMaster;
+    this.redZoneSirenActive = true;
+  }
+
+  stopRedZoneSiren(): void {
+    this.redZoneVoiceActive = false;
+
+    if (this.redZoneVoiceRepeatTimer !== null) {
+      window.clearTimeout(this.redZoneVoiceRepeatTimer);
+      this.redZoneVoiceRepeatTimer = null;
+    }
+
+    const voiceSrc = this.redZoneVoiceSource;
+    const voiceGain = this.redZoneVoiceGain;
+    this.redZoneVoiceSource = null;
+    this.redZoneVoiceGain = null;
+
+    if (voiceSrc) {
+      const ctx = this.ctx;
+      if (ctx && voiceGain) {
+        const t = ctx.currentTime;
+        try {
+          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.setValueAtTime(Math.max(0.0001, voiceGain.gain.value), t);
+          voiceGain.gain.linearRampToValueAtTime(0.0001, t + 0.04);
+          voiceSrc.stop(t + 0.045);
+        } catch {
+          try {
+            voiceSrc.stop();
+          } catch {
+            // Ignore already stopped source
+          }
+        }
+        window.setTimeout(() => {
+          try {
+            voiceSrc.disconnect();
+            voiceGain.disconnect();
+          } catch {
+            // Ignore already disconnected nodes
+          }
+        }, 70);
+      } else {
+        try {
+          voiceSrc.stop();
+          voiceSrc.disconnect();
+          voiceGain?.disconnect();
+        } catch {
+          // Ignore already stopped source
+        }
+      }
+    }
+
+    if (this.redZoneSirenActive) {
+      this.redZoneSirenActive = false;
+      const oscMain = this.redZoneSirenOscMain;
+      const oscHarm = this.redZoneSirenOscHarm;
+      const filter = this.redZoneSirenFilter;
+      const pulseGain = this.redZoneSirenPulseGain;
+      const lfo = this.redZoneSirenLfo;
+      const lfoDepth = this.redZoneSirenLfoDepth;
+      const sirenMaster = this.redZoneSirenMasterGain;
+
+      this.redZoneSirenOscMain = null;
+      this.redZoneSirenOscHarm = null;
+      this.redZoneSirenFilter = null;
+      this.redZoneSirenPulseGain = null;
+      this.redZoneSirenLfo = null;
+      this.redZoneSirenLfoDepth = null;
+      this.redZoneSirenMasterGain = null;
+
+      const cleanupNodes = () => {
+        try {
+          oscMain?.disconnect();
+          oscHarm?.disconnect();
+          filter?.disconnect();
+          pulseGain?.disconnect();
+          lfo?.disconnect();
+          lfoDepth?.disconnect();
+          sirenMaster?.disconnect();
+        } catch {
+          // Ignore already disconnected nodes
+        }
+      };
+
+      const ctx = this.ctx;
+      if (ctx && sirenMaster) {
+        const t = ctx.currentTime;
+        try {
+          sirenMaster.gain.cancelScheduledValues(t);
+          sirenMaster.gain.setValueAtTime(Math.max(0.0001, sirenMaster.gain.value), t);
+          sirenMaster.gain.linearRampToValueAtTime(0.0001, t + 0.04);
+          oscMain?.stop(t + 0.045);
+          oscHarm?.stop(t + 0.045);
+          lfo?.stop(t + 0.045);
+        } catch {
+          try {
+            oscMain?.stop();
+            oscHarm?.stop();
+            lfo?.stop();
+          } catch {
+            // Ignore already stopped oscillators
+          }
+        }
+        window.setTimeout(cleanupNodes, 70);
+      } else {
+        try {
+          oscMain?.stop();
+          oscHarm?.stop();
+          lfo?.stop();
+        } catch {
+          // Ignore already stopped oscillators
+        }
+        cleanupNodes();
+      }
+    }
+  }
+
+  updateRedZoneSiren(active: boolean, timeLeftSec: number, isSafe: boolean, isAlive: boolean): void {
+    if (!active || isSafe || !isAlive || this.muted || this.disposed) {
+      this.stopRedZoneSiren();
+      return;
+    }
+
+    this.redZoneVoiceActive = true;
+
+    if (!this.ctx || this.ctx.state !== 'running') {
+      return;
+    }
+
+    if (!this.redZoneSirenActive) {
+      this.startRedZoneSiren();
+    }
+
+    if (!this.redZoneVoiceSource && this.redZoneVoiceRepeatTimer === null && this.redZoneVoiceBuffer) {
+      this.triggerRedZoneVoiceCycle();
+    }
+
+    if (
+      this.redZoneSirenActive &&
+      this.redZoneSirenLfo &&
+      this.redZoneSirenOscMain &&
+      this.redZoneSirenOscHarm &&
+      this.redZoneSirenFilter &&
+      this.redZoneSirenMasterGain
+    ) {
+      const t = this.ctx.currentTime;
+      const clampedLeft = Math.max(0, timeLeftSec);
+      if (clampedLeft <= 2.5) {
+        const panic = Math.min(1, (2.5 - clampedLeft) / 2.5);
+        const pulseHz = 2.4 + panic * 2.2;
+        const baseFreq = 475 + panic * 115;
+        const harmFreq = baseFreq * 1.5;
+        const filterFreq = 1450 + panic * 450;
+        const gainTarget = 0.12 + panic * 0.03;
+
+        this.redZoneSirenLfo.frequency.setTargetAtTime(pulseHz, t, 0.06);
+        this.redZoneSirenOscMain.frequency.setTargetAtTime(baseFreq, t, 0.08);
+        this.redZoneSirenOscHarm.frequency.setTargetAtTime(harmFreq, t, 0.08);
+        this.redZoneSirenFilter.frequency.setTargetAtTime(filterFreq, t, 0.08);
+        this.redZoneSirenMasterGain.gain.setTargetAtTime(gainTarget, t, 0.06);
+      } else {
+        this.redZoneSirenLfo.frequency.setTargetAtTime(1.45, t, 0.08);
+        this.redZoneSirenOscMain.frequency.setTargetAtTime(420, t, 0.08);
+        this.redZoneSirenOscHarm.frequency.setTargetAtTime(630, t, 0.08);
+        this.redZoneSirenFilter.frequency.setTargetAtTime(1320, t, 0.08);
+        this.redZoneSirenMasterGain.gain.setTargetAtTime(0.105, t, 0.08);
+      }
+    }
+  }
+
   playRedZoneAlert(): void {
+    this.stopRedZoneSiren();
+    if (this.muted || this.disposed) return;
+
+    this.redZoneVoiceActive = true;
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+
     const t = this.ctx.currentTime;
     const pulses = [
       { offset: 0, startFreq: 440, endFreq: 660 },
@@ -843,11 +1201,11 @@ export class SpatialAudioEngine {
 
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1600, start);
+      lp.frequency.setValueAtTime(1500, start);
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
 
       osc.connect(lp);
@@ -856,9 +1214,13 @@ export class SpatialAudioEngine {
       osc.start(start);
       osc.stop(start + 0.15);
     }
+
+    this.startRedZoneSiren();
+    this.triggerRedZoneVoiceCycle();
   }
 
   playRedZoneTagged(): void {
+    this.stopRedZoneSiren();
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     const notes = [784, 1175, 1568];
@@ -906,6 +1268,7 @@ export class SpatialAudioEngine {
 
   dispose(): void {
     this.disposed = true;
+    this.stopRedZoneSiren();
     this.setRearDanger(0);
     for (const id of Array.from(this.panners.keys())) {
       this.removeEntity(id);

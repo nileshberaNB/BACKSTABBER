@@ -167,6 +167,83 @@ export const GameHud: React.FC<GameHudProps> = ({
     };
   }, []);
 
+  // Red Zone screen-edge danger vignette + brief 300ms tag-in safety confirmation flash
+  const redZoneDanger = Boolean(
+    snapshot.redZone?.active &&
+      localPlayer.alive &&
+      !snapshot.redZone.taggedIds.includes(localPlayer.id),
+  );
+  const redZoneUrgent = redZoneDanger && snapshot.redZone.timeLeft <= 2.5;
+  const isRedZoneSafe = Boolean(
+    snapshot.redZone?.active &&
+      localPlayer.alive &&
+      snapshot.redZone.taggedIds.includes(localPlayer.id),
+  );
+  const redZoneVignetteRef = useRef<HTMLDivElement | null>(null);
+  const redZoneUrgentRef = useRef<boolean>(redZoneUrgent);
+  redZoneUrgentRef.current = redZoneUrgent;
+
+  const prevRedZoneSafeRef = useRef<boolean>(isRedZoneSafe);
+  const [redZoneSafeFlash, setRedZoneSafeFlash] = useState(false);
+  const redZoneSafeFlashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const justTaggedSafe = isRedZoneSafe && !prevRedZoneSafeRef.current;
+    prevRedZoneSafeRef.current = isRedZoneSafe;
+
+    if (!snapshot.redZone?.active || !localPlayer.alive) {
+      if (redZoneSafeFlashTimerRef.current !== null) {
+        window.clearTimeout(redZoneSafeFlashTimerRef.current);
+        redZoneSafeFlashTimerRef.current = null;
+      }
+      setRedZoneSafeFlash(false);
+      return;
+    }
+
+    if (justTaggedSafe) {
+      setRedZoneSafeFlash(true);
+      if (redZoneSafeFlashTimerRef.current !== null) {
+        window.clearTimeout(redZoneSafeFlashTimerRef.current);
+      }
+      redZoneSafeFlashTimerRef.current = window.setTimeout(() => {
+        setRedZoneSafeFlash(false);
+        redZoneSafeFlashTimerRef.current = null;
+      }, 300);
+    }
+  }, [isRedZoneSafe, snapshot.redZone?.active, localPlayer.alive]);
+
+  useEffect(() => {
+    return () => {
+      if (redZoneSafeFlashTimerRef.current !== null) {
+        window.clearTimeout(redZoneSafeFlashTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!redZoneDanger) return undefined;
+    let rafId = 0;
+    let phase = 0;
+    let lastTs = performance.now();
+
+    const stepPulse = (ts: number) => {
+      const dt = Math.min(0.08, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      const urgent = redZoneUrgentRef.current;
+      const hz = urgent ? 3.4 : 1.45;
+      phase += dt * Math.PI * 2 * hz;
+      const wave = 0.5 - 0.5 * Math.cos(phase);
+      const opacity = urgent ? 0.34 + wave * 0.62 : 0.22 + wave * 0.52;
+      if (redZoneVignetteRef.current) {
+        redZoneVignetteRef.current.style.opacity = opacity.toFixed(3);
+      }
+      rafId = window.requestAnimationFrame(stepPulse);
+    };
+
+    rafId = window.requestAnimationFrame(stepPulse);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [redZoneDanger]);
+
   const killLimit = GAME_CONSTANTS.KILL_LIMIT;
   const killPct = Math.min(100, Math.max(0, (localPlayer.score / killLimit) * 100));
   const maxKillsInLobby = snapshot.players.reduce((max, p) => Math.max(max, p.score), 0);
@@ -266,6 +343,32 @@ export const GameHud: React.FC<GameHudProps> = ({
             })}
           </svg>
         </div>
+      )}
+
+      {/* Red Zone Pulsing Danger Screen-Edge Vignette */}
+      {redZoneDanger && (
+        <div
+          ref={redZoneVignetteRef}
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            opacity: 0.25,
+            background:
+              'radial-gradient(circle at center, transparent 58%, rgba(244, 63, 94, 0.22) 84%, rgba(225, 29, 72, 0.48) 100%)',
+            boxShadow: 'inset 0 0 64px rgba(225, 29, 72, 0.36)',
+          }}
+        />
+      )}
+
+      {/* Brief ~300ms Green Edge Flash Confirming Red Zone Tag-In Safety */}
+      {redZoneSafeFlash && !redZoneDanger && (
+        <div
+          className="fixed inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at center, transparent 62%, rgba(34, 197, 94, 0.26) 88%, rgba(16, 185, 129, 0.42) 100%)',
+            boxShadow: 'inset 0 0 56px rgba(16, 185, 129, 0.34)',
+          }}
+        />
       )}
 
       {/* Rear-Danger Bottom-Edge Gradient Glow ("EXPOSED" micro-indicator, zero directional leak) */}
