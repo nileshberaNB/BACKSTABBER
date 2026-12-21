@@ -466,6 +466,8 @@ export class BackstabberEngine {
   // Animated global sky accents
   private clouds: CloudCluster[] = [];
   private sportsYardCloudsGroup = new THREE.Group();
+  private lowCloudMat: THREE.MeshLambertMaterial | null = null;
+  private lowCloudsInstanced: THREE.InstancedMesh | null = null;
 
   // Global Day / Night sky & celestial references
   private envMapTex!: THREE.Texture;
@@ -477,6 +479,8 @@ export class BackstabberEngine {
   private nightSkyTex!: THREE.CanvasTexture;
   private skyMat!: THREE.MeshBasicMaterial;
   private skyDomeMesh!: THREE.Mesh;
+  private lowSkyMat: THREE.ShaderMaterial | null = null;
+  private lowSkyDomeMesh: THREE.Mesh | null = null;
   private cloudMat!: THREE.MeshStandardMaterial;
   private nightSkyGroup: THREE.Group | null = null;
   private nightStarsPrimaryMat: THREE.PointsMaterial | null = null;
@@ -561,7 +565,7 @@ export class BackstabberEngine {
       75,
       (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
       0.08,
-      initialQuality === 'low' ? 92 : 260,
+      initialQuality === 'low' ? 220 : 260,
     );
     this.camera.rotation.order = 'YXZ';
     // Add camera to scene so attached first-person gloved viewmodel & dash speed lines render
@@ -580,7 +584,7 @@ export class BackstabberEngine {
     this.sharedConfettiGeo = new THREE.PlaneGeometry(0.18, 0.11);
     this.sharedStarGeo = createCelebrationStarGeometry();
     this.sharedSmokeGeo = new THREE.SphereGeometry(1.18, 16, 14);
-    this.sharedSmokeLowGeo = new THREE.SphereGeometry(1.18, 8, 6);
+    this.sharedSmokeLowGeo = new THREE.SphereGeometry(1.18, 12, 10);
     const smokeColors = [0xfbcfe8, 0xf9a8d4, 0xfff7ed, 0xfde2e4];
     for (const hex of smokeColors) {
       const mat = new THREE.MeshStandardMaterial({
@@ -672,7 +676,7 @@ export class BackstabberEngine {
     this.renderer.toneMapping = isLow ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.scene.environment = isLow ? null : this.envMapTex;
 
-    const targetFar = isLow ? 92 : 260;
+    const targetFar = isLow ? 220 : 260;
     if (this.camera.far !== targetFar) {
       this.camera.far = targetFar;
       this.camera.updateProjectionMatrix();
@@ -797,6 +801,49 @@ export class BackstabberEngine {
     this.scene.add(skyDome);
     this.arenaDisposables.push(this.daySkyTex, this.oasisDaySkyTex, this.nightSkyTex, skyGeo, this.skyMat);
 
+    // 1-draw-call zero-texture gradient sky dome exclusively for Low mode
+    const lowSkyGeo = new THREE.SphereGeometry(1, 14, 10);
+    const lowSkyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        topColor: { value: new THREE.Color(0x328be6) },
+        midColor: { value: new THREE.Color(0x7ac3f7) },
+        bottomColor: { value: new THREE.Color(0xe2f2ff) },
+      },
+      vertexShader: `
+        varying float vHeight;
+        void main() {
+          vHeight = position.y;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 bottomColor;
+        varying float vHeight;
+        void main() {
+          float h = clamp(vHeight, 0.0, 1.0);
+          vec3 col = h < 0.34
+            ? mix(bottomColor, midColor, smoothstep(0.0, 0.34, h))
+            : mix(midColor, topColor, smoothstep(0.34, 1.0, h));
+          gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    const lowSkyDome = new THREE.Mesh(lowSkyGeo, lowSkyMat);
+    lowSkyDome.scale.setScalar(195);
+    lowSkyDome.renderOrder = -10;
+    lowSkyDome.frustumCulled = false;
+    lowSkyDome.visible = this.graphicsQuality === 'low';
+    this.lowSkyMat = lowSkyMat;
+    this.lowSkyDomeMesh = lowSkyDome;
+    this.scene.add(lowSkyDome);
+    this.arenaDisposables.push(lowSkyGeo, lowSkyMat);
+
     // Soft puffy rounded cartoon clouds exclusively for Sports Yard
     this.scene.add(this.sportsYardCloudsGroup);
     this.cloudMat = new THREE.MeshStandardMaterial({
@@ -849,6 +896,57 @@ export class BackstabberEngine {
         bobOffset: i * 1.15,
       });
     }
+
+    // 1-draw-call static InstancedMesh stylized clouds for Sports Yard Low mode (6 clouds x 3 puffs = 18 instances)
+    const lowCloudGeo = new THREE.IcosahedronGeometry(1, 1);
+    const lowCloudMat = new THREE.MeshLambertMaterial({
+      color: 0xfffaf2,
+      emissive: 0xfff3de,
+      emissiveIntensity: 0.24,
+      fog: false,
+    });
+    const lowPuffLayouts: Array<[number, number, number, number, number, number]> = [
+      [0, 0.3, 0, 2.8, 2.0, 2.3],
+      [2.25, -0.1, 0.2, 2.15, 1.55, 1.85],
+      [-2.15, -0.1, -0.2, 2.25, 1.65, 1.9],
+    ];
+    const lowCloudCount = 6;
+    const lowCloudsInst = new THREE.InstancedMesh(
+      lowCloudGeo,
+      lowCloudMat,
+      lowCloudCount * lowPuffLayouts.length,
+    );
+    const cloudDummy = new THREE.Object3D();
+    const puffDummy = new THREE.Object3D();
+    const composedMatrix = new THREE.Matrix4();
+    let instIdx = 0;
+    for (let i = 0; i < lowCloudCount; i++) {
+      const angle = (i / lowCloudCount) * Math.PI * 2 + 0.22;
+      const orbitRadius = 64 + (i % 2) * 14;
+      const baseY = 23 + (i % 3) * 3.5;
+      const scale = 1.15 + (i % 2) * 0.22;
+      cloudDummy.position.set(Math.cos(angle) * orbitRadius, baseY, Math.sin(angle) * orbitRadius);
+      cloudDummy.rotation.set(0, -angle + Math.PI / 2, 0);
+      cloudDummy.scale.setScalar(scale);
+      cloudDummy.updateMatrix();
+      for (const [px, py, pz, sx, sy, sz] of lowPuffLayouts) {
+        puffDummy.position.set(px, py, pz);
+        puffDummy.rotation.set(0, 0, 0);
+        puffDummy.scale.set(sx, sy, sz);
+        puffDummy.updateMatrix();
+        composedMatrix.multiplyMatrices(cloudDummy.matrix, puffDummy.matrix);
+        lowCloudsInst.setMatrixAt(instIdx++, composedMatrix);
+      }
+    }
+    lowCloudsInst.instanceMatrix.needsUpdate = true;
+    lowCloudsInst.computeBoundingSphere();
+    lowCloudsInst.matrixAutoUpdate = false;
+    lowCloudsInst.frustumCulled = false;
+    lowCloudsInst.visible = this.graphicsQuality === 'low' && this.activeMapId === 'sports_yard';
+    this.lowCloudMat = lowCloudMat;
+    this.lowCloudsInstanced = lowCloudsInst;
+    this.scene.add(lowCloudsInst);
+    this.arenaDisposables.push(lowCloudGeo, lowCloudMat);
   }
 
   /**
@@ -985,10 +1083,16 @@ export class BackstabberEngine {
     const isOasis = this.activeMapId === 'sunken_oasis';
     const isLow = this.graphicsQuality === 'low';
 
-    // Lock puffy spherical clouds strictly to Sports Yard (hidden in Sunken Oasis & Low mode)
+    // Lock puffy spherical clouds strictly to Sports Yard (1-draw-call InstancedMesh in Low mode)
     this.sportsYardCloudsGroup.visible = this.activeMapId === 'sports_yard' && !isLow;
+    if (this.lowCloudsInstanced) {
+      this.lowCloudsInstanced.visible = this.activeMapId === 'sports_yard' && isLow;
+    }
     if (this.skyDomeMesh) {
       this.skyDomeMesh.visible = !isLow;
+    }
+    if (this.lowSkyDomeMesh) {
+      this.lowSkyDomeMesh.visible = isLow;
     }
 
     // Fit shadow frustum cleanly to each map's architecture
@@ -1004,39 +1108,87 @@ export class BackstabberEngine {
 
     if (enabled) {
       // Deep midnight-blue sky dome, dark twilight fog, and soft moonlit periwinkle-blue clouds
-      this.scene.background = new THREE.Color(0x050b1c);
+      this.scene.background = new THREE.Color(isLow ? 0x13264a : 0x050b1c);
       this.scene.fog = isLow ? null : new THREE.FogExp2(0x0c1633, isOasis ? 0.01 : 0.012);
       this.skyMat.map = this.nightSkyTex;
       this.skyMat.needsUpdate = true;
+      if (this.lowSkyMat) {
+        (this.lowSkyMat.uniforms.topColor.value as THREE.Color).setHex(0x050b1c);
+        (this.lowSkyMat.uniforms.midColor.value as THREE.Color).setHex(0x0d1c3e);
+        (this.lowSkyMat.uniforms.bottomColor.value as THREE.Color).setHex(0x1f3a6d);
+      }
 
       this.cloudMat.color.setHex(0x5a7cc4);
       this.cloudMat.emissive.setHex(0x2b4580);
       this.cloudMat.emissiveIntensity = 0.55;
+      if (this.lowCloudMat) {
+        this.lowCloudMat.color.setHex(0x698dd4);
+        this.lowCloudMat.emissive.setHex(0x2d4885);
+        this.lowCloudMat.emissiveIntensity = 0.55;
+      }
 
-      // High-contrast night lighting: balanced twilight hemisphere + cool moonlight + subtle warm bounce
-      this.hemiLight.color.setHex(0x28437d);
-      this.hemiLight.groundColor.setHex(0x162445);
-      this.hemiLight.intensity = 0.42;
+      if (isLow) {
+        // Boost moonlight & hemisphere bounce in Low Night mode (zero PointLights/env/tonemap)
+        // so walls, stairs, cover, and enemy silhouettes remain crisp on both maps.
+        if (isOasis) {
+          this.hemiLight.color.setHex(0x6b93e6);
+          this.hemiLight.groundColor.setHex(0x4e4238);
+          this.hemiLight.intensity = 1.04;
 
-      this.sunLight.color.setHex(0x7ca6f7);
-      this.sunLight.intensity = 0.58;
-      this.sunLight.position.set(20, 34, -28);
+          this.sunLight.color.setHex(0xaac8ff);
+          this.sunLight.intensity = 1.24;
+          this.sunLight.position.set(24, 34, -24);
 
-      this.bounceFill.color.setHex(0xffe0a8);
-      this.bounceFill.intensity = 0.18;
+          this.bounceFill.color.setHex(0xffe0aa);
+          this.bounceFill.intensity = 0.34;
+        } else {
+          this.hemiLight.color.setHex(0x567ed6);
+          this.hemiLight.groundColor.setHex(0x2c3c5e);
+          this.hemiLight.intensity = 0.92;
+
+          this.sunLight.color.setHex(0x9ac0ff);
+          this.sunLight.intensity = 1.12;
+          this.sunLight.position.set(20, 34, -28);
+
+          this.bounceFill.color.setHex(0xffe0a8);
+          this.bounceFill.intensity = 0.28;
+        }
+      } else {
+        // High-contrast night lighting: balanced twilight hemisphere + cool moonlight + subtle warm bounce
+        this.hemiLight.color.setHex(0x28437d);
+        this.hemiLight.groundColor.setHex(0x162445);
+        this.hemiLight.intensity = 0.42;
+
+        this.sunLight.color.setHex(0x7ca6f7);
+        this.sunLight.intensity = 0.58;
+        this.sunLight.position.set(20, 34, -28);
+
+        this.bounceFill.color.setHex(0xffe0a8);
+        this.bounceFill.intensity = 0.18;
+      }
 
       this.scene.environmentIntensity = 0.18;
       this.renderer.toneMappingExposure = 1.0;
     } else if (isOasis) {
       // Sunken Oasis crisp golden-hour desert sunlight with deep warm ochre shadow contrast
-      this.scene.background = new THREE.Color(0x4a93d6);
+      this.scene.background = new THREE.Color(isLow ? 0xf5dec0 : 0x4a93d6);
       this.scene.fog = isLow ? null : new THREE.Fog(0xf5e0bc, 128, 270);
       this.skyMat.map = this.oasisDaySkyTex;
       this.skyMat.needsUpdate = true;
+      if (this.lowSkyMat) {
+        (this.lowSkyMat.uniforms.topColor.value as THREE.Color).setHex(0x3a84cc);
+        (this.lowSkyMat.uniforms.midColor.value as THREE.Color).setHex(0x88c1e8);
+        (this.lowSkyMat.uniforms.bottomColor.value as THREE.Color).setHex(0xf5dec0);
+      }
 
       this.cloudMat.color.setHex(0xfffaf2);
       this.cloudMat.emissive.setHex(0xfff3de);
       this.cloudMat.emissiveIntensity = 0.14;
+      if (this.lowCloudMat) {
+        this.lowCloudMat.color.setHex(0xfffaf2);
+        this.lowCloudMat.emissive.setHex(0xfff3de);
+        this.lowCloudMat.emissiveIntensity = 0.24;
+      }
 
       // Balanced ambient/bounce fill so sunlit sand vs shaded ochre shadows stay crisp without crushing backlit palms
       this.hemiLight.color.setHex(0xaad4ff);
@@ -1057,14 +1209,24 @@ export class BackstabberEngine {
       this.renderer.toneMappingExposure = 1.04;
     } else {
       // Sports Yard rich golden-afternoon sky, crisp atmospheric fog, warm sunlit clouds, and deep cool shadow contrast
-      this.scene.background = new THREE.Color(0x4aa3f0);
+      this.scene.background = new THREE.Color(isLow ? 0xdbf0ff : 0x4aa3f0);
       this.scene.fog = isLow ? null : new THREE.FogExp2(0xdceeff, 0.0065);
       this.skyMat.map = this.daySkyTex;
       this.skyMat.needsUpdate = true;
+      if (this.lowSkyMat) {
+        (this.lowSkyMat.uniforms.topColor.value as THREE.Color).setHex(0x328be6);
+        (this.lowSkyMat.uniforms.midColor.value as THREE.Color).setHex(0x7ac3f7);
+        (this.lowSkyMat.uniforms.bottomColor.value as THREE.Color).setHex(0xe2f2ff);
+      }
 
       this.cloudMat.color.setHex(0xfffaf2);
       this.cloudMat.emissive.setHex(0xfff3de);
       this.cloudMat.emissiveIntensity = 0.14;
+      if (this.lowCloudMat) {
+        this.lowCloudMat.color.setHex(0xfffaf2);
+        this.lowCloudMat.emissive.setHex(0xfff3de);
+        this.lowCloudMat.emissiveIntensity = 0.24;
+      }
 
       this.hemiLight.color.setHex(0xfff1dc);
       this.hemiLight.groundColor.setHex(0x3b5984);
@@ -2806,6 +2968,10 @@ export class BackstabberEngine {
       this.updateParticles(dt, nowPerf);
     }
 
+    if (this.lowSkyDomeMesh?.visible) {
+      this.lowSkyDomeMesh.position.set(this.camera.position.x, 0, this.camera.position.z);
+    }
+
     this.renderer.render(this.scene, this.camera);
 
     this.perfFrameCount++;
@@ -2902,6 +3068,7 @@ export class BackstabberEngine {
     for (const m of this.smokePaletteMats) m.dispose();
     for (const m of this.smokeLowPaletteMats) m.dispose();
     for (const d of this.arenaDisposables) d.dispose();
+    this.lowCloudsInstanced?.dispose();
 
     this.audio.dispose();
     this.renderer.dispose();

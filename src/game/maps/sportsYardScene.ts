@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ARENA_WALLS } from '../../shared/arena.ts';
 import { GAME_CONSTANTS } from '../../shared/types.ts';
 import type { ArenaMapInstance, GraphicsQuality, MapSceneOptions } from './types.ts';
@@ -505,6 +506,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   }> = [];
   const nightBumperMats: Array<{ mat: THREE.MeshStandardMaterial; emissiveHex: number }> = [];
   const nightFloodLights: THREE.PointLight[] = [];
+  const nightMedHighOnlyObjects: THREE.Object3D[] = [];
   const ownedTextures: THREE.Texture[] = [];
 
   let nightMode = false;
@@ -1105,6 +1107,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
 
     // Night-only glowing bulbs & additive halo (hidden in Day Mode so towers look naturally unlit)
     const nightHeadGlow = new THREE.Group();
+    nightHeadGlow.name = 'sports_yard:night_head_glow';
     nightHeadGlow.visible = false;
 
     for (let col = 0; col < 4; col++) {
@@ -1151,6 +1154,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     beamMesh.visible = false;
     nightGroup.add(beamMesh);
     nightFloodBeams.push(beamMesh);
+    nightMedHighOnlyObjects.push(beamMesh);
 
     if (pointLight) {
       const fillLight = new THREE.PointLight(0xffcf82, pointLight.intensity, pointLight.distance, 1.45);
@@ -1189,6 +1193,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     pool.visible = false;
     nightGroup.add(pool);
     nightFloorPools.push(pool);
+    nightMedHighOnlyObjects.push(pool);
   }
 
   // Clearly Visible Draped Festival String Lights slightly INSIDE/ABOVE the perimeter fence
@@ -1247,6 +1252,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     const wireGeo = new THREE.BufferGeometry().setFromPoints(wirePoints);
     const wireLine = new THREE.Line(wireGeo, wireMat);
     nightGroup.add(wireLine);
+    nightMedHighOnlyObjects.push(wireLine);
 
     for (let swag = 0; swag < swagsPerSide; swag++) {
       for (let b = 1; b <= bulbsPerSwag; b++) {
@@ -1269,6 +1275,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
         haloSprite.scale.set(1.28, 1.28, 1);
         haloSprite.renderOrder = 3;
         nightGroup.add(haloSprite);
+        nightMedHighOnlyObjects.push(haloSprite);
 
         bulbIdx++;
       }
@@ -1286,6 +1293,9 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   // ---------------------------------------------------------------------------
   const parkPerimeterGroup = new THREE.Group();
   parkPerimeterGroup.name = 'sports_yard:park_perimeter';
+  const parkDecorGroup = new THREE.Group();
+  parkDecorGroup.name = 'sports_yard:park_decor';
+  parkPerimeterGroup.add(parkDecorGroup);
 
   const parkTrunkDayHex = 0x7c5836;
   const parkTrunkNightHex = 0x3b2c22;
@@ -1413,7 +1423,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     sidePuff.rotation.y = 1.4;
     tree.add(sidePuff);
 
-    parkPerimeterGroup.add(tree);
+    parkDecorGroup.add(tree);
   }
 
   // Trimmed Low-Poly Hedges arranged neatly along outer corners & sides outside the fence/bleachers
@@ -1449,7 +1459,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
       hedge.add(tuft);
     }
 
-    parkPerimeterGroup.add(hedge);
+    parkDecorGroup.add(hedge);
   };
 
   // Neat side hedge runs between the bleachers (±11) and corner floodlights (±25.6)
@@ -1699,6 +1709,83 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   root.add(parkPerimeterGroup);
 
   // ---------------------------------------------------------------------------
+  // 3c. Low-Tier Merged Backdrop Geometry (bleachers + floodlight towers + trees/hedges)
+  // Collapses ~430 individual draw calls into ~16 merged meshes strictly for Low mode.
+  // ---------------------------------------------------------------------------
+  root.updateMatrixWorld(true);
+
+  const normalizeGeoForMerge = (src: THREE.BufferGeometry, worldMatrix: THREE.Matrix4): THREE.BufferGeometry => {
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    g.applyMatrix4(worldMatrix);
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal') {
+        g.deleteAttribute(key);
+      }
+    }
+    return g;
+  };
+
+  const lowBackdropGroup = new THREE.Group();
+  lowBackdropGroup.name = 'sports_yard:low_backdrop';
+  lowBackdropGroup.visible = false;
+
+  const backdropBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const collectGroupMeshes = (
+    container: THREE.Object3D,
+    skipNames: Set<string> = new Set(),
+  ): void => {
+    container.traverse((obj) => {
+      if (skipNames.has(obj.name)) return;
+      let ancestor: THREE.Object3D | null = obj.parent;
+      while (ancestor && ancestor !== container) {
+        if (skipNames.has(ancestor.name)) return;
+        ancestor = ancestor.parent;
+      }
+      if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
+      if (Array.isArray(obj.material)) return;
+      const list = backdropBuckets.get(obj.material) ?? [];
+      list.push(normalizeGeoForMerge(obj.geometry, obj.matrixWorld));
+      backdropBuckets.set(obj.material, list);
+    });
+  };
+
+  collectGroupMeshes(bleachersGroup);
+  collectGroupMeshes(floodTowersGroup, new Set(['sports_yard:night_head_glow']));
+  collectGroupMeshes(parkDecorGroup);
+
+  for (const [mat, geos] of backdropBuckets) {
+    if (geos.length === 0) continue;
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    lowBackdropGroup.add(mesh);
+  }
+  root.add(lowBackdropGroup);
+
+  // Merge the 64 night floodlight bulb cells into 1 draw call for Low Night Mode
+  let lowNightFloodBulbsMesh: THREE.Mesh | null = null;
+  const bulbGeos: THREE.BufferGeometry[] = [];
+  for (const glowGroup of nightTowerGlowGroups) {
+    glowGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && !(obj instanceof THREE.InstancedMesh)) {
+        bulbGeos.push(normalizeGeoForMerge(obj.geometry, obj.matrixWorld));
+      }
+    });
+  }
+  if (bulbGeos.length > 0) {
+    const mergedBulbs = mergeGeometries(bulbGeos, false);
+    for (const g of bulbGeos) g.dispose();
+    if (mergedBulbs) {
+      lowNightFloodBulbsMesh = new THREE.Mesh(mergedBulbs, floodBulbMat);
+      lowNightFloodBulbsMesh.visible = false;
+      root.add(lowNightFloodBulbsMesh);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 4. Map Lifecycle Methods (setNightMode, setGraphicsTier, update, dispose)
   // ---------------------------------------------------------------------------
   const stdToLambert = new Map<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial>();
@@ -1708,6 +1795,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
   let dasherLambertMat: THREE.MeshLambertMaterial | null = null;
   let fenceLambertMat: THREE.MeshLambertMaterial | null = null;
   let steelPostLambertMat: THREE.MeshLambertMaterial | null = null;
+  const syncedColorMaterials: THREE.MeshStandardMaterial[] = [];
 
   const ensureLambertMaterials = (): void => {
     if (stdToLambert.size > 0) return;
@@ -1725,6 +1813,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
         transparent: std.transparent,
         alphaTest: std.alphaTest,
         side: std.side,
+        flatShading: std.flatShading,
       });
       stdToLambert.set(std, lam);
       lambertToStd.set(lam, std);
@@ -1740,6 +1829,26 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     registerLambert(rubberBaseMat);
     for (const pm of pastelMats) registerLambert(pm);
     for (const bm of pastelBumperMats) registerLambert(bm);
+
+    // Bleachers, floodlight towers, park trees/hedges & outer perimeter bushes
+    registerLambert(frameMat);
+    for (const bm of benchMats) registerLambert(bm);
+    registerLambert(towerSteelMat);
+    registerLambert(towerAccentMat);
+    registerLambert(towerConcreteMat);
+    registerLambert(hoodDarkMat);
+    registerLambert(unlitLampFaceMat);
+    for (const m of [
+      parkTrunkMat,
+      ...parkTreeMats,
+      parkHedgeMat,
+      hedgeCurbMat,
+      outerHedgeWallMat,
+    ]) {
+      registerLambert(m);
+      syncedColorMaterials.push(m);
+    }
+    registerLambert(outerBushMat);
   };
 
   const syncLambertNightState = (): void => {
@@ -1758,6 +1867,12 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }
     if (steelPostLambertMat) {
       steelPostLambertMat.color.copy(steelPostMat.color);
+    }
+    for (const m of syncedColorMaterials) {
+      const lam = stdToLambert.get(m);
+      if (lam) {
+        lam.color.copy(m.color);
+      }
     }
     for (const pm of pastelMats) {
       const lam = stdToLambert.get(pm);
@@ -1825,19 +1940,27 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
 
     syncLambertNightState();
 
-    const showNightFX = enabled && graphicsTier !== 'low';
-    nightGroup.visible = showNightFX;
+    const isLow = graphicsTier === 'low';
+    const showHighNightFX = enabled && !isLow;
+    // Keep bulbsInstanced lit in Low Night Mode (1 draw call), hide heavy additive beams/pools/halos/wires
+    nightGroup.visible = enabled;
+    for (const obj of nightMedHighOnlyObjects) {
+      obj.visible = showHighNightFX;
+    }
     for (const glowGroup of nightTowerGlowGroups) {
-      glowGroup.visible = showNightFX;
+      glowGroup.visible = showHighNightFX;
+    }
+    if (lowNightFloodBulbsMesh) {
+      lowNightFloodBulbsMesh.visible = enabled && isLow;
     }
     for (const light of nightFloodLights) {
-      light.visible = showNightFX;
+      light.visible = showHighNightFX;
     }
     for (const beam of nightFloodBeams) {
-      beam.visible = showNightFX;
+      beam.visible = showHighNightFX;
     }
     for (const pool of nightFloorPools) {
-      pool.visible = showNightFX;
+      pool.visible = showHighNightFX;
     }
   };
 
@@ -1851,11 +1974,13 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     outerHedgeWallInstanced.receiveShadow = receiveShadow;
     outerBushInstanced.receiveShadow = receiveShadow;
 
-    // Decorative props hidden strictly in Low mode (playable court & cover untouched)
+    // Low mode swaps unmerged bleachers/towers/trees for pre-merged backdrop meshes (banners stay hidden)
     bleachersGroup.visible = !isLow;
     bannersGroup.visible = !isLow;
-    parkPerimeterGroup.visible = !isLow;
     floodTowersGroup.visible = !isLow;
+    parkDecorGroup.visible = !isLow;
+    parkPerimeterGroup.visible = true;
+    lowBackdropGroup.visible = isLow;
 
     // Anisotropy reduction strictly in Low mode
     const targetAniso = isLow ? 1 : Math.max(1, maxAnisotropy);
@@ -1869,7 +1994,7 @@ export function createSportsYardScene(options: MapSceneOptions = {}): ArenaMapIn
     }
 
     root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh) || obj instanceof THREE.InstancedMesh) return;
+      if (!(obj instanceof THREE.Mesh)) return;
       if (isLow) {
         if (obj.material instanceof THREE.MeshStandardMaterial) {
           const lam = stdToLambert.get(obj.material);
