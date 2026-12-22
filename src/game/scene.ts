@@ -108,7 +108,6 @@ export interface EngineCallbacks {
   initialNightMode?: boolean;
   initialMapId?: ArenaMapId;
   initialGraphicsQuality?: GraphicsQuality;
-  onGraphicsQualityAutoChange?: (quality: GraphicsQuality) => void;
 }
 
 function detectSoftwareGl(): boolean {
@@ -388,9 +387,6 @@ export class BackstabberEngine {
   private customMap: CustomMapInstance | null = null;
   private currentNightMode = false;
   private graphicsQuality: GraphicsQuality = 'high';
-  private lowFpsStreakSec = 0;
-  private autoDownHighToMedDone = false;
-  private autoDownMedToLowDone = false;
 
   // Lifecycle & loop
   private disposed = false;
@@ -658,7 +654,6 @@ export class BackstabberEngine {
    */
   public setGraphicsQuality(quality: GraphicsQuality): void {
     this.graphicsQuality = quality;
-    this.lowFpsStreakSec = 0;
     const isLow = quality === 'low';
     const prevShadowEnabled = this.renderer.shadowMap.enabled;
 
@@ -2985,28 +2980,6 @@ export class BackstabberEngine {
         console.log(
           `[PERF] map=${this.activeMapId} mode=${this.currentNightMode ? 'night' : 'day'} gfx=${this.graphicsQuality} | FPS: ${fps} | calls: ${calls} | tris: ${triangles} | geos: ${geometries} | tex: ${textures}`,
         );
-      }
-
-      if (this.activePlaying) {
-        if (fps < 28) {
-          this.lowFpsStreakSec += elapsed / 1000;
-          if (this.lowFpsStreakSec >= 4) {
-            this.lowFpsStreakSec = 0;
-            if (this.graphicsQuality === 'high' && !this.autoDownHighToMedDone) {
-              this.autoDownHighToMedDone = true;
-              this.setGraphicsQuality('medium');
-              this.callbacks.onGraphicsQualityAutoChange?.('medium');
-            } else if (this.graphicsQuality === 'medium' && !this.autoDownMedToLowDone) {
-              this.autoDownMedToLowDone = true;
-              this.setGraphicsQuality('low');
-              this.callbacks.onGraphicsQualityAutoChange?.('low');
-            }
-          }
-        } else {
-          this.lowFpsStreakSec = 0;
-        }
-      } else {
-        this.lowFpsStreakSec = 0;
       }
 
       this.perfFrameCount = 0;

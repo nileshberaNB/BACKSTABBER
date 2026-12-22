@@ -126,7 +126,6 @@ export default function App() {
   const [canPunchDisplace, setCanPunchDisplace] = useState(false);
   const [webglLost, setWebglLost] = useState(false);
   const [isSoftwareGl, setIsSoftwareGl] = useState(false);
-  const [autoQualityToast, setAutoQualityToast] = useState<string | null>(null);
   const [uiNow, setUiNow] = useState(() => Date.now());
   const [codeLockoutUntil, setCodeLockoutUntil] = useState<number>(0);
 
@@ -155,7 +154,6 @@ export default function App() {
   const feedbackTimerRef = useRef<number | null>(null);
   const decoyRevealRef = useRef<DecoyRevealBanner | null>(decoyReveal);
   const decoyRevealTimerRef = useRef<number | null>(null);
-  const autoQualityToastTimerRef = useRef<number | null>(null);
   const reconnectSessionRef = useRef<ReconnectSession | null>(readStoredReconnectSession());
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef<number>(0);
@@ -795,24 +793,6 @@ export default function App() {
       initialNightMode: nightModeRef.current,
       initialMapId: selectedMapRef.current,
       initialGraphicsQuality: graphicsQualityRef.current,
-      onGraphicsQualityAutoChange: (nextQuality) => {
-        graphicsQualityRef.current = nextQuality;
-        setGraphicsQuality(nextQuality);
-        try {
-          window.localStorage.setItem('backstabber_graphics_quality', nextQuality);
-        } catch {
-          // Ignore storage errors
-        }
-        const label = nextQuality === 'low' ? 'Low' : nextQuality === 'medium' ? 'Mid' : 'High';
-        setAutoQualityToast(`Low FPS detected — switched to ${label} Graphics`);
-        if (autoQualityToastTimerRef.current !== null) {
-          window.clearTimeout(autoQualityToastTimerRef.current);
-        }
-        autoQualityToastTimerRef.current = window.setTimeout(() => {
-          autoQualityToastTimerRef.current = null;
-          setAutoQualityToast(null);
-        }, 4500);
-      },
     });
 
     engineRef.current = engine;
@@ -823,10 +803,6 @@ export default function App() {
       if (decoyRevealTimerRef.current !== null) {
         window.clearTimeout(decoyRevealTimerRef.current);
         decoyRevealTimerRef.current = null;
-      }
-      if (autoQualityToastTimerRef.current !== null) {
-        window.clearTimeout(autoQualityToastTimerRef.current);
-        autoQualityToastTimerRef.current = null;
       }
       if (tutorialClearTimerRef.current !== null) {
         window.clearTimeout(tutorialClearTimerRef.current);
@@ -1553,15 +1529,6 @@ export default function App() {
           onPlayAgain={handlePlayAgain}
           onMainMenu={handleLeaveToMenu}
         />
-      )}
-
-      {/* Auto Graphics Step-Down Notice */}
-      {autoQualityToast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4">
-          <div className="px-4 py-2 rounded-full bg-slate-900/90 text-amber-200 border border-amber-400/60 shadow-lg text-xs font-extrabold tracking-wide whitespace-nowrap">
-            {autoQualityToast}
-          </div>
-        </div>
       )}
     </div>
   );
