@@ -4,6 +4,8 @@ export interface AgentAvatar {
   group: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
+  leftKnee: THREE.Group;
+  rightKnee: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
   backPlateMat: THREE.MeshBasicMaterial;
@@ -635,12 +637,14 @@ export function createAgentAvatar(
   const laceBarGeo = trackGeo(new THREE.BoxGeometry(0.092, 0.012, 0.015));
   const sideStripeGeo = trackGeo(new THREE.BoxGeometry(0.008, 0.022, 0.082));
 
-  // 2. Chunky Articulated Legs with Athletic Shorts & Sculpted Team Sneakers (grounded cleanly at y = 0)
+  const kneeCapGeo = trackGeo(new THREE.SphereGeometry(0.102, 10, 8));
+
+  // 2. Chunky Articulated Legs with Athletic Shorts, Knee Cap & Sculpted Team Sneakers (grounded cleanly at y = 0)
   const buildLeg = (xOffset: number): { hip: THREE.Group; knee: THREE.Group } => {
     const pivot = new THREE.Group();
     pivot.position.set(xOffset, 0.68, 0);
 
-    // Sporty short leg
+    // Sporty short leg (thigh)
     const shortLeg = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.115, 0.105, 0.28, 12)),
       shortsMat,
@@ -657,10 +661,16 @@ export function createAgentAvatar(
     shortStripe.position.set(xOffset > 0 ? 0.105 : -0.105, -0.14, 0);
     pivot.add(shortStripe);
 
-    // Articulated knee sub-pivot for natural stride bend
+    // Articulated knee sub-pivot for natural backward stride bend (-X rotation)
     const kneePivot = new THREE.Group();
     kneePivot.position.set(0, -0.28, 0);
     pivot.add(kneePivot);
+
+    // Rounded knee cap sphere matching thigh/shorts material so no gap appears when bent
+    const kneeCap = new THREE.Mesh(kneeCapGeo, shortsMat);
+    kneeCap.scale.set(1.0, 0.85, 1.0);
+    kneeCap.castShadow = !isDecoy;
+    kneePivot.add(kneeCap);
 
     // Calf + crisp white athletic crew sock
     const calf = new THREE.Mesh(
@@ -1312,6 +1322,10 @@ varying float vGlitchY;`,
   let decoyStartTime = -1;
   let prevTimeSec = -1;
   let smoothTurnRate = 0;
+  let smoothMoveWeight = 0;
+  let smoothStrafeActive = 0;
+  let smoothLeftKnee = 0.05;
+  let smoothRightKnee = 0.05;
 
   const setBackplateCode = (code: string) => {
     if (code === MASKED_BACK_CODE) {
@@ -1340,6 +1354,8 @@ varying float vGlitchY;`,
     group,
     leftLeg,
     rightLeg,
+    leftKnee,
+    rightKnee,
     leftArm,
     rightArm,
     backPlateMat,
@@ -1370,172 +1386,216 @@ varying float vGlitchY;`,
       prevTimeSec = timeSec;
       smoothTurnRate = THREE.MathUtils.damp(smoothTurnRate, turnRate, 11, dt);
 
-      // 1. Directional velocity decomposition & smooth Idle-to-Run blending
+      // 1. Directional velocity decomposition & smooth Idle-to-Walk/Run/Strafe blending
+      const maxRunSpeed = 5.2;
       const rawDirLen = Math.hypot(fwdNorm, strafeNorm);
-      const moveMag = Math.min(1.25, rawDirLen);
+      const actualSpeed = Math.max(Math.abs(speedNorm), rawDirLen) * maxRunSpeed;
+      const forwardSpeed = fwdNorm * maxRunSpeed;
+      const strafeSpeed = strafeNorm * maxRunSpeed;
+      const speedFactor = THREE.MathUtils.clamp(actualSpeed / maxRunSpeed, 0, 1);
+
       const dirLen = Math.max(0.001, rawDirLen);
       const fwdRatio = fwdNorm / dirLen;
       const strafeRatio = strafeNorm / dirLen;
       const fwdWeight = Math.abs(fwdRatio);
       const strafeWeight = Math.abs(strafeRatio);
+      const fwdBlend = fwdRatio * fwdRatio;
+      const strafeBlend = strafeRatio * strafeRatio;
 
-      const clampedSpeed = THREE.MathUtils.clamp(Math.max(speedNorm, moveMag), 0, 1.3);
-      const rawRun = THREE.MathUtils.clamp((clampedSpeed - 0.06) / 0.48, 0, 1);
-      const runWeight = rawRun * rawRun * (3 - 2 * rawRun);
-      const idleWeight = 1 - runWeight;
-      const strideAmp = runWeight * THREE.MathUtils.clamp(0.5 + moveMag * 0.52, 0.5, 1.18);
-      const fwdStrideScale = fwdRatio >= 0 ? 1.0 : 0.72;
-      const fwdAmp = strideAmp * fwdWeight * fwdStrideScale;
-      const strafeAmp = runWeight * strafeWeight * Math.min(1.15, 0.45 + moveMag * 0.6);
+      const targetMoveWeight =
+        actualSpeed < 0.15 ? 0 : THREE.MathUtils.smoothstep(actualSpeed, 0.12, 0.95);
+      smoothMoveWeight = THREE.MathUtils.damp(smoothMoveWeight, targetMoveWeight, 14, dt);
+      const idleWeight = 1 - smoothMoveWeight;
+
+      const targetStrafeActive =
+        Math.abs(strafeSpeed) > 0.35
+          ? THREE.MathUtils.smoothstep(Math.abs(strafeSpeed), 0.3, 1.05)
+          : 0;
+      smoothStrafeActive = THREE.MathUtils.damp(smoothStrafeActive, targetStrafeActive, 14, dt);
+
+      const strideScale = 0.45 + 0.55 * speedFactor;
+      const fwdStrideScale = fwdRatio >= 0 ? 1.0 : 0.78;
+      const fwdAmp = smoothMoveWeight * fwdWeight * strideScale * fwdStrideScale;
+      const strafeAmp =
+        Math.max(smoothMoveWeight * strafeWeight, smoothStrafeActive * 0.85) *
+        (0.55 + 0.45 * speedFactor);
 
       const t = timeSec + idlePhaseOffset;
       const s = Math.sin(phase);
-      const c = Math.cos(phase);
-      const sStrafe = Math.sin(phase * 1.28);
+      const sStrafe = Math.sin(phase * 1.35);
 
-      // 2. Organic Idle breathing, weight shift & relaxed look-around
-      const breath = Math.sin(t * 2.4);
-      const idleBreathY = (breath * 0.5 + 0.5) * 0.024 * idleWeight;
-      const idleSway = Math.sin(t * 1.3) * 0.011 * idleWeight;
-      const idleTorsoYaw = Math.sin(t * 0.82) * 0.036 * idleWeight;
+      // 2. Relaxed Idle breathing (~1.8 rad/s), gentle weight shift & look-around
+      const breath = Math.sin(t * 1.8);
+      const idleBreathY = (breath * 0.5 + 0.5) * 0.022 * idleWeight;
+      const idleSway = Math.sin(t * 1.15) * 0.01 * idleWeight;
+      const idleTorsoYaw = Math.sin(t * 0.82) * 0.03 * idleWeight;
       const idleHeadYaw =
-        (Math.sin(t * 1.1) * 0.085 + Math.sin(t * 0.46) * 0.04) * idleWeight;
+        (Math.sin(t * 1.05) * 0.075 + Math.sin(t * 0.46) * 0.035) * idleWeight;
 
       // Subtle chest breathing expansion on hoodie (keeps backplate crisp and undistorted)
-      const chestBreath = 1 + breath * 0.025 * idleWeight;
+      const chestBreath = 1 + breath * 0.022 * idleWeight;
       const invBreath = 1 / Math.sqrt(chestBreath);
-      hoodieBody.scale.set(1.12 * invBreath, 1.0 * chestBreath, 0.84 * (1 + breath * 0.018 * idleWeight));
-
-      // 3. Directional bounce, upright/subtle torso pitch, counter-twist & clamped banking
-      const fwdBounce = Math.abs(s) * 0.09 * fwdWeight;
-      const strafeBounce = Math.abs(sStrafe) * 0.046 * strafeWeight;
-      const walkBounce =
-        (fwdBounce + strafeBounce) * runWeight * Math.min(1.12, 0.72 + moveMag * 0.32);
-      bodyGroup.position.y = walkBounce + idleBreathY;
-      bodyGroup.rotation.z = 0;
-
-      // Subtle forward (-Z) sprint lean (~0.07 rad max) & very light backpedal pitch (~0.03 rad)
-      const torsoPitch = THREE.MathUtils.clamp(
-        fwdRatio >= 0
-          ? -0.07 * fwdRatio * moveMag * runWeight
-          : 0.03 * Math.abs(fwdRatio) * moveMag * runWeight,
-        -0.08,
-        0.035,
+      hoodieBody.scale.set(
+        1.12 * invBreath,
+        1.0 * chestBreath,
+        0.84 * (1 + breath * 0.016 * idleWeight),
       );
 
-      // Keep upper torso & 5-digit backplate upright and crisp (hard-clamped to +-0.055 rad)
-      const torsoTwist = s * 0.14 * fwdAmp;
-      const turnBank = THREE.MathUtils.clamp(-smoothTurnRate * 0.042, -0.045, 0.045);
-      const strafeBank = THREE.MathUtils.clamp(-strafeRatio * moveMag * 0.024 * runWeight, -0.03, 0.03);
+      // 3. Arcade stride bounce (grounded soles), forward/back pitch lean, side bank & counter-twist
+      const fwdBounce = (Math.abs(s) * 0.075 - 0.03) * speedFactor * smoothMoveWeight;
+      const strafeBounce = (Math.abs(sStrafe) * 0.045 - 0.016) * strafeAmp;
+      bodyGroup.position.y = fwdBlend * fwdBounce + strafeBlend * strafeBounce + idleBreathY;
+      bodyGroup.rotation.z = 0;
+
+      // Forward (-Z) sprint lean (~0.105 rad) & slight backward lean (+Z) when backpedaling
+      const torsoPitch = THREE.MathUtils.clamp(
+        fwdNorm >= 0
+          ? -0.105 * THREE.MathUtils.clamp(fwdNorm, 0, 1.1) * smoothMoveWeight
+          : 0.055 * THREE.MathUtils.clamp(-fwdNorm, 0, 1) * smoothMoveWeight,
+        -0.12,
+        0.065,
+      );
+
+      // Counter-rotating torso yaw twist (+-0.085 rad) & side bank/roll (+-0.06 rad while strafing)
+      const torsoTwist = s * 0.085 * fwdAmp;
+      const turnBank = THREE.MathUtils.clamp(-smoothTurnRate * 0.032, -0.035, 0.035);
+      const strafeBank = THREE.MathUtils.clamp(
+        -strafeRatio * Math.max(speedFactor, smoothStrafeActive * 0.65) * 0.06 * smoothMoveWeight,
+        -0.065,
+        0.065,
+      );
 
       torsoGroup.rotation.x = torsoPitch;
       torsoGroup.rotation.y = idleTorsoYaw + torsoTwist;
       torsoGroup.rotation.z = THREE.MathUtils.clamp(
         idleSway +
           s * 0.014 * fwdAmp +
-          turnBank * (0.45 + 0.55 * runWeight) +
+          turnBank * (0.4 + 0.6 * smoothMoveWeight) +
           strafeBank,
-        -0.055,
-        0.055,
+        -0.075,
+        0.075,
       );
 
-      // Slightly angle hips/legs toward strafe direction while torso & backplate stay straight
-      const hipStrafeYaw = -strafeRatio * 0.2 * strafeAmp;
-      pelvis.position.x = Math.sin(t * 1.3) * 0.014 * idleWeight;
-      pelvis.rotation.y = -s * 0.11 * fwdAmp + hipStrafeYaw;
+      // Counter-rotate pelvis/hips opposite the upper torso yaw & angle toward strafe direction
+      const hipStrafeYaw = -strafeRatio * 0.22 * strafeAmp;
+      pelvis.position.x = Math.sin(t * 1.15) * 0.012 * idleWeight;
+      pelvis.rotation.y = -s * 0.075 * fwdAmp + hipStrafeYaw;
       pelvis.rotation.z = THREE.MathUtils.clamp(
-        s * 0.015 * fwdAmp - strafeRatio * 0.012 * strafeAmp,
-        -0.03,
-        0.03,
+        s * 0.014 * fwdAmp - strafeRatio * 0.018 * strafeAmp,
+        -0.035,
+        0.035,
       );
 
-      // 4. Directional leg locomotion: front-to-back stride + tight athletic side-shuffle
-      leftLeg.rotation.x = s * 0.78 * fwdAmp;
-      rightLeg.rotation.x = -s * 0.78 * fwdAmp;
+      // 4. Directional leg locomotion: front-to-back stride + active lateral side-shuffle
+      leftLeg.rotation.x = s * 0.8 * fwdAmp + sStrafe * 0.14 * strafeAmp * strafeBlend;
+      rightLeg.rotation.x = -s * 0.8 * fwdAmp - sStrafe * 0.14 * strafeAmp * strafeBlend;
 
-      // Crisp athletic side-shuffle capped at ~0.27 rad (no wide rocking waddle)
+      // Crisp athletic side-shuffle (abduction/adduction + step lift)
       leftLeg.rotation.z = THREE.MathUtils.clamp(
-        (-0.08 - Math.max(0, -sStrafe) * 0.19 + Math.max(0, sStrafe) * 0.06) * strafeAmp,
-        -0.28,
-        0.05,
+        (-0.06 - Math.max(0, -sStrafe) * 0.26 + Math.max(0, sStrafe) * 0.05) * strafeAmp,
+        -0.34,
+        0.04,
       );
       rightLeg.rotation.z = THREE.MathUtils.clamp(
-        (0.08 + Math.max(0, sStrafe) * 0.19 - Math.max(0, -sStrafe) * 0.06) * strafeAmp,
-        -0.05,
-        0.28,
+        (0.06 + Math.max(0, sStrafe) * 0.26 - Math.max(0, -sStrafe) * 0.05) * strafeAmp,
+        -0.04,
+        0.34,
       );
 
       leftLeg.rotation.y = hipStrafeYaw;
       rightLeg.rotation.y = hipStrafeYaw;
 
-      // Crisp vertical step clearance during side-shuffle
-      leftLeg.position.y = 0.68 + Math.max(0, -sStrafe) * 0.065 * strafeAmp;
-      rightLeg.position.y = 0.68 + Math.max(0, sStrafe) * 0.065 * strafeAmp;
+      // Vertical step clearance during side-shuffle
+      leftLeg.position.y = 0.68 + Math.max(0, -sStrafe) * 0.075 * strafeAmp;
+      rightLeg.position.y = 0.68 + Math.max(0, sStrafe) * 0.075 * strafeAmp;
 
-      // Knee flexion synced to forward/reverse swing direction + side-shuffle foot lift
-      const phaseDir = fwdRatio >= 0 ? 1 : -1;
-      const leftFwdKnee =
-        -Math.max(0, -s * 0.65 * phaseDir + c * 0.55 * phaseDir + 0.22) *
-        0.72 *
-        runWeight *
-        fwdWeight *
-        fwdStrideScale;
-      const rightFwdKnee =
-        -Math.max(0, s * 0.65 * phaseDir - c * 0.55 * phaseDir + 0.22) *
-        0.72 *
-        runWeight *
-        fwdWeight *
-        fwdStrideScale;
-      const leftStrafeKnee = -Math.max(0, -sStrafe) * 0.34 * strafeAmp;
-      const rightStrafeKnee = -Math.max(0, sStrafe) * 0.34 * strafeAmp;
-      leftKnee.rotation.x = Math.max(-1.05, leftFwdKnee + leftStrafeKnee);
-      rightKnee.rotation.x = Math.max(-1.05, rightFwdKnee + rightStrafeKnee);
+      // 4b. Anatomically backward (-X) knee bend synced to each leg's stride phase
+      // Avatar forward is -Z, leg extends along -Y => negative X rotation bends shin backward toward +Z (heel/backpack)
+      const computeDirectionalKnee = (legPhase: number): number => {
+        if (fwdRatio >= 0) {
+          // Peak bend (~0.42 walk to ~1.06 sprint) on back-swing/lift (~5.16 rad), extends toward straight (~0.08-0.14) before foot-strike (~1.77 rad)
+          const lift = Math.pow(0.5 + 0.5 * Math.cos(legPhase - 5.16), 1.2);
+          const peakBend = THREE.MathUtils.lerp(0.42, 1.06, speedFactor);
+          const strikeBend = THREE.MathUtils.lerp(0.08, 0.14, speedFactor);
+          return strikeBend + (peakBend - strikeBend) * lift;
+        }
+        // Backpedal: softer defensive knee bend (~0.25-0.50 rad)
+        const liftBack = 0.5 + 0.5 * Math.cos(legPhase - 2.4);
+        const baseBack = THREE.MathUtils.lerp(0.24, 0.32, speedFactor);
+        const extraBack = THREE.MathUtils.lerp(0.11, 0.18, speedFactor);
+        return baseBack + extraBack * liftBack;
+      };
 
-      // 5. Directional athletic arm pump + natural counterbalance arms during strafes
-      const idleArmSway = Math.sin(t * 1.4) * 0.035 * idleWeight;
-      const strafeBalance = strafeWeight * Math.min(1.15, moveMag) * runWeight;
+      const leftFwdKnee = computeDirectionalKnee(phase);
+      const rightFwdKnee = computeDirectionalKnee(phase + Math.PI);
+      const strafeScaleKnee = 0.65 + 0.35 * speedFactor;
+      const leftStrafeKnee = (0.14 + Math.max(0, -sStrafe) * 0.26) * strafeScaleKnee;
+      const rightStrafeKnee = (0.14 + Math.max(0, sStrafe) * 0.26) * strafeScaleKnee;
+
+      const locKneeWeight = Math.max(smoothMoveWeight, smoothStrafeActive * strafeBlend);
+      const targetLeftKnee = THREE.MathUtils.clamp(
+        (1 - locKneeWeight) * 0.05 +
+          locKneeWeight * (fwdBlend * leftFwdKnee + strafeBlend * leftStrafeKnee),
+        0.04,
+        1.15,
+      );
+      const targetRightKnee = THREE.MathUtils.clamp(
+        (1 - locKneeWeight) * 0.05 +
+          locKneeWeight * (fwdBlend * rightFwdKnee + strafeBlend * rightStrafeKnee),
+        0.04,
+        1.15,
+      );
+
+      smoothLeftKnee = THREE.MathUtils.damp(smoothLeftKnee, targetLeftKnee, 20, dt);
+      smoothRightKnee = THREE.MathUtils.damp(smoothRightKnee, targetRightKnee, 20, dt);
+      leftKnee.rotation.x = -THREE.MathUtils.clamp(smoothLeftKnee, 0.04, 1.15);
+      rightKnee.rotation.x = -THREE.MathUtils.clamp(smoothRightKnee, 0.04, 1.15);
+
+      // 5. Natural opposite arm-to-leg swing, strafe counterbalance & relaxed idle arms closer to torso
+      const idleArmSway = Math.sin(t * 1.8) * 0.028 * idleWeight;
+      const strafeBalance = strafeAmp * strafeBlend;
       leftArm.rotation.x =
         idleArmSway +
-        (-s * 0.74 + Math.max(0, -s) * 0.14 * (fwdRatio >= 0 ? 1 : 0)) * fwdAmp +
+        (-s * 0.72 + Math.max(0, -s) * 0.14 * (fwdRatio >= 0 ? 1 : 0)) * fwdAmp +
         sStrafe * 0.34 * strafeBalance;
       rightArm.rotation.x =
         -idleArmSway +
-        (s * 0.74 + Math.max(0, s) * 0.14 * (fwdRatio >= 0 ? 1 : 0)) * fwdAmp -
+        (s * 0.72 + Math.max(0, s) * 0.14 * (fwdRatio >= 0 ? 1 : 0)) * fwdAmp -
         sStrafe * 0.34 * strafeBalance;
 
-      // Outward clearance (-Z on left arm, +Z on right arm) with alternating counterbalance micro-swing
+      // Arms rest close to sides during idle (~0.062 rad) without flaring in a stiff A-pose
       leftArm.rotation.z =
-        (-0.09 - breath * 0.015) * idleWeight +
-        (-0.12 - s * 0.04) * runWeight * fwdWeight +
-        (-0.19 - sStrafe * 0.075) * strafeBalance;
+        (-0.062 - breath * 0.008) * idleWeight +
+        (-0.11 - s * 0.035) * smoothMoveWeight * fwdBlend +
+        (-0.16 - sStrafe * 0.075) * strafeBalance;
       rightArm.rotation.z =
-        (0.09 + breath * 0.015) * idleWeight +
-        (0.12 - s * 0.04) * runWeight * fwdWeight +
-        (0.19 - sStrafe * 0.075) * strafeBalance;
-      leftArm.rotation.y = Math.max(0, -s) * 0.18 * runWeight * fwdWeight + 0.1 * strafeBalance;
-      rightArm.rotation.y = -Math.max(0, s) * 0.18 * runWeight * fwdWeight - 0.1 * strafeBalance;
+        (0.062 + breath * 0.008) * idleWeight +
+        (0.11 - s * 0.035) * smoothMoveWeight * fwdBlend +
+        (0.16 - sStrafe * 0.075) * strafeBalance;
+      leftArm.rotation.y = Math.max(0, -s) * 0.16 * smoothMoveWeight * fwdBlend + 0.09 * strafeBalance;
+      rightArm.rotation.y = -Math.max(0, s) * 0.16 * smoothMoveWeight * fwdBlend - 0.09 * strafeBalance;
 
       leftElbow.rotation.x =
-        0.2 * idleWeight +
-        (0.56 + Math.max(0, -s) * 0.45 - Math.max(0, s) * 0.16) * runWeight * fwdWeight +
-        (0.62 + Math.max(0, sStrafe) * 0.22) * strafeBalance;
+        0.16 * idleWeight +
+        (0.54 + Math.max(0, -s) * 0.42 - Math.max(0, s) * 0.14) * smoothMoveWeight * fwdBlend +
+        (0.58 + Math.max(0, sStrafe) * 0.22) * strafeBalance;
       rightElbow.rotation.x =
-        0.2 * idleWeight +
-        (0.56 + Math.max(0, s) * 0.45 - Math.max(0, -s) * 0.16) * runWeight * fwdWeight +
-        (0.62 + Math.max(0, -sStrafe) * 0.22) * strafeBalance;
+        0.16 * idleWeight +
+        (0.54 + Math.max(0, s) * 0.42 - Math.max(0, -s) * 0.14) * smoothMoveWeight * fwdBlend +
+        (0.58 + Math.max(0, -sStrafe) * 0.22) * strafeBalance;
 
       // 6. Head stabilization, subtle stride bob & turn look-ahead
       const headLead = THREE.MathUtils.clamp(smoothTurnRate * 0.085, -0.22, 0.22);
       headGroup.rotation.y = idleHeadYaw - torsoTwist * 0.75 + headLead;
       headGroup.rotation.x =
         -torsoPitch * 0.72 +
-        Math.sin(phase * 2) * 0.032 * runWeight * fwdWeight +
-        Math.sin(phase * 2.56) * 0.016 * runWeight * strafeWeight +
+        Math.sin(phase * 2) * 0.032 * smoothMoveWeight * fwdBlend +
+        Math.sin(phase * 2.7) * 0.016 * smoothMoveWeight * strafeBlend +
         Math.sin(t * 1.2) * 0.018 * idleWeight;
       headGroup.rotation.z =
-        Math.sin(t * 1.55) * 0.032 * idleWeight -
+        Math.sin(t * 1.55) * 0.028 * idleWeight -
         (turnBank + strafeBank) * 0.42 -
-        s * 0.025 * fwdAmp;
+        s * 0.022 * fwdAmp;
 
       stunStarsGroup.visible = stunned;
       leftEye.visible = !stunned;

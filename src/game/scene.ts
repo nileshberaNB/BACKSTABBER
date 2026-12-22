@@ -2608,7 +2608,8 @@ export class BackstabberEngine {
         vis.velZ *= decay;
       }
 
-      if (Math.hypot(vis.targetX - vis.curX, vis.targetZ - vis.curZ) > 6) {
+      const snapped = Math.hypot(vis.targetX - vis.curX, vis.targetZ - vis.curZ) > 6;
+      if (snapped) {
         vis.curX = vis.targetX;
         vis.curY = vis.targetY;
         vis.curZ = vis.targetZ;
@@ -2625,50 +2626,66 @@ export class BackstabberEngine {
       vis.avatar.group.position.set(vis.curX, vis.curY, vis.curZ);
       vis.avatar.group.rotation.y = vis.curRotY;
 
-      const dx = vis.curX - prevX;
-      const dz = vis.curZ - prevZ;
+      const dx = snapped ? 0 : vis.curX - prevX;
+      const dz = snapped ? 0 : vis.curZ - prevZ;
       const frameDist = Math.hypot(dx, dz);
-      const speedEst = dt > 0.0001 ? frameDist / dt : 0;
-      vis.smoothSpeed = THREE.MathUtils.damp(vis.smoothSpeed, speedEst, 10, dt);
+      const invDt = dt > 0.0001 ? 1 / dt : 0;
+      const vx = dx * invDt;
+      const vz = dz * invDt;
+      const rawSpeed = Math.hypot(vx, vz);
+
+      if (snapped) {
+        vis.smoothSpeed = 0;
+        vis.smoothFwd = 0;
+        vis.smoothStrafe = 0;
+      } else {
+        const speedDamp = rawSpeed < vis.smoothSpeed ? 14 : 10;
+        vis.smoothSpeed = THREE.MathUtils.damp(vis.smoothSpeed, rawSpeed, speedDamp, dt);
+      }
 
       const { fx, fz } = forwardFromRotY(vis.curRotY);
       const rx = -fz;
       const rz = fx;
-      const rawFwd = dt > 0.0001 ? (dx * fx + dz * fz) / dt : 0;
-      const rawStrafe = dt > 0.0001 ? (dx * rx + dz * rz) / dt : 0;
-      vis.smoothFwd = THREE.MathUtils.damp(vis.smoothFwd, rawFwd, 12, dt);
-      vis.smoothStrafe = THREE.MathUtils.damp(vis.smoothStrafe, rawStrafe, 12, dt);
+      const rawFwd = vx * fx + vz * fz;
+      const rawStrafe = vx * rx + vz * rz;
+      if (!snapped) {
+        vis.smoothFwd = THREE.MathUtils.damp(vis.smoothFwd, rawFwd, 12, dt);
+        vis.smoothStrafe = THREE.MathUtils.damp(vis.smoothStrafe, rawStrafe, 12, dt);
+      }
 
-      const frameRotDelta = shortestAngleDelta(prevRotY, vis.curRotY);
+      const frameRotDelta = snapped ? 0 : shortestAngleDelta(prevRotY, vis.curRotY);
       const turnRate = frameRotDelta / Math.max(dt, 0.016);
 
-      if (frameDist > 0.002) {
+      if (!snapped && (vis.smoothSpeed > 0.12 || rawSpeed > 0.12)) {
         const isBackpedaling =
-          vis.smoothFwd < -0.25 && Math.abs(vis.smoothFwd) >= Math.abs(vis.smoothStrafe);
-        vis.walkPhase += (isBackpedaling ? -1 : 1) * frameDist * 3.2;
-        vis.stepAccum += frameDist;
-        if (vis.stepAccum >= 2.12) {
-          vis.stepAccum = 0;
-          this.audio.playSpatialFootstep(
-            id,
-            vis.curX,
-            vis.curY,
-            vis.curZ,
-            vis.avatar.isDecoy ? 0.55 : 0.78,
-            this.activeMapId,
-          );
+          vis.smoothFwd < -0.3 && Math.abs(vis.smoothFwd) >= Math.abs(vis.smoothStrafe) * 0.75;
+        const phaseAdvance = vis.smoothSpeed * dt * 3.6;
+        vis.walkPhase += (isBackpedaling ? -1 : 1) * phaseAdvance;
+        if (frameDist > 1e-5) {
+          vis.stepAccum += frameDist;
+          if (vis.stepAccum >= 2.12) {
+            vis.stepAccum = 0;
+            this.audio.playSpatialFootstep(
+              id,
+              vis.curX,
+              vis.curY,
+              vis.curZ,
+              vis.avatar.isDecoy ? 0.55 : 0.78,
+              this.activeMapId,
+            );
+          }
         }
       }
 
       this.audio.updateEntityPosition(id, vis.curX, vis.curY + 0.3, vis.curZ);
       vis.avatar.setWalkCycle(
         vis.walkPhase,
-        vis.smoothSpeed / 5.2,
+        vis.smoothSpeed / GAME_CONSTANTS.PLAYER_SPEED,
         vis.stunned,
         timeSec,
         turnRate,
-        vis.smoothFwd / 5.2,
-        vis.smoothStrafe / 5.2,
+        vis.smoothFwd / GAME_CONSTANTS.PLAYER_SPEED,
+        vis.smoothStrafe / GAME_CONSTANTS.PLAYER_SPEED,
       );
     }
   }
