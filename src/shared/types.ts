@@ -109,6 +109,7 @@ export interface RedZoneSnapshot {
 export interface RoomSnapshot {
   code: string;
   mapId: ArenaMapId;
+  nightMode: boolean;
   phase: RoomPhase;
   hostId: string;
   fillWithBots: boolean;
@@ -193,11 +194,12 @@ export type GameEvent =
     };
 
 export type ClientMessage =
-  | { type: 'CREATE_ROOM'; name: string; mapId?: ArenaMapId }
+  | { type: 'CREATE_ROOM'; name: string; mapId?: ArenaMapId; nightMode?: boolean }
   | { type: 'JOIN_ROOM'; code: string; name: string }
   | { type: 'RECONNECT_ROOM'; code: string; playerId: string; reconnectToken: string }
   | { type: 'SET_FILL_BOTS'; enabled: boolean }
   | { type: 'SET_MAP'; mapId: ArenaMapId }
+  | { type: 'SET_NIGHT_MODE'; nightMode: boolean }
   | { type: 'SELECT_COLOR'; color: string }
   | { type: 'START_MATCH' }
   | { type: 'PLAY_AGAIN' }

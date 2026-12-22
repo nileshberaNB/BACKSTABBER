@@ -129,7 +129,11 @@ function isValidMapId(id: unknown): id is ArenaMapId {
   return id === 'sports_yard' || id === 'sunken_oasis';
 }
 
-function createRoomEntry(code: string, mapId: ArenaMapId = 'sports_yard'): RoomEntry {
+function createRoomEntry(
+  code: string,
+  mapId: ArenaMapId = 'sports_yard',
+  nightMode = false,
+): RoomEntry {
   const entry: RoomEntry = {
     clients: new Map(),
     pendingReconnects: new Map(),
@@ -154,6 +158,8 @@ function createRoomEntry(code: string, mapId: ArenaMapId = 'sports_yard'): RoomE
       },
       true,
       mapId,
+      false,
+      nightMode,
     ),
   };
   rooms.set(code, entry);
@@ -180,7 +186,8 @@ function handleMessage(session: ClientSession, raw: string): void {
         return;
       }
       const mapId: ArenaMapId = isValidMapId(msg.mapId) ? msg.mapId : 'sports_yard';
-      const room = createRoomEntry(code, mapId);
+      const nightMode = Boolean(msg.nightMode);
+      const room = createRoomEntry(code, mapId, nightMode);
       const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now);
       if (!added) {
         sendJson(session.ws, { type: 'ERROR', message: 'Unable to create room.' });
@@ -285,6 +292,16 @@ function handleMessage(session: ClientSession, raw: string): void {
       if (room.sim.phase !== 'lobby') return;
       if (!isValidMapId(msg.mapId)) return;
       if (!room.sim.setMap(msg.mapId)) return;
+      broadcastSnapshots(room, now);
+      break;
+    }
+
+    case 'SET_NIGHT_MODE': {
+      if (!session.roomCode) return;
+      const room = rooms.get(session.roomCode);
+      if (!room || room.sim.hostId !== session.playerId) return;
+      if (room.sim.phase !== 'lobby') return;
+      if (!room.sim.setNightMode(Boolean(msg.nightMode))) return;
       broadcastSnapshots(room, now);
       break;
     }

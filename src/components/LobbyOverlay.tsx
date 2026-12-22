@@ -36,6 +36,7 @@ interface LobbyOverlayProps {
   localPlayerId: string | null;
   onToggleFillBots: (enabled: boolean) => void;
   onSetRoomMap: (mapId: ArenaMapId) => void;
+  onSetRoomNightMode?: (enabled: boolean) => void;
   onSelectColor: (color: string) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
@@ -301,6 +302,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   localPlayerId,
   onToggleFillBots,
   onSetRoomMap,
+  onSetRoomNightMode,
   onSelectColor,
   onStartMatch,
   onLeaveRoom,
@@ -721,10 +723,16 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     >
                       <button
                         type="button"
-                        data-sfx="toggle"
+                        data-sfx={isHost ? 'toggle' : 'none'}
+                        disabled={!isHost}
+                        title={isHost ? undefined : 'Controlled by room host'}
                         aria-pressed={!nightMode}
-                        onClick={() => onNightModeChange(false)}
-                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                        onClick={() => {
+                          if (isHost) onSetRoomNightMode?.(false);
+                        }}
+                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
+                          isHost ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
+                        } ${
                           !nightMode
                             ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white'
@@ -735,10 +743,16 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
-                        data-sfx="toggle"
+                        data-sfx={isHost ? 'toggle' : 'none'}
+                        disabled={!isHost}
+                        title={isHost ? undefined : 'Controlled by room host'}
                         aria-pressed={nightMode}
-                        onClick={() => onNightModeChange(true)}
-                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                        onClick={() => {
+                          if (isHost) onSetRoomNightMode?.(true);
+                        }}
+                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
+                          isHost ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
+                        } ${
                           nightMode
                             ? 'bg-gradient-to-b from-amber-200 via-yellow-300 to-amber-400 text-slate-900 shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white'

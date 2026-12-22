@@ -74,6 +74,7 @@ export type EventSink = (event: GameEvent) => void;
 export class RoomSimulation {
   code: string;
   mapId: ArenaMapId;
+  public nightMode: boolean = false;
   phase: RoomPhase = 'lobby';
   hostId = '';
   fillWithBots = true;
@@ -109,12 +110,14 @@ export class RoomSimulation {
     initialFillWithBots = true,
     initialMapId: ArenaMapId = 'sports_yard',
     tutorialMode = false,
+    nightMode = false,
   ) {
     this.code = code;
     this.onEvent = onEvent;
     this.fillWithBots = initialFillWithBots;
     this.mapId = initialMapId;
     this.tutorialMode = tutorialMode;
+    this.nightMode = Boolean(nightMode);
     this.syncArenaMap();
   }
 
@@ -127,6 +130,12 @@ export class RoomSimulation {
     if (mapId !== 'sports_yard' && mapId !== 'sunken_oasis') return false;
     this.mapId = mapId;
     this.syncArenaMap();
+    return true;
+  }
+
+  public setNightMode(enabled: boolean): boolean {
+    if (this.phase !== 'lobby') return false;
+    this.nightMode = Boolean(enabled);
     return true;
   }
 
@@ -2214,6 +2223,7 @@ export class RoomSimulation {
     return {
       code: this.code,
       mapId: this.mapId,
+      nightMode: this.nightMode,
       phase: this.phase,
       hostId: this.hostId,
       fillWithBots: this.fillWithBots,

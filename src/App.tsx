@@ -860,10 +860,16 @@ export default function App() {
     };
   }, [closeSocket, getServerNow, sendWs, stopSoloLoop]);
 
-  // Immediately sync Day / Night lighting (forced Day during Tutorial without overwriting user preference)
+  const effectiveNightMode = tutorialMode
+    ? false
+    : mode === 'multiplayer' && snapshot
+      ? snapshot.nightMode
+      : nightMode;
+
+  // Immediately sync Day / Night lighting (forced Day during Tutorial, server-synced in Multiplayer without overwriting guest preference)
   useEffect(() => {
-    engineRef.current?.setNightMode(tutorialMode ? false : nightMode);
-  }, [nightMode, tutorialMode]);
+    engineRef.current?.setNightMode(effectiveNightMode);
+  }, [effectiveNightMode]);
 
   // Immediately sync High / Low graphics quality to the WebGL renderer
   useEffect(() => {
@@ -1300,6 +1306,7 @@ export default function App() {
             setSelectedMap(msg.snapshot.mapId);
             engineRef.current?.loadMap(msg.snapshot.mapId);
           }
+          engineRef.current?.setNightMode(msg.snapshot.nightMode);
           setMode('multiplayer');
           setLocalPlayerId(msg.playerId);
           localIdRef.current = msg.playerId;
@@ -1318,6 +1325,7 @@ export default function App() {
             setSelectedMap(msg.snapshot.mapId);
             engineRef.current?.loadMap(msg.snapshot.mapId);
           }
+          engineRef.current?.setNightMode(msg.snapshot.nightMode);
           setSnapshot(msg.snapshot);
           snapshotRef.current = msg.snapshot;
           engineRef.current?.applySnapshot(msg.snapshot);
@@ -1409,6 +1417,7 @@ export default function App() {
       type: 'CREATE_ROOM',
       name: playerName.trim() || 'Guest',
       mapId: selectedMapRef.current,
+      nightMode: nightModeRef.current,
     });
   }, [clearReconnectSession, openMultiplayerSocket, playerName]);
 
@@ -1423,6 +1432,20 @@ export default function App() {
       }
     },
     [sendWs],
+  );
+
+  const handleSetRoomNightMode = useCallback(
+    (enabled: boolean) => {
+      if (
+        modeRef.current === 'multiplayer' &&
+        snapshotRef.current?.phase === 'lobby' &&
+        snapshotRef.current.hostId === localIdRef.current
+      ) {
+        handleNightModeChange(enabled);
+        sendWs({ type: 'SET_NIGHT_MODE', nightMode: enabled });
+      }
+    },
+    [handleNightModeChange, sendWs],
   );
 
   const handleSelectColor = useCallback(
@@ -1534,7 +1557,7 @@ export default function App() {
           onJoinCodeChange={setJoinCode}
           mouseSensitivity={mouseSensitivity}
           onMouseSensitivityChange={handleMouseSensitivityChange}
-          nightMode={nightMode}
+          nightMode={effectiveNightMode}
           onNightModeChange={handleNightModeChange}
           graphicsQuality={graphicsQuality}
           onGraphicsQualityChange={handleGraphicsQualityChange}
@@ -1556,6 +1579,7 @@ export default function App() {
           localPlayerId={localPlayerId}
           onToggleFillBots={(enabled) => sendWs({ type: 'SET_FILL_BOTS', enabled })}
           onSetRoomMap={handleSetRoomMap}
+          onSetRoomNightMode={handleSetRoomNightMode}
           onSelectColor={handleSelectColor}
           onStartMatch={() => {
             engineRef.current?.audio.unlock();
