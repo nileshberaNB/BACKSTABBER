@@ -5,6 +5,7 @@ import { LeaderboardOverlay } from './components/LeaderboardOverlay.tsx';
 import { LobbyOverlay } from './components/LobbyOverlay.tsx';
 import { TutorialCompletionModal } from './components/TutorialHud.tsx';
 import { BackstabberEngine } from './game/scene.ts';
+import type { UiSfxType } from './game/scene.ts';
 import type { ArenaMapId, GraphicsQuality } from './game/maps/types.ts';
 import { useHudScale } from './hooks/useViewportScale.ts';
 import { setActiveArenaMap } from './shared/arena.ts';
@@ -23,6 +24,7 @@ interface ReconnectSession {
 }
 
 const RECONNECT_STORAGE_KEY = 'backstabber_reconnect';
+const UI_SFX_STORAGE_KEY = 'backstabber_ui_sfx_enabled';
 
 function readStoredReconnectSession(): ReconnectSession | null {
   try {
@@ -117,6 +119,13 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [uiSfxEnabled, setUiSfxEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(UI_SFX_STORAGE_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [rearDanger, setRearDanger] = useState(0);
   const [hackBuffer, setHackBuffer] = useState('');
   const [hackFeedback, setHackFeedback] = useState<'idle' | 'error' | 'success'>('idle');
@@ -151,6 +160,7 @@ export default function App() {
   const nightModeRef = useRef<boolean>(nightMode);
   const graphicsQualityRef = useRef<GraphicsQuality>(graphicsQuality);
   const selectedMapRef = useRef<ArenaMapId>(selectedMap);
+  const uiSfxEnabledRef = useRef<boolean>(uiSfxEnabled);
   const feedbackTimerRef = useRef<number | null>(null);
   const decoyRevealRef = useRef<DecoyRevealBanner | null>(decoyReveal);
   const decoyRevealTimerRef = useRef<number | null>(null);
@@ -182,6 +192,7 @@ export default function App() {
   nightModeRef.current = nightMode;
   graphicsQualityRef.current = graphicsQuality;
   selectedMapRef.current = selectedMap;
+  uiSfxEnabledRef.current = uiSfxEnabled;
   decoyRevealRef.current = decoyReveal;
   tutorialModeRef.current = tutorialMode;
   tutorialStageIndexRef.current = tutorialStageIndex;
@@ -538,6 +549,32 @@ export default function App() {
     const next = !engine.audio.isMuted();
     engine.audio.setMuted(next);
     setMuted(next);
+    if (!next && uiSfxEnabledRef.current) {
+      engine.playUiSfx('toggle');
+    }
+  }, []);
+
+  const toggleUiSfx = useCallback(() => {
+    const next = !uiSfxEnabledRef.current;
+    uiSfxEnabledRef.current = next;
+    setUiSfxEnabled(next);
+    try {
+      window.localStorage.setItem(UI_SFX_STORAGE_KEY, next ? 'true' : 'false');
+    } catch {
+      // Ignore storage errors
+    }
+    const engine = engineRef.current;
+    if (next) {
+      engine?.setUiSfxEnabled(true);
+      engine?.playUiSfx('toggle');
+    } else {
+      engine?.setUiSfxEnabled(false);
+    }
+  }, []);
+
+  const handleSensitivityRelease = useCallback(() => {
+    if (!uiSfxEnabledRef.current || document.pointerLockElement) return;
+    engineRef.current?.playUiSfx('toggle');
   }, []);
 
   const stopSoloLoop = useCallback(() => {
@@ -785,6 +822,9 @@ export default function App() {
         const nextMuted = !engine.audio.isMuted();
         engine.audio.setMuted(nextMuted);
         setMuted(nextMuted);
+        if (!nextMuted && uiSfxEnabledRef.current) {
+          engine.playUiSfx('toggle');
+        }
       },
       getMouseSensitivity: () => mouseSensitivityRef.current,
       onWebglContextChange: (lost) => {
@@ -793,6 +833,7 @@ export default function App() {
       initialNightMode: nightModeRef.current,
       initialMapId: selectedMapRef.current,
       initialGraphicsQuality: graphicsQualityRef.current,
+      initialUiSfxEnabled: uiSfxEnabledRef.current,
     });
 
     engineRef.current = engine;
@@ -828,6 +869,62 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setGraphicsQuality(graphicsQuality);
   }, [graphicsQuality]);
+
+  // Sync UI SFX toggle to audio engine
+  useEffect(() => {
+    engineRef.current?.setUiSfxEnabled(uiSfxEnabled);
+  }, [uiSfxEnabled]);
+
+  // Delegated UI sound effects (clicks + desktop mouse hover ticks; never fires while pointer-locked)
+  useEffect(() => {
+    const isDisabledControl = (el: HTMLElement): boolean =>
+      (el as HTMLButtonElement).disabled ||
+      el.getAttribute('aria-disabled') === 'true' ||
+      el.hasAttribute('disabled');
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (document.pointerLockElement) return;
+      engineRef.current?.audio.unlock();
+      if (!uiSfxEnabledRef.current) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      const target = (e.target as HTMLElement | null)?.closest(
+        'button, [role="button"], [data-sfx]',
+      ) as HTMLElement | null;
+      if (!target || isDisabledControl(target)) return;
+
+      const sfx = target.getAttribute('data-sfx');
+      if (sfx === 'none') return;
+
+      const sfxType: UiSfxType =
+        sfx === 'confirm' || sfx === 'toggle' || sfx === 'back' || sfx === 'click'
+          ? sfx
+          : 'click';
+      engineRef.current?.playUiSfx(sfxType);
+    };
+
+    const handlePointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !uiSfxEnabledRef.current || document.pointerLockElement) {
+        return;
+      }
+
+      const target = (e.target as HTMLElement | null)?.closest(
+        'button, [role="button"], [data-sfx]',
+      ) as HTMLElement | null;
+      if (!target || isDisabledControl(target)) return;
+      if (target.getAttribute('data-sfx') === 'none') return;
+      if (e.relatedTarget instanceof Node && target.contains(e.relatedTarget)) return;
+
+      engineRef.current?.playUiSfx('hover');
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('pointerover', handlePointerOver, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('pointerover', handlePointerOver, true);
+    };
+  }, []);
 
   // Immediately sync active arena map (forced Sports Yard during Tutorial without overwriting user preference)
   useEffect(() => {
@@ -1448,6 +1545,9 @@ export default function App() {
           connecting={connecting}
           muted={muted}
           onToggleMute={toggleMute}
+          uiSfxEnabled={uiSfxEnabled}
+          onToggleUiSfx={toggleUiSfx}
+          onSensitivityRelease={handleSensitivityRelease}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onStartSolo={startSoloMatch}
@@ -1480,6 +1580,7 @@ export default function App() {
           muted={muted}
           mouseSensitivity={mouseSensitivity}
           onMouseSensitivityChange={handleMouseSensitivityChange}
+          onSensitivityRelease={handleSensitivityRelease}
           graphicsQuality={graphicsQuality}
           onGraphicsQualityChange={handleGraphicsQualityChange}
           eliminatedBy={eliminatedBy}

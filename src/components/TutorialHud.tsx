@@ -227,6 +227,7 @@ export const TutorialHud: React.FC<TutorialHudProps> = ({ hud, onExitTutorial })
 
           <button
             type="button"
+            data-sfx="back"
             onClick={onExitTutorial}
             title="Exit Tutorial"
             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/85 hover:bg-rose-50 hover:text-rose-700 text-slate-600 border-2 border-white shadow-xs text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
@@ -361,6 +362,7 @@ export const TutorialCompletionModal: React.FC<TutorialCompletionModalProps> = (
         <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
           <button
             type="button"
+            data-sfx="confirm"
             onClick={onPlaySolo}
             className="w-full flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
           >
@@ -370,6 +372,7 @@ export const TutorialCompletionModal: React.FC<TutorialCompletionModalProps> = (
 
           <button
             type="button"
+            data-sfx="back"
             onClick={onBackToLobby}
             className="w-full flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-slate-800 bg-white hover:bg-sky-50 border-2 border-slate-200 border-b-4 border-b-slate-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
           >

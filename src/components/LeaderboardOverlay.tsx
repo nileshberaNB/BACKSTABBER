@@ -113,6 +113,7 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
+            data-sfx="back"
             onClick={onMainMenu}
             className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-slate-800 bg-white/90 hover:bg-white border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
           >
@@ -122,6 +123,7 @@ export const LeaderboardOverlay: React.FC<LeaderboardOverlayProps> = ({
 
           <button
             type="button"
+            data-sfx="confirm"
             onClick={onPlayAgain}
             className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
           >

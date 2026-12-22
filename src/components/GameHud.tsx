@@ -45,6 +45,7 @@ interface GameHudProps {
   muted: boolean;
   mouseSensitivity: number;
   onMouseSensitivityChange: (value: number) => void;
+  onSensitivityRelease?: () => void;
   graphicsQuality: GraphicsQuality;
   onGraphicsQualityChange: (quality: GraphicsQuality) => void;
   eliminatedBy: string | null;
@@ -77,6 +78,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   muted,
   mouseSensitivity,
   onMouseSensitivityChange,
+  onSensitivityRelease,
   graphicsQuality,
   onGraphicsQualityChange,
   eliminatedBy,
@@ -678,6 +680,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           <button
             type="button"
+            data-sfx="none"
             onClick={onToggleMute}
             title="Toggle Audio (M)"
             className="flex items-center gap-1.5 px-4 py-2 text-xs md:text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.16)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
@@ -942,6 +945,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 step={0.1}
                 value={mouseSensitivity}
                 onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                onPointerUp={onSensitivityRelease}
                 className="w-full accent-sky-500 cursor-pointer"
               />
             </div>
@@ -957,6 +961,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               >
                 <button
                   type="button"
+                  data-sfx="toggle"
                   aria-pressed={graphicsQuality === 'high'}
                   onClick={() => onGraphicsQualityChange('high')}
                   className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
@@ -969,6 +974,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-sfx="toggle"
                   aria-pressed={graphicsQuality === 'medium'}
                   onClick={() => onGraphicsQualityChange('medium')}
                   className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
@@ -981,6 +987,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-sfx="toggle"
                   aria-pressed={graphicsQuality === 'low'}
                   onClick={() => onGraphicsQualityChange('low')}
                   className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
@@ -997,6 +1004,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="mt-4 flex flex-col gap-2.5">
               <button
                 type="button"
+                data-sfx="confirm"
                 onClick={onRequestLock}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
               >
@@ -1007,6 +1015,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
+                  data-sfx="none"
                   onClick={onToggleMute}
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-slate-800 bg-white/90 hover:bg-white border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
                 >
@@ -1015,6 +1024,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-sfx="back"
                   onClick={onLeaveMatch}
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-rose-600 bg-rose-50/95 hover:bg-rose-100 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
                 >

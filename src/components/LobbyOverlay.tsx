@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Check, Copy, GraduationCap, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, Bot, Check, Copy, GraduationCap, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
 import type { ArenaMapId, GraphicsQuality } from '../game/maps/types.ts';
 import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
@@ -24,6 +24,9 @@ interface LobbyOverlayProps {
   connecting: boolean;
   muted: boolean;
   onToggleMute: () => void;
+  uiSfxEnabled: boolean;
+  onToggleUiSfx: () => void;
+  onSensitivityRelease?: () => void;
   onCreateRoom: () => void;
   onJoinRoom: () => void;
   onStartSolo: () => void;
@@ -287,6 +290,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   connecting,
   muted,
   onToggleMute,
+  uiSfxEnabled,
+  onToggleUiSfx,
+  onSensitivityRelease,
   onCreateRoom,
   onJoinRoom,
   onStartSolo,
@@ -387,18 +393,42 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           transformOrigin="top right"
           className="shrink-0 pointer-events-auto"
         >
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
-          >
-            {muted ? (
-              <VolumeX className="w-[17px] h-[17px] text-rose-600" strokeWidth={2.2} />
-            ) : (
-              <Volume2 className="w-[17px] h-[17px] text-sky-600" strokeWidth={2.2} />
-            )}
-            <span>{muted ? 'Audio Muted' : 'Audio On'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-sfx="none"
+              aria-pressed={uiSfxEnabled}
+              onClick={onToggleUiSfx}
+              title="Toggle menu button sounds"
+              className={`flex items-center gap-2 px-4 py-2 text-sm font-bold bg-gradient-to-b border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] backdrop-blur-md rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap ${
+                uiSfxEnabled
+                  ? 'text-slate-800 from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50'
+                  : 'text-slate-500 from-slate-100/85 to-slate-200/80 hover:from-white/90 hover:to-slate-100 opacity-75'
+              }`}
+            >
+              {uiSfxEnabled ? (
+                <Bell className="w-[17px] h-[17px] text-sky-600" strokeWidth={2.2} />
+              ) : (
+                <BellOff className="w-[17px] h-[17px] text-slate-500" strokeWidth={2.2} />
+              )}
+              <span>{uiSfxEnabled ? 'UI SFX On' : 'UI SFX Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-sfx="none"
+              aria-pressed={!muted}
+              onClick={onToggleMute}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+            >
+              {muted ? (
+                <VolumeX className="w-[17px] h-[17px] text-rose-600" strokeWidth={2.2} />
+              ) : (
+                <Volume2 className="w-[17px] h-[17px] text-sky-600" strokeWidth={2.2} />
+              )}
+              <span>{muted ? 'Audio Muted' : 'Audio On'}</span>
+            </button>
+          </div>
         </ViewportScaled>
       </header>
 
@@ -531,6 +561,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       <button
                         key={opt.color}
                         type="button"
+                        data-sfx="toggle"
                         disabled={isTaken}
                         aria-pressed={isSelected}
                         aria-label={
@@ -589,6 +620,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   >
                     <button
                       type="button"
+                      data-sfx="toggle"
                       aria-pressed={stagingMapId === 'sports_yard'}
                       onClick={() => onSetRoomMap('sports_yard')}
                       className={`h-full px-4 rounded-full text-sm font-bold flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
@@ -601,6 +633,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     </button>
                     <button
                       type="button"
+                      data-sfx="toggle"
                       aria-pressed={stagingMapId === 'sunken_oasis'}
                       onClick={() => onSetRoomMap('sunken_oasis')}
                       className={`h-full px-4 rounded-full text-sm font-bold flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
@@ -632,6 +665,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 <button
                   type="button"
                   role="switch"
+                  data-sfx="toggle"
                   aria-checked={stagingSnapshot.fillWithBots}
                   disabled={!isHost}
                   onClick={() => onToggleFillBots(!stagingSnapshot.fillWithBots)}
@@ -663,6 +697,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     step={0.1}
                     value={mouseSensitivity}
                     onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                    onPointerUp={onSensitivityRelease}
                     className="w-full accent-sky-500 cursor-pointer"
                   />
                   <span className="w-12 text-right text-sm sm:text-[15px] font-extrabold text-sky-600 tabular-nums shrink-0">
@@ -686,6 +721,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     >
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={!nightMode}
                         onClick={() => onNightModeChange(false)}
                         className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -699,6 +735,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={nightMode}
                         onClick={() => onNightModeChange(true)}
                         className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -728,6 +765,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     >
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={graphicsQuality === 'high'}
                         onClick={() => onGraphicsQualityChange('high')}
                         className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -740,6 +778,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={graphicsQuality === 'medium'}
                         onClick={() => onGraphicsQualityChange('medium')}
                         className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -752,6 +791,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={graphicsQuality === 'low'}
                         onClick={() => onGraphicsQualityChange('low')}
                         className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -783,6 +823,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
+                  data-sfx="back"
                   onClick={onLeaveRoom}
                   className="h-11 px-6 text-sm sm:text-base font-bold text-rose-600 bg-white hover:bg-rose-50 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-full transition-all cursor-pointer"
                 >
@@ -792,6 +833,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 {isHost ? (
                   <button
                     type="button"
+                    data-sfx="confirm"
                     onClick={onStartMatch}
                     className="h-11 flex items-center gap-2 px-7 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-full transition-all cursor-pointer"
                   >
@@ -832,6 +874,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   {/* Sports Yard Card */}
                   <button
                     type="button"
+                    data-sfx="toggle"
                     aria-pressed={selectedMap === 'sports_yard'}
                     onClick={() => onSelectMap('sports_yard')}
                     className={
@@ -862,6 +905,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   {/* Sunken Oasis Card */}
                   <button
                     type="button"
+                    data-sfx="toggle"
                     aria-pressed={selectedMap === 'sunken_oasis'}
                     onClick={() => onSelectMap('sunken_oasis')}
                     className={
@@ -906,6 +950,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     >
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={!nightMode}
                         onClick={() => onNightModeChange(false)}
                         className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -919,6 +964,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={nightMode}
                         onClick={() => onNightModeChange(true)}
                         className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -948,6 +994,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     >
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={graphicsQuality === 'high'}
                         onClick={() => onGraphicsQualityChange('high')}
                         className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -960,6 +1007,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={graphicsQuality === 'medium'}
                         onClick={() => onGraphicsQualityChange('medium')}
                         className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -972,6 +1020,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-sfx="toggle"
                         aria-pressed={graphicsQuality === 'low'}
                         onClick={() => onGraphicsQualityChange('low')}
                         className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -1028,6 +1077,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                     step={0.1}
                     value={mouseSensitivity}
                     onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                    onPointerUp={onSensitivityRelease}
                     className="w-24 accent-sky-500 cursor-pointer"
                   />
                   <span className="text-sm sm:text-[15px] font-extrabold text-sky-600 tabular-nums w-10 text-right">
@@ -1051,6 +1101,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   </div>
                   <button
                     type="button"
+                    data-sfx="confirm"
                     onClick={onStartSolo}
                     className="mt-3 w-full h-11 flex items-center justify-center gap-2 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
                   >
@@ -1074,6 +1125,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   <div className="mt-3">
                     <button
                       type="button"
+                      data-sfx="confirm"
                       disabled={connecting}
                       onClick={onCreateRoom}
                       className="w-full h-11 flex items-center justify-center gap-2 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-orange-400 to-rose-500 hover:from-orange-300 hover:to-rose-400 disabled:opacity-50 border-b-4 border-rose-600/80 active:translate-y-0.5 shadow-md shadow-orange-500/25 rounded-xl transition-all cursor-pointer"
@@ -1099,6 +1151,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       />
                       <button
                         type="button"
+                        data-sfx="confirm"
                         disabled={connecting || joinCode.length < 4}
                         onClick={onJoinRoom}
                         className="flex-1 h-11 flex items-center justify-center gap-1.5 px-3 text-sm sm:text-base font-bold text-slate-800 bg-white hover:bg-sky-50 disabled:opacity-45 border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
@@ -1128,6 +1181,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 </div>
                 <button
                   type="button"
+                  data-sfx="confirm"
                   onClick={onStartTutorial}
                   className="h-11 flex items-center justify-center gap-1.5 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm shadow-emerald-500/20 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >

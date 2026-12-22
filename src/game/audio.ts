@@ -1,6 +1,25 @@
 import * as THREE from 'three';
 import type { ArenaMapId } from './maps/types.ts';
 
+export type UiSfxType = 'click' | 'confirm' | 'toggle' | 'back' | 'hover';
+type UiSfxAssetKey = Exclude<UiSfxType, 'hover'>;
+
+const UI_TOGGLE_EXTRA_TRIM_SEC = 0;
+
+const UI_SFX_URLS: Record<UiSfxAssetKey, string> = {
+  click: '/audio/ui-click.mp3',
+  confirm: '/audio/ui-confirm.mp3',
+  toggle: '/audio/ui-toggle.mp3',
+  back: '/audio/ui-back.mp3',
+};
+
+const UI_SFX_CONFIG: Record<UiSfxAssetKey, { gain: number; jitter?: boolean }> = {
+  click: { gain: 0.42, jitter: true },
+  toggle: { gain: 0.46 },
+  back: { gain: 0.42 },
+  confirm: { gain: 0.55 },
+};
+
 const _camPos = new THREE.Vector3();
 const _camForward = new THREE.Vector3();
 const _camUp = new THREE.Vector3();
@@ -86,9 +105,15 @@ export class SpatialAudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private panners: Map<string, EntityPanner> = new Map();
   private muted = false;
+  private uiSfxEnabled = true;
+  private lastUiHoverAt = 0;
   private stepParity = 0;
   private disposed = false;
   private activeMapId: ArenaMapId = 'sports_yard';
+  private uiSfxRawPromises: Partial<Record<UiSfxAssetKey, Promise<ArrayBuffer | null>>> = {};
+  private uiSfxBuffers: Partial<Record<UiSfxAssetKey, { buffer: AudioBuffer; trimStart: number }>> = {};
+  private uiSfxDecodePromises: Partial<Record<UiSfxAssetKey, Promise<void>>> = {};
+  private uiSfxDecodeStarted = false;
   private footstepDecodeStarted = false;
   private footstepBanks: Record<ArenaMapId, FootstepBank> = {
     sports_yard: {
@@ -138,6 +163,7 @@ export class SpatialAudioEngine {
     if (typeof window !== 'undefined') {
       this.prefetchFootstepRaw();
       this.prefetchRedZoneVoiceRaw();
+      this.prefetchUiSfxRaw();
     }
   }
 
@@ -212,8 +238,112 @@ export class SpatialAudioEngine {
     });
   }
 
+  private prefetchUiSfxRaw(): void {
+    for (const type of ['click', 'confirm', 'toggle', 'back'] as const) {
+      if (!this.uiSfxRawPromises[type]) {
+        this.uiSfxRawPromises[type] = fetch(UI_SFX_URLS[type])
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .catch(() => null);
+      }
+    }
+  }
+
+  private preloadUiSfxSamples(): void {
+    if (this.uiSfxDecodeStarted || !this.ctx) return;
+    this.uiSfxDecodeStarted = true;
+    this.prefetchUiSfxRaw();
+    const ctx = this.ctx;
+
+    for (const type of ['click', 'confirm', 'toggle', 'back'] as const) {
+      this.uiSfxDecodePromises[type] = (this.uiSfxRawPromises[type] ?? Promise.resolve(null)).then(async (raw) => {
+        if (!raw || this.disposed || this.ctx !== ctx) return;
+        try {
+          const buffer = await ctx.decodeAudioData(raw.slice(0));
+          if (this.disposed || this.ctx !== ctx) return;
+          const chan = buffer.numberOfChannels > 0 ? buffer.getChannelData(0) : null;
+          let firstIndex = 0;
+          if (chan) {
+            firstIndex = chan.length;
+            for (let i = 0; i < chan.length; i++) {
+              if (Math.abs(chan[i]) > 0.008) {
+                firstIndex = i;
+                break;
+              }
+            }
+            if (firstIndex >= chan.length) firstIndex = 0;
+          }
+          let trimStart = Math.min(
+            Math.max(0, firstIndex / buffer.sampleRate - 0.004),
+            Math.max(0, buffer.duration - 0.015),
+          );
+
+          // Skip leading rattle on ui-toggle.mp3 so only the bubble pop plays
+          if (type === 'toggle' && chan && chan.length > 0) {
+            const windowSize = Math.max(1, Math.floor(buffer.sampleRate * 0.012));
+            const step = Math.max(1, Math.floor(buffer.sampleRate * 0.002));
+            const maxScanSample = Math.min(chan.length, Math.floor(buffer.sampleRate * 0.45));
+            const rmsValues: number[] = [];
+            let peakRms = 0;
+            let peakIdx = 0;
+
+            for (let start = 0; start + windowSize <= maxScanSample; start += step) {
+              let sumSq = 0;
+              for (let i = 0; i < windowSize; i++) {
+                const s = chan[start + i];
+                sumSq += s * s;
+              }
+              const rms = Math.sqrt(sumSq / windowSize);
+              const idx = rmsValues.length;
+              rmsValues.push(rms);
+              if (rms > peakRms) {
+                peakRms = rms;
+                peakIdx = idx;
+              }
+            }
+
+            let bubbleStart = trimStart + 0.085 + UI_TOGGLE_EXTRA_TRIM_SEC;
+            if (peakRms > 0 && rmsValues.length > 0) {
+              const peakStartSample = peakIdx * step;
+              const minSampleAllowed = Math.max(0, peakStartSample - Math.floor(buffer.sampleRate * 0.025));
+              let onsetIdx = peakIdx;
+              while (
+                onsetIdx > 0 &&
+                (onsetIdx - 1) * step >= minSampleAllowed &&
+                rmsValues[onsetIdx - 1] >= 0.2 * peakRms
+              ) {
+                onsetIdx--;
+              }
+              const detectedOnset = (onsetIdx * step) / buffer.sampleRate + UI_TOGGLE_EXTRA_TRIM_SEC;
+              bubbleStart =
+                detectedOnset >= trimStart + 0.065
+                  ? detectedOnset
+                  : trimStart + 0.085 + UI_TOGGLE_EXTRA_TRIM_SEC;
+            }
+
+            trimStart = Math.min(
+              Math.max(0, bubbleStart),
+              Math.max(0, buffer.duration - 0.05),
+            );
+          }
+
+          this.uiSfxBuffers[type] = { buffer, trimStart };
+        } catch {
+          // Fail silently if a file is missing or unsupported
+        }
+      });
+    }
+  }
+
   isMuted(): boolean {
     return this.muted;
+  }
+
+  isUiSfxEnabled(): boolean {
+    return this.uiSfxEnabled;
+  }
+
+  setUiSfxEnabled(enabled: boolean): void {
+    this.uiSfxEnabled = enabled;
   }
 
   setMuted(muted: boolean): void {
@@ -239,6 +369,7 @@ export class SpatialAudioEngine {
       this.initRearDangerSynth(this.ctx);
       this.preloadFootstepSamples();
       this.preloadRedZoneVoiceSample();
+      this.preloadUiSfxSamples();
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -1266,6 +1397,118 @@ export class SpatialAudioEngine {
     });
   }
 
+  playUiSfx(type: UiSfxType = 'click'): void {
+    if (this.disposed || this.muted || !this.uiSfxEnabled) return;
+
+    if (type === 'hover') {
+      const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (nowPerf - this.lastUiHoverAt < 70) return;
+      if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+      const clickEntry = this.uiSfxBuffers.click;
+      if (!clickEntry) return;
+      this.lastUiHoverAt = nowPerf;
+
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = clickEntry.buffer;
+      src.playbackRate.value = 1.38 + (Math.random() * 0.06 - 0.03);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+      src.connect(gain);
+      gain.connect(this.masterGain);
+      try {
+        src.start(now, clickEntry.trimStart);
+        src.stop(now + 0.05);
+      } catch {
+        // Ignore offset edge cases
+      }
+      return;
+    }
+
+    this.unlock();
+    if (!this.ctx || !this.masterGain) return;
+    if (!this.uiSfxDecodeStarted) {
+      this.preloadUiSfxSamples();
+    }
+
+    const assetKey: UiSfxAssetKey = type;
+    const requestedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const ctx = this.ctx;
+
+    const triggerBuffer = () => {
+      if (this.disposed || this.muted || !this.uiSfxEnabled || this.ctx !== ctx || !this.masterGain) return;
+      if (ctx.state !== 'running') return;
+      const entry = this.uiSfxBuffers[assetKey];
+      if (!entry) return;
+
+      const now = ctx.currentTime;
+      const cfg = UI_SFX_CONFIG[assetKey];
+      const src = ctx.createBufferSource();
+      src.buffer = entry.buffer;
+      src.playbackRate.value = cfg.jitter ? 0.98 + Math.random() * 0.04 : 1.0;
+
+      const gain = ctx.createGain();
+      src.connect(gain);
+      gain.connect(this.masterGain);
+
+      try {
+        if (assetKey === 'toggle') {
+          gain.gain.setValueAtTime(0, now);
+          gain.gain.linearRampToValueAtTime(0.46, now + 0.004);
+          gain.gain.setValueAtTime(0.46, now + 0.185);
+          gain.gain.linearRampToValueAtTime(0.0001, now + 0.22);
+          src.start(now, entry.trimStart);
+          src.stop(now + 0.225);
+        } else if (assetKey === 'back') {
+          gain.gain.setValueAtTime(0.42, now);
+          gain.gain.setValueAtTime(0.42, now + 0.19);
+          gain.gain.linearRampToValueAtTime(0.0001, now + 0.26);
+          src.start(now, entry.trimStart);
+          src.stop(now + 0.27);
+        } else {
+          gain.gain.setValueAtTime(cfg.gain, now);
+          src.start(now, entry.trimStart);
+        }
+      } catch {
+        // Ignore offset edge cases
+      }
+    };
+
+    const schedulePlay = () => {
+      if (this.uiSfxBuffers[assetKey]) {
+        triggerBuffer();
+        return;
+      }
+      const pending = this.uiSfxDecodePromises[assetKey];
+      if (!pending) return;
+      void pending.then(() => {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - requestedAt < 250) {
+          triggerBuffer();
+        }
+      });
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.ctx === ctx && ctx.state === 'running') {
+            schedulePlay();
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (ctx.state !== 'running') return;
+    schedulePlay();
+  }
+
   dispose(): void {
     this.disposed = true;
     this.stopRedZoneSiren();
@@ -1284,6 +1527,8 @@ export class SpatialAudioEngine {
     this.footstepBanks.sports_yard.slices = [];
     this.footstepBanks.sunken_oasis.buffer = null;
     this.footstepBanks.sunken_oasis.slices = [];
+    this.uiSfxBuffers = {};
+    this.uiSfxDecodePromises = {};
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

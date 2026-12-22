@@ -15,12 +15,14 @@ import {
 import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { DecoySnapshot, GameEvent, PlayerSnapshot, RoomSnapshot, SmokeSnapshot } from '../shared/types.ts';
 import { SpatialAudioEngine } from './audio.ts';
+import type { UiSfxType } from './audio.ts';
 import { createAgentAvatar, resolveSportsKit } from './avatars.ts';
 import type { AgentAvatar } from './avatars.ts';
 import { createCustomMapScene, createSportsYardScene } from './maps/index.ts';
 import type { ArenaMapId, ArenaMapInstance, CustomMapInstance, GraphicsQuality } from './maps/types.ts';
 
 export type { ArenaMapId, ArenaMapInstance, CustomMapInstance, GraphicsQuality } from './maps/types.ts';
+export type { UiSfxType } from './audio.ts';
 
 // Pre-allocated scratch math objects (zero GC in render loop)
 const _worldUp = new THREE.Vector3(0, 1, 0);
@@ -108,6 +110,7 @@ export interface EngineCallbacks {
   initialNightMode?: boolean;
   initialMapId?: ArenaMapId;
   initialGraphicsQuality?: GraphicsQuality;
+  initialUiSfxEnabled?: boolean;
 }
 
 function detectSoftwareGl(): boolean {
@@ -523,6 +526,7 @@ export class BackstabberEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.audio = new SpatialAudioEngine();
+    this.audio.setUiSfxEnabled(callbacks.initialUiSfxEnabled ?? true);
 
     const initialQuality = callbacks.initialGraphicsQuality ?? 'high';
     this.isSoftwareGl = detectSoftwareGl();
@@ -1665,6 +1669,14 @@ export class BackstabberEngine {
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
     }
+  }
+
+  setUiSfxEnabled(enabled: boolean): void {
+    this.audio.setUiSfxEnabled(enabled);
+  }
+
+  playUiSfx(type: UiSfxType = 'click'): void {
+    this.audio.playUiSfx(type);
   }
 
   setSession(playing: boolean, localPlayerId: string | null): void {
