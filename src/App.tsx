@@ -1176,7 +1176,7 @@ export default function App() {
         } else if (telemetry.punchPromptReady) {
           setTutorialStatusText('Punch Ready — Left Click!');
         } else {
-          setTutorialStatusText(`Step beside the bot (${telemetry.botDist.toFixed(1)}m)`);
+          setTutorialStatusText(`Flank left/right (${telemetry.botDist.toFixed(1)}m)`);
         }
       } else if (stageIdx === 4) {
         setTutorialProgressPct(0);

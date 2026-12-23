@@ -314,7 +314,8 @@ export const TutorialCompletionModal: React.FC<TutorialCompletionModalProps> = (
     },
     {
       step: 'Punch Wall-Campers',
-      detail: 'Step beside enemies hugging a wall and Left Click to knock them into the open.',
+      detail:
+        'Swinging in the open does no damage. Flank a wall-camper’s left or right side for "PUNCH TO DISPLACE", then Left Click to expose their back code.',
     },
     {
       step: 'Use Your Abilities',

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Bot, Check, Copy, GraduationCap, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, BookOpen, Bot, Check, Copy, GraduationCap, Hand, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
 import type { ArenaMapId, GraphicsQuality } from '../game/maps/types.ts';
 import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
@@ -308,12 +308,27 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onLeaveRoom,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const mainAreaRef = useRef<HTMLElement | null>(null);
   const lobbyCardRef = useRef<HTMLDivElement | null>(null);
+  const rulesCardRef = useRef<HTMLDivElement | null>(null);
   const [isUltraShort, setIsUltraShort] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerHeight < 680 : false,
   );
   const [cardNaturalHeight, setCardNaturalHeight] = useState<number>(0);
+
+  const rulesModalScale = useModalAutoScale(rulesCardRef, 0.84, 1.0, {
+    reobserveKey: rulesModalOpen,
+  });
+
+  useEffect(() => {
+    if (!rulesModalOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRulesModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rulesModalOpen]);
 
   const reobserveKey = `${Boolean(stagingSnapshot)}-${stagingSnapshot?.players.length ?? 0}-${Boolean(error)}-${isSoftwareGl}-${graphicsQuality}`;
 
@@ -1179,7 +1194,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
 
               {/* How to Play Interactive Tutorial Strip */}
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-sky-50/95 border-2 border-emerald-200/90 shadow-xs">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-sky-50/95 border-2 border-emerald-200/90 shadow-xs">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
                     <GraduationCap className="w-5 h-5 stroke-[2.5]" />
@@ -1189,19 +1204,30 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                       New to Backstabber?
                     </div>
                     <div className="text-xs sm:text-[13px] font-medium text-slate-600">
-                      Learn codes, punching, abilities &amp; Red Zone in a quick interactive drill.
+                      Learn back codes, flanking punches, abilities &amp; Red Zone.
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  data-sfx="confirm"
-                  onClick={onStartTutorial}
-                  className="h-11 flex items-center justify-center gap-1.5 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm shadow-emerald-500/20 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <GraduationCap className="w-4 h-4 stroke-[2.5]" />
-                  <span>How to Play</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    data-sfx="click"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="h-11 flex items-center justify-center gap-1.5 px-3.5 text-sm font-bold text-slate-800 bg-white hover:bg-sky-50 border-2 border-emerald-200 border-b-4 border-b-emerald-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <BookOpen className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
+                    <span>Rules &amp; Tips</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-sfx="confirm"
+                    onClick={onStartTutorial}
+                    className="h-11 flex items-center justify-center gap-1.5 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm shadow-emerald-500/20 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <GraduationCap className="w-4 h-4 stroke-[2.5]" />
+                    <span>How to Play</span>
+                  </button>
+                </div>
               </div>
 
               {error && (
@@ -1266,7 +1292,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   <line x1="1.5" y1="10.5" x2="16.5" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
                 </svg>
               </strong>
-              Punch
+              Punch (Flank Camper)
             </span>
             <span aria-hidden="true" className="text-slate-300">|</span>
             <span>
@@ -1286,6 +1312,120 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           </div>
         </ViewportScaled>
       </footer>
+
+      {/* How to Play / Rules & Punch Guide Modal */}
+      {rulesModalOpen && !stagingSnapshot && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rules-modal-title"
+          onClick={() => setRulesModalOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto"
+        >
+          <div
+            ref={rulesCardRef}
+            onClick={(e) => e.stopPropagation()}
+            style={{ transform: `scale(${rulesModalScale})`, transformOrigin: 'center center' }}
+            className="w-[min(92vw,540px)] bg-gradient-to-b from-white/95 to-sky-50/95 backdrop-blur-xl border-[3px] border-white rounded-3xl p-5 sm:p-6 shadow-2xl text-left"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-sky-400 to-cyan-500 border-2 border-white shadow-sm flex items-center justify-center text-white shrink-0">
+                  <BookOpen className="w-5 h-5 stroke-[2.5]" />
+                </div>
+                <div>
+                  <h2 id="rules-modal-title" className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+                    How to Play &amp; Controls
+                  </h2>
+                  <p className="text-xs sm:text-[13px] font-medium text-slate-600">
+                    Read back codes, counter wall-campers, and control the Red Zone.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-sfx="back"
+                aria-label="Close How to Play modal"
+                onClick={() => setRulesModalOpen(false)}
+                className="w-9 h-9 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {/* Core Objective */}
+            <div className="mt-4 p-3.5 rounded-2xl bg-white/90 border border-sky-200/80 shadow-xs space-y-1">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-sky-700">
+                Core Objective
+              </div>
+              <p className="text-xs sm:text-[13px] font-medium text-slate-700 leading-relaxed">
+                Every agent carries a glowing <strong className="font-bold text-slate-900">5-digit code</strong> on their back. Sneak behind opponents and press <strong className="font-bold text-slate-900">0–9</strong> to eliminate them—and hug walls to guard your own back.
+              </p>
+            </div>
+
+            {/* Punch Mechanic Breakdown */}
+            <div className="mt-3 p-3.5 rounded-2xl bg-gradient-to-br from-amber-50/95 to-yellow-50/90 border-2 border-amber-200/90 shadow-xs space-y-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-800">
+                <Hand className="w-4 h-4 text-amber-600 stroke-[2.5]" />
+                <span>Punch Mechanic (Left Click)</span>
+              </div>
+              <ul className="space-y-1.5 text-xs sm:text-[13px] font-medium text-slate-700 leading-snug">
+                <li>
+                  <strong className="font-bold text-slate-900">Always-Active Punch (No Damage):</strong> You can punch at any time, but punching opponents in the open does nothing (no damage or knockback).
+                </li>
+                <li>
+                  <strong className="font-bold text-slate-900">Countering Wall-Campers:</strong> Punching ONLY triggers displacement when an opponent is{' '}
+                  <strong className="font-bold text-slate-900">wall-camping</strong> (backing against a wall to hide their code){' '}
+                  <strong className="font-bold text-slate-900">and you flank them from either their left or right side</strong>.
+                </li>
+                <li>
+                  <strong className="font-bold text-slate-900">Visual Cue:</strong> Watch for the{' '}
+                  <strong className="font-extrabold text-amber-800">&quot;PUNCH TO DISPLACE&quot;</strong> prompt—punching while it&apos;s active shoves them off the wall and exposes their back code.
+                </li>
+              </ul>
+            </div>
+
+            {/* Abilities & Red Zone Quick Grid */}
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-medium text-slate-700 bg-white/90 border border-sky-200/80 rounded-2xl p-3 shadow-xs leading-snug">
+              <div>
+                <span className="font-bold text-sky-600">Shift · Dash:</span> Burst forward to escape or flank behind cover.
+              </div>
+              <div>
+                <span className="font-bold text-sky-600">Q · Decoy Clone:</span> Bait rivals into typing a fake code to stun &amp; reveal them.
+              </div>
+              <div>
+                <span className="font-bold text-sky-600">E · Smoke Bomb:</span> Drop a smoke cloud to block line of sight to your back.
+              </div>
+              <div>
+                <span className="font-bold text-rose-600">Center Red Zone:</span> Step inside within 7s at 0:45, 1:30 &amp; 2:15 to survive.
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                data-sfx="back"
+                onClick={() => setRulesModalOpen(false)}
+                className="flex-1 h-10 px-4 text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 border-2 border-slate-200 border-b-4 border-b-slate-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                data-sfx="confirm"
+                onClick={() => {
+                  setRulesModalOpen(false);
+                  onStartTutorial();
+                }}
+                className="flex-1 h-10 flex items-center justify-center gap-1.5 px-4 text-sm font-bold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm rounded-xl transition-all cursor-pointer"
+              >
+                <GraduationCap className="w-4 h-4 stroke-[2.5]" />
+                <span>Start Interactive Tutorial</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

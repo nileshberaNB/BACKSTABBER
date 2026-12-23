@@ -941,8 +941,14 @@ export const GameHud: React.FC<GameHudProps> = ({
               <div><span className="font-bold text-sky-600">E</span> Smoke Bomb (60s)</div>
               <div><span className="font-bold text-sky-600">Backspace</span> Clear Digit</div>
               {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE && (
-                <div className="col-span-2">
-                  <span className="font-bold text-sky-600">Left Click</span> Punch (Flank Camper)
+                <div className="col-span-2 pt-1.5 mt-0.5 border-t border-sky-100/90 space-y-0.5 leading-snug">
+                  <div>
+                    <span className="font-bold text-sky-600">Left Click</span> Punch (No damage in the open)
+                  </div>
+                  <p className="text-[11px] sm:text-xs font-medium text-slate-600">
+                    Flank a wall-camper&apos;s left or right side for{' '}
+                    <strong className="font-bold text-amber-700">&quot;PUNCH TO DISPLACE&quot;</strong>, then click to shove them off cover and expose their back code.
+                  </p>
                 </div>
               )}
             </div>
