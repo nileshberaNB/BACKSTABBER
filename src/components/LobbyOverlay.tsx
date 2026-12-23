@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, BookOpen, Bot, Check, Copy, GraduationCap, Hand, Lock, LogIn, Moon, Pencil, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { Bell, BellOff, BookOpen, Check, Copy, GraduationCap, Hand, Lock, Moon, Pencil, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
 import type { ArenaMapId, GraphicsQuality } from '../game/maps/types.ts';
 import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
 import { PLAYER_NAME_MAX_LENGTH, sanitizePlayerName } from '../shared/types.ts';
 import type { RoomSnapshot } from '../shared/types.ts';
 import { ViewportScaled } from './ViewportScaled.tsx';
+
+import './opening.css';
 
 interface LobbyOverlayProps {
   playerName: string;
@@ -401,8 +403,8 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   const selectedColorLabel =
     AVATAR_COLOR_OPTIONS.find((opt) => opt.color.toUpperCase() === selectedColorUpper)?.label ?? '';
 
-  return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between items-center p-4 overflow-hidden pointer-events-none">
+  const stagingLobby = stagingSnapshot && (
+    <>
       {/* Zone 1: Top Bar (Brand + Audio Toggle) */}
       <header className="w-full flex justify-between items-start gap-4 shrink-0 pointer-events-none">
         <ViewportScaled
@@ -485,8 +487,6 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               : undefined
           }
         >
-          {stagingSnapshot ? (
-            /* Multiplayer Staging Lobby */
             <div
               ref={lobbyCardRef}
               style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
@@ -982,367 +982,6 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 )}
               </div>
             </div>
-          ) : (
-            /* Entry Title & 2-Map Matchmaker Card */
-            <div
-              ref={lobbyCardRef}
-              style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
-              className="w-full max-w-[min(720px,92vw)] p-5 sm:p-6 rounded-3xl space-y-3.5 bg-gradient-to-b from-white/92 via-sky-50/90 to-sky-100/88 backdrop-blur-md border-[3px] border-white shadow-[0_14px_38px_rgba(14,116,144,0.24)] pointer-events-auto"
-            >
-              {/* Hero Title & Subtitle */}
-              <div className="text-center">
-                <h2 className="text-2xl sm:text-[26px] md:text-[29px] font-extrabold tracking-normal text-slate-900 text-center uppercase leading-tight sm:whitespace-nowrap">
-                  READ THEIR BACK CODE. TYPE IT FIRST!
-                </h2>
-                <p className="mt-1.5 text-sm font-medium text-slate-600 text-center max-w-[580px] mx-auto leading-snug">
-                  Every agent carries a glowing 5-digit code on their back. Hug walls to guard yours. Type their digits to eliminate them.
-                </p>
-              </div>
-
-              {/* SELECT ARENA MAP Section */}
-              <div className="p-3.5 rounded-2xl bg-sky-100/55 border-2 border-white shadow-inner">
-                <div className="text-sm font-bold tracking-wider uppercase text-slate-800 mb-2.5 px-1">
-                  SELECT ARENA MAP
-                </div>
-
-                <div className="grid grid-cols-2 gap-3.5">
-                  {/* Sports Yard Card */}
-                  <button
-                    type="button"
-                    data-sfx="toggle"
-                    aria-pressed={selectedMap === 'sports_yard'}
-                    onClick={() => onSelectMap('sports_yard')}
-                    className={
-                      selectedMap === 'sports_yard'
-                        ? 'rounded-2xl p-2 bg-sky-50/95 border-[3px] border-sky-400 shadow-md shadow-sky-500/15 transition-all cursor-pointer flex flex-col items-center text-center'
-                        : 'rounded-2xl p-2 bg-white border-2 border-slate-300/90 hover:border-sky-400 shadow-sm transition-all cursor-pointer flex flex-col items-center text-center'
-                    }
-                  >
-                    <SportsYardThumbnail />
-                    <div className="mt-2.5 text-sm sm:text-[15px] font-extrabold uppercase tracking-wide text-slate-900">
-                      SPORTS YARD
-                    </div>
-                    <div className="mt-1.5 flex justify-center">
-                      {selectedMap === 'sports_yard' ? (
-                        <span className="px-3 py-0.5 rounded-full bg-emerald-500 text-white text-xs font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                          CURRENTLY SELECTED
-                        </span>
-                      ) : (
-                        <span className="px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
-                          <Play className="w-3 h-3 fill-current" />
-                          Click to Select
-                        </span>
-                      )}
-                    </div>
-                  </button>
-
-                  {/* Sunken Oasis Card */}
-                  <button
-                    type="button"
-                    data-sfx="toggle"
-                    aria-pressed={selectedMap === 'sunken_oasis'}
-                    onClick={() => onSelectMap('sunken_oasis')}
-                    className={
-                      selectedMap === 'sunken_oasis'
-                        ? 'rounded-2xl p-2 bg-sky-50/95 border-[3px] border-sky-400 shadow-md shadow-sky-500/15 transition-all cursor-pointer flex flex-col items-center text-center'
-                        : 'rounded-2xl p-2 bg-white border-2 border-slate-300/90 hover:border-sky-400 shadow-sm transition-all cursor-pointer flex flex-col items-center text-center'
-                    }
-                  >
-                    <SunkenOasisThumbnail />
-                    <div className="mt-2.5 text-sm sm:text-[15px] font-extrabold uppercase tracking-wide text-slate-900">
-                      SUNKEN OASIS
-                    </div>
-                    <div className="mt-1.5 flex justify-center">
-                      {selectedMap === 'sunken_oasis' ? (
-                        <span className="px-3 py-0.5 rounded-full bg-emerald-500 text-white text-xs font-extrabold tracking-wide shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                          CURRENTLY SELECTED
-                        </span>
-                      ) : (
-                        <span className="px-3 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap">
-                          <Play className="w-3 h-3 fill-current" />
-                          Click to Select
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Symmetrical MODE & GRAPHICS Row */}
-              <div className="py-3 px-4 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs">
-                <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-3">
-                  {/* Left cell: MODE */}
-                  <div className="flex flex-col items-center justify-center gap-1.5 min-w-0">
-                    <span className="text-sm font-bold tracking-wider uppercase text-slate-800 leading-none text-center">
-                      MODE
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Mode"
-                      className="w-full h-10 p-1 rounded-full grid grid-cols-2 items-center gap-1 bg-sky-100/90 border border-sky-200 shadow-inner"
-                    >
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={!nightMode}
-                        onClick={() => onNightModeChange(false)}
-                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          !nightMode
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-700 hover:text-slate-900 hover:bg-white/85'
-                        }`}
-                      >
-                        <Sun className="w-4 h-4 stroke-[2.5] shrink-0" />
-                        <span>Day</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={nightMode}
-                        onClick={() => onNightModeChange(true)}
-                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          nightMode
-                            ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-500 text-slate-900 shadow-sm'
-                            : 'text-slate-700 hover:text-slate-900 hover:bg-white/85'
-                        }`}
-                      >
-                        <Moon className="w-4 h-4 stroke-[2.5] shrink-0" />
-                        <span>Night</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Center vertical divider */}
-                  <div aria-hidden="true" className="w-px self-stretch bg-slate-200/90" />
-
-                  {/* Right cell: GRAPHICS */}
-                  <div className="flex flex-col items-center justify-center gap-1.5 min-w-0">
-                    <span className="text-sm font-bold tracking-wider uppercase text-slate-800 leading-none text-center">
-                      GRAPHICS
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Graphics Quality"
-                      className="w-full h-10 p-1 rounded-full grid grid-cols-3 items-center gap-1 bg-sky-100/90 border border-sky-200 shadow-inner"
-                    >
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={graphicsQuality === 'high'}
-                        onClick={() => onGraphicsQualityChange('high')}
-                        className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          graphicsQuality === 'high'
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-700 hover:text-slate-900 hover:bg-white/85'
-                        }`}
-                      >
-                        High
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={graphicsQuality === 'medium'}
-                        onClick={() => onGraphicsQualityChange('medium')}
-                        className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          graphicsQuality === 'medium'
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-700 hover:text-slate-900 hover:bg-white/85'
-                        }`}
-                      >
-                        Mid
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={graphicsQuality === 'low'}
-                        onClick={() => onGraphicsQualityChange('low')}
-                        className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          graphicsQuality === 'low'
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-700 hover:text-slate-900 hover:bg-white/85'
-                        }`}
-                      >
-                        Low
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {isSoftwareGl && graphicsQuality === 'high' && (
-                <div className="px-3.5 py-1.5 rounded-xl bg-amber-50/95 border border-amber-200 text-xs font-semibold text-amber-800 text-center">
-                  Software renderer detected — switch Graphics to Mid or Low for smoother FPS
-                </div>
-              )}
-
-              {/* PLAYER NAME & SENS Row */}
-              <div className="py-2.5 px-4 rounded-2xl bg-white/90 border-2 border-sky-200 shadow-xs flex items-center gap-3">
-                <div className="flex-1 flex items-center gap-2.5 min-w-0">
-                  <label
-                    htmlFor="agent-name"
-                    className="text-sm font-bold uppercase tracking-wide text-slate-800 whitespace-nowrap"
-                  >
-                    PLAYER NAME:
-                  </label>
-                  <input
-                    id="agent-name"
-                    type="text"
-                    maxLength={16}
-                    value={playerName}
-                    onChange={(e) => onPlayerNameChange(e.target.value)}
-                    placeholder="Enter your name"
-                    className="flex-1 min-w-0 h-11 px-3.5 text-sm sm:text-base font-bold text-slate-800 placeholder:text-slate-400 bg-slate-50 focus:bg-white border-2 border-sky-200 focus:border-sky-400 rounded-xl outline-none transition-colors"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 pl-3 border-l-2 border-sky-200">
-                  <label
-                    htmlFor="lobby-mouse-sensitivity"
-                    className="text-sm font-bold uppercase text-slate-700 whitespace-nowrap"
-                  >
-                    SENS
-                  </label>
-                  <input
-                    id="lobby-mouse-sensitivity"
-                    type="range"
-                    min={0.1}
-                    max={3.0}
-                    step={0.1}
-                    value={mouseSensitivity}
-                    onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
-                    onPointerUp={onSensitivityRelease}
-                    className="w-24 accent-sky-500 cursor-pointer"
-                  />
-                  <span className="text-sm sm:text-[15px] font-extrabold text-sky-600 tabular-nums w-10 text-right">
-                    {mouseSensitivity.toFixed(1)}x
-                  </span>
-                </div>
-              </div>
-
-              {/* Bottom 2-Column Action Cards */}
-              <div className="grid grid-cols-2 gap-3.5">
-                {/* Solo Arena */}
-                <div className="flex flex-col justify-between p-4 rounded-2xl bg-white/95 border-2 border-sky-200/85 shadow-sm">
-                  <div>
-                    <h3 className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-slate-900">
-                      <Bot className="w-4.5 h-4.5 text-sky-500 stroke-[2.5]" />
-                      <span>Solo Arena</span>
-                    </h3>
-                    <p className="mt-1.5 text-xs sm:text-[13px] font-medium text-slate-600 leading-relaxed">
-                      Jump into a 3-minute match vs. 4 AI bots that patrol, hug walls, and flank.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-sfx="confirm"
-                    onClick={onStartSolo}
-                    className="mt-3 w-full h-11 flex items-center justify-center gap-2 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>Play vs. AI Bots</span>
-                  </button>
-                </div>
-
-                {/* Multiplayer Room */}
-                <div className="flex flex-col justify-between p-4 rounded-2xl bg-white/95 border-2 border-sky-200/85 shadow-sm">
-                  <div>
-                    <h3 className="flex items-center gap-2 text-base sm:text-lg font-extrabold text-slate-900">
-                      <Users className="w-4.5 h-4.5 text-orange-500 stroke-[2.5]" />
-                      <span>Multiplayer Room</span>
-                    </h3>
-                    <p className="mt-1.5 text-xs sm:text-[13px] font-medium text-slate-600 leading-relaxed">
-                      Create a private lobby or enter a room code to play live with friends.
-                    </p>
-                  </div>
-
-                  <div className="mt-3">
-                    <button
-                      type="button"
-                      data-sfx="confirm"
-                      disabled={connecting}
-                      onClick={onCreateRoom}
-                      className="w-full h-11 flex items-center justify-center gap-2 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-orange-400 to-rose-500 hover:from-orange-300 hover:to-rose-400 disabled:opacity-50 border-b-4 border-rose-600/80 active:translate-y-0.5 shadow-md shadow-orange-500/25 rounded-xl transition-all cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4 stroke-[2.75]" />
-                      <span>{connecting ? 'Connecting...' : 'Create Room'}</span>
-                    </button>
-
-                    <div className="mt-2 flex items-center gap-2">
-                      <input
-                        type="text"
-                        maxLength={4}
-                        value={joinCode}
-                        onChange={(e) =>
-                          onJoinCodeChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && joinCode.length === 4) onJoinRoom();
-                        }}
-                        placeholder="CODE"
-                        aria-label="4-letter room code"
-                        className="w-24 sm:w-26 h-11 px-2.5 text-sm sm:text-base font-extrabold uppercase tracking-[0.18em] text-center text-slate-800 placeholder:text-slate-400 bg-slate-50 focus:bg-white border-2 border-sky-200 focus:border-orange-400 rounded-xl outline-none transition-colors"
-                      />
-                      <button
-                        type="button"
-                        data-sfx="confirm"
-                        disabled={connecting || joinCode.length < 4}
-                        onClick={onJoinRoom}
-                        className="flex-1 h-11 flex items-center justify-center gap-1.5 px-3 text-sm sm:text-base font-bold text-slate-800 bg-white hover:bg-sky-50 disabled:opacity-45 border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
-                      >
-                        <LogIn className="w-4 h-4 text-sky-600 stroke-[2.5]" />
-                        <span>Join Room</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* How to Play Interactive Tutorial Strip */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/95 via-teal-50/90 to-sky-50/95 border-2 border-emerald-200/90 shadow-xs">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <GraduationCap className="w-5 h-5 stroke-[2.5]" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm sm:text-[15px] font-extrabold text-slate-900">
-                      New to Backstabber?
-                    </div>
-                    <div className="text-xs sm:text-[13px] font-medium text-slate-600">
-                      Learn back codes, flanking punches, abilities &amp; Red Zone.
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    data-sfx="click"
-                    onClick={() => setRulesModalOpen(true)}
-                    className="h-11 flex items-center justify-center gap-1.5 px-3.5 text-sm font-bold text-slate-800 bg-white hover:bg-sky-50 border-2 border-emerald-200 border-b-4 border-b-emerald-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <BookOpen className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
-                    <span>Rules &amp; Tips</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-sfx="confirm"
-                    onClick={onStartTutorial}
-                    className="h-11 flex items-center justify-center gap-1.5 px-4 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm shadow-emerald-500/20 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <GraduationCap className="w-4 h-4 stroke-[2.5]" />
-                    <span>How to Play</span>
-                  </button>
-                </div>
-              </div>
-
-              {error && (
-                <div className="px-4 py-2.5 rounded-xl bg-rose-50 border-2 border-rose-200 text-sm font-semibold text-rose-600">
-                  {error}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </main>
 
@@ -1418,6 +1057,136 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           </div>
         </ViewportScaled>
       </footer>
+    </>
+  );
+
+  return (
+    <div className="fixed inset-0 z-20 flex flex-col justify-between items-center p-4 overflow-hidden pointer-events-none">
+      {stagingLobby || (
+        <main className="opening" ref={mainAreaRef}>
+          <div className="opening-rail">
+            <div className="opening-stack" ref={lobbyCardRef}>
+              <h1 className="opening-logo" aria-label="BACKSTABBER">
+                <svg viewBox="0 0 560 112" aria-hidden="true">
+                  <path fill="#073366" d="M8 9H532L515 41L560 63L503 99L0 109L30 57Z" />
+                  <path fill="#2EE6FF" d="M8 3H279L236 84L0 104L29 54Z" />
+                  <path fill="#FFE02E" d="M277 9L524 2L519 37L560 57L496 72L480 93L222 110L232 99L83 101L272 77Z" />
+                  <path fill="#075298" d="M44 28L509 15L481 88L21 102Z" />
+                  <path fill="white" d="M268 3H280L263 29ZM511 3L525 1L519 24Z" />
+                  <text x="39" y="85" textLength="475" lengthAdjust="spacingAndGlyphs"
+                    transform="skewX(-12)" stroke="#07244E" strokeWidth="13" strokeLinejoin="round"
+                    paintOrder="stroke" fill="white">BACK<tspan fill="#FFE02E">STABBER</tspan></text>
+                </svg>
+              </h1>
+
+              <button type="button" className="opening-play" data-sfx="confirm" onClick={onStartSolo}
+                title="Play a 3-minute match against 4 AI bots">
+                <Play fill="currentColor" /> Play vs AI Bots
+              </button>
+
+              <section className="opening-panel opening-room">
+                <h2><Users fill="currentColor" /> Multiplayer Room</h2>
+                <button type="button" data-sfx="confirm" disabled={connecting} onClick={onCreateRoom}>
+                  <Plus /> {connecting ? 'Connecting...' : 'Create Room'}
+                </button>
+                <label className="opening-code">
+                  Room Code
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={joinCode}
+                    onChange={(e) =>
+                      onJoinCodeChange(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && joinCode.length === 4) onJoinRoom();
+                    }}
+                    placeholder="CODE"
+                    aria-label="4-letter room code"
+                  />
+                </label>
+                <button type="button" className="opening-join" data-sfx="confirm"
+                  disabled={connecting || joinCode.length < 4} onClick={onJoinRoom}>Join</button>
+              </section>
+              {error && <div className="opening-notice" role="alert">{error}</div>}
+
+              <section className="opening-maps">
+                <h2>Select Map</h2>
+                <button type="button" data-sfx="toggle" aria-pressed={selectedMap === 'sports_yard'}
+                  onClick={() => onSelectMap('sports_yard')}>
+                  <SportsYardThumbnail />
+                  <span>Sports Yard</span>
+                  {selectedMap === 'sports_yard' && <Check />}
+                </button>
+                <button type="button" data-sfx="toggle" aria-pressed={selectedMap === 'sunken_oasis'}
+                  onClick={() => onSelectMap('sunken_oasis')}>
+                  <SunkenOasisThumbnail />
+                  <span>Sunken Oasis</span>
+                  {selectedMap === 'sunken_oasis' && <Check />}
+                </button>
+              </section>
+
+              <div className="opening-options">
+                <div className="opening-panel opening-player">
+                  <label htmlFor="agent-name">Player Name <Pencil /></label>
+                  <input id="agent-name" type="text" maxLength={16} value={playerName}
+                    onChange={(e) => onPlayerNameChange(e.target.value)} placeholder="Enter your name" />
+                </div>
+                <div className="opening-panel opening-mode" role="group" aria-label="Mode">
+                  <span>Day / Night</span>
+                  <button type="button" data-sfx="toggle" aria-label="Day" title="Day"
+                    aria-pressed={!nightMode} onClick={() => onNightModeChange(false)}><Sun /></button>
+                  <button type="button" data-sfx="toggle" aria-label="Night" title="Night"
+                    aria-pressed={nightMode} onClick={() => onNightModeChange(true)}><Moon fill="currentColor" /></button>
+                </div>
+                <div className="opening-panel opening-quality" role="group" aria-label="Graphics Quality">
+                  <span>Graphics</span>
+                  <button type="button" data-sfx="toggle" aria-pressed={graphicsQuality === 'high'}
+                    onClick={() => onGraphicsQualityChange('high')}>High</button>
+                  <button type="button" data-sfx="toggle" aria-pressed={graphicsQuality === 'medium'}
+                    onClick={() => onGraphicsQualityChange('medium')}>Mid</button>
+                  <button type="button" data-sfx="toggle" aria-pressed={graphicsQuality === 'low'}
+                    onClick={() => onGraphicsQualityChange('low')}>Low</button>
+                </div>
+              </div>
+              {isSoftwareGl && graphicsQuality === 'high' && (
+                <div className="opening-notice">
+                  Software renderer detected — switch Graphics to Mid or Low for smoother FPS
+                </div>
+              )}
+              <div className="opening-panel opening-sensitivity">
+                <label htmlFor="lobby-mouse-sensitivity">Mouse Sensitivity</label>
+                <input id="lobby-mouse-sensitivity" type="range" min={0.1} max={3.0} step={0.1}
+                  value={mouseSensitivity}
+                  onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                  onPointerUp={onSensitivityRelease} />
+                <span>{mouseSensitivity.toFixed(1)}x</span>
+              </div>
+
+              <div className="opening-tools">
+                <button type="button" data-sfx="confirm" onClick={onStartTutorial}>
+                  <GraduationCap /> How to Play
+                </button>
+                <button type="button" data-sfx="click" onClick={() => setRulesModalOpen(true)}>
+                  <BookOpen /> Rules &amp; Tips
+                </button>
+                <button type="button" data-sfx="none" aria-pressed={!muted} onClick={onToggleMute}>
+                  {muted ? <VolumeX /> : <Volume2 />} {muted ? 'Audio Muted' : 'Audio On'}
+                </button>
+                <button type="button" data-sfx="none" aria-pressed={uiSfxEnabled}
+                  onClick={onToggleUiSfx} title="Toggle menu button sounds">
+                  {uiSfxEnabled ? <Bell /> : <BellOff />} {uiSfxEnabled ? 'UI SFX On' : 'UI SFX Off'}
+                </button>
+              </div>
+              <footer className="opening-keys">
+                <span><b>WASD</b> Move</span><span><b>Mouse</b> Look</span><span><b>0–9</b> Type Back Code</span>
+                <span><b>Left Click</b> Punch (Flank Camper)</span><span><b>Shift</b> Dash</span>
+                <span><b>Q</b> Decoy Clone</span><span><b>E</b> Smoke Bomb</span>
+              </footer>
+            </div>
+          </div>
+        </main>
+      )}
 
       {/* How to Play / Rules & Punch Guide Modal */}
       {rulesModalOpen && !stagingSnapshot && (
