@@ -1,5 +1,40 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Russo One";
+  src: url("/fonts/russo-one-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Outfit";
+  src: url("/fonts/outfit-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Arcade JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --arcade-yellow: linear-gradient(180deg, #FFE438 0%, #F5B800 100%);
+  --arcade-gold-edge: #C48800;
+  --arcade-ink: #0A244D;
+  --arcade-blue: linear-gradient(180deg, #1678CC 0%, #0D57A1 100%);
+  --arcade-border: 2px solid rgba(110, 212, 255, 0.45);
+  --arcade-blue-edge: #073366;
+  --arcade-well: #09254C;
+  --arcade-inset: inset 0 2px 5px rgba(0, 0, 0, 0.45);
+  --arcade-mint: linear-gradient(180deg, #6CF58E 0%, #34D462 100%);
+  --arcade-green-edge: #1A943E;
+  --arcade-cyan: #2EE6FF;
+  --arcade-selected: #FFE02E;
+  --arcade-display: "Russo One", Impact, sans-serif;
+  --arcade-ui: "Outfit", sans-serif;
+  --arcade-code: "Arcade JetBrains Mono", "JetBrains Mono", monospace;
+}
 @theme {
   --font-display: "Fredoka", ui-rounded, ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Fredoka", ui-rounded, ui-sans-serif, system-ui, sans-serif;
