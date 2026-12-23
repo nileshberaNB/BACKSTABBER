@@ -129,7 +129,7 @@ export const PATROL_WAYPOINTS: Waypoint[] = [
   { x: 9.0, z: 15.5 },
 ];
 
-export const SUNKEN_OASIS_RADIUS = 20.4;
+export const SUNKEN_OASIS_RADIUS = 20.22;
 export const SUNKEN_OASIS_MOSAIC_RADIUS = 6.2;
 
 export interface OasisArcWall {
@@ -141,6 +141,25 @@ export interface OasisArcWall {
   endAngle: number;
   accent: 'cyan' | 'magenta';
   kind: 'cover' | 'pillar';
+}
+
+export interface OasisOrientedBox {
+  id: string;
+  cx: number;
+  cz: number;
+  ux: number;
+  uz: number;
+  halfU: number;
+  halfV: number;
+  blocksSight: boolean;
+}
+
+export interface OasisCircleCollider {
+  id: string;
+  cx: number;
+  cz: number;
+  radius: number;
+  blocksSight: boolean;
 }
 
 const degToRad = (deg: number): number => (deg * Math.PI) / 180;
@@ -231,9 +250,109 @@ export const SUNKEN_OASIS_ARCS: OasisArcWall[] = [
   },
 ];
 
+interface ArcGeometryMeta {
+  id: string;
+  rIn: number;
+  rOut: number;
+  midA: number;
+  halfSpan: number;
+  startA: number;
+  endA: number;
+}
+
+const SUNKEN_OASIS_ARC_META: ArcGeometryMeta[] = SUNKEN_OASIS_ARCS.map((arc) => {
+  let endA = arc.endAngle;
+  if (endA < arc.startAngle) endA += Math.PI * 2;
+  return {
+    id: arc.id,
+    rIn: arc.radius - arc.thickness * 0.5,
+    rOut: arc.radius + arc.thickness * 0.5,
+    midA: (arc.startAngle + endA) * 0.5,
+    halfSpan: (endA - arc.startAngle) * 0.5,
+    startA: arc.startAngle,
+    endA,
+  };
+});
+
+// Exact oriented boxes matching the 16 protruding end piers (pierW = thickness + 0.34, depth = 0.78, plinth = +0.16 x 0.94)
+// plus the 4 market stall crate/jar clusters tucked against the inner face of outer market walls
+const SUNKEN_OASIS_OBBS: OasisOrientedBox[] = (() => {
+  const obbs: OasisOrientedBox[] = [];
+  for (const arc of SUNKEN_OASIS_ARCS) {
+    const pierW = arc.thickness + 0.34;
+    const halfU = pierW * 0.5 + 0.04;
+    const halfV = 0.43;
+    for (const [suffix, endA] of [
+      ['start', arc.startAngle] as const,
+      ['end', arc.endAngle] as const,
+    ]) {
+      obbs.push({
+        id: `${arc.id}-pier-${suffix}`,
+        cx: arc.radius * Math.cos(endA),
+        cz: arc.radius * Math.sin(endA),
+        ux: Math.cos(endA),
+        uz: Math.sin(endA),
+        halfU,
+        halfV,
+        blocksSight: true,
+      });
+    }
+
+    if (arc.radius > 10) {
+      let endA = arc.endAngle;
+      if (endA < arc.startAngle) endA += Math.PI * 2;
+      const midA = (arc.startAngle + endA) * 0.5;
+      const rIn = arc.radius - arc.thickness * 0.5;
+      const stallR = rIn - 1.02;
+      const cosM = Math.cos(midA);
+      const sinM = Math.sin(midA);
+      // Crates/jars span local x in [-1.14, 1.34], z in [0.08, 0.86]
+      const lx = 0.1;
+      const lz = 0.47;
+      obbs.push({
+        id: `${arc.id}-stall-props`,
+        cx: (stallR + lz) * cosM + lx * sinM,
+        cz: (stallR + lz) * sinM - lx * cosM,
+        ux: cosM,
+        uz: sinM,
+        halfU: 0.39,
+        halfV: 1.24,
+        blocksSight: false,
+      });
+    }
+  }
+  return obbs;
+})();
+
+// Front timber support posts for the 4 outer market stalls
+const SUNKEN_OASIS_POSTS: OasisCircleCollider[] = (() => {
+  const posts: OasisCircleCollider[] = [];
+  for (const arc of SUNKEN_OASIS_ARCS) {
+    if (arc.radius <= 10) continue;
+    let endA = arc.endAngle;
+    if (endA < arc.startAngle) endA += Math.PI * 2;
+    const midA = (arc.startAngle + endA) * 0.5;
+    const rIn = arc.radius - arc.thickness * 0.5;
+    const stallR = rIn - 1.02;
+    const cosM = Math.cos(midA);
+    const sinM = Math.sin(midA);
+    const lz = -1.02;
+    for (const sideX of [-1.54, 1.54]) {
+      posts.push({
+        id: `${arc.id}-post-${sideX < 0 ? 'l' : 'r'}`,
+        cx: (stallR + lz) * cosM + sideX * sinM,
+        cz: (stallR + lz) * sinM - sideX * cosM,
+        radius: 0.12,
+        blocksSight: false,
+      });
+    }
+  }
+  return posts;
+})();
+
 function buildOasisArcWallBoxes(arcs: OasisArcWall[]): WallBox[] {
   const boxes: WallBox[] = [];
-  const segCount = 3;
+  const segCount = 5;
 
   for (const arc of arcs) {
     const totalSpan = arc.endAngle - arc.startAngle;
@@ -246,7 +365,6 @@ function buildOasisArcWallBoxes(arcs: OasisArcWall[]): WallBox[] {
       const tx = -Math.sin(segAngle);
       const tz = Math.cos(segAngle);
 
-      // Slightly overlapping axis-aligned boxes along the arc centerline
       const hx = 0.5 * Math.max(arc.thickness, Math.abs(tx) * segLen * 1.08);
       const hz = 0.5 * Math.max(arc.thickness, Math.abs(tz) * segLen * 1.08);
 
@@ -333,15 +451,135 @@ function clampToCircularOasis(x: number, z: number, maxR: number): { x: number; 
   };
 }
 
+function resolveCircleVsAnnularArc(
+  rx: number,
+  rz: number,
+  radius: number,
+  arc: ArcGeometryMeta,
+): { x: number; z: number; hit: boolean } {
+  const distSq = rx * rx + rz * rz;
+  const maxR = arc.rOut + radius;
+  if (distSq >= maxR * maxR) {
+    return { x: rx, z: rz, hit: false };
+  }
+  const minR = Math.max(0, arc.rIn - radius);
+  if (distSq <= minR * minR) {
+    return { x: rx, z: rz, hit: false };
+  }
+
+  const dist = Math.sqrt(distSq);
+  const angle = dist > 1e-6 ? Math.atan2(rz, rx) : arc.midA;
+  const rel = normalizeAngle(angle - arc.midA);
+
+  if (Math.abs(rel) <= arc.halfSpan) {
+    const ux = dist > 1e-6 ? rx / dist : Math.cos(arc.midA);
+    const uz = dist > 1e-6 ? rz / dist : Math.sin(arc.midA);
+
+    if (dist < arc.rIn) {
+      const targetR = arc.rIn - radius;
+      return { x: ux * targetR, z: uz * targetR, hit: true };
+    }
+    if (dist > arc.rOut) {
+      const targetR = arc.rOut + radius;
+      return { x: ux * targetR, z: uz * targetR, hit: true };
+    }
+
+    // Center fell inside the solid arc: push out along nearest radial face
+    const pushIn = dist - arc.rIn;
+    const pushOut = arc.rOut - dist;
+    const targetR = pushIn <= pushOut ? arc.rIn - radius : arc.rOut + radius;
+    return { x: ux * targetR, z: uz * targetR, hit: true };
+  }
+
+  const edgeA = arc.midA + (rel >= 0 ? arc.halfSpan : -arc.halfSpan);
+  const ex = Math.cos(edgeA);
+  const ez = Math.sin(edgeA);
+  const proj = Math.max(arc.rIn, Math.min(arc.rOut, rx * ex + rz * ez));
+  const cx = proj * ex;
+  const cz = proj * ez;
+  const dx = rx - cx;
+  const dz = rz - cz;
+  const capDistSq = dx * dx + dz * dz;
+  if (capDistSq >= radius * radius) {
+    return { x: rx, z: rz, hit: false };
+  }
+  if (capDistSq > 1e-8) {
+    const capDist = Math.sqrt(capDistSq);
+    const overlap = radius - capDist;
+    return {
+      x: rx + (dx / capDist) * overlap,
+      z: rz + (dz / capDist) * overlap,
+      hit: true,
+    };
+  }
+  // Degenerate overlap right on cap centerline: push tangentially outward from arc
+  const sign = rel >= 0 ? 1 : -1;
+  const tx = -ez * sign;
+  const tz = ex * sign;
+  return {
+    x: cx + tx * radius,
+    z: cz + tz * radius,
+    hit: true,
+  };
+}
+
+function resolveCircleVsOBB(
+  rx: number,
+  rz: number,
+  radius: number,
+  obb: OasisOrientedBox,
+): { x: number; z: number; hit: boolean } {
+  const vx = -obb.uz;
+  const vz = obb.ux;
+  const relX = rx - obb.cx;
+  const relZ = rz - obb.cz;
+  const localU = relX * obb.ux + relZ * obb.uz;
+  const localV = relX * vx + relZ * vz;
+
+  const clampedU = Math.max(-obb.halfU, Math.min(obb.halfU, localU));
+  const clampedV = Math.max(-obb.halfV, Math.min(obb.halfV, localV));
+  const du = localU - clampedU;
+  const dv = localV - clampedV;
+  const distSq = du * du + dv * dv;
+
+  if (distSq >= radius * radius) {
+    return { x: rx, z: rz, hit: false };
+  }
+
+  let pushU = 0;
+  let pushV = 0;
+  if (distSq > 1e-8) {
+    const dist = Math.sqrt(distSq);
+    const overlap = radius - dist;
+    pushU = (du / dist) * overlap;
+    pushV = (dv / dist) * overlap;
+  } else {
+    const penU = obb.halfU - Math.abs(localU);
+    const penV = obb.halfV - Math.abs(localV);
+    if (penU <= penV) {
+      pushU = (localU >= 0 ? obb.halfU + radius : -obb.halfU - radius) - localU;
+    } else {
+      pushV = (localV >= 0 ? obb.halfV + radius : -obb.halfV - radius) - localV;
+    }
+  }
+
+  return {
+    x: rx + pushU * obb.ux + pushV * vx,
+    z: rz + pushU * obb.uz + pushV * vz,
+    hit: true,
+  };
+}
+
 /**
- * Resolves circle vs AABB collisions across all arena walls with smooth wall sliding.
+ * Resolves circle vs arena wall collisions across straight boxes, curved oasis arcs,
+ * end piers, and props with smooth wall sliding.
  */
 export function resolveArenaCollision(
   x: number,
   z: number,
   radius: number = GAME_CONSTANTS.PLAYER_RADIUS,
   mapId: ArenaMapId = activeArenaMap,
-): { x: number, z: number; collided: boolean } {
+): { x: number; z: number; collided: boolean } {
   const isCircular = mapId === 'sunken_oasis';
   const limit = (isCircular ? SUNKEN_OASIS_RADIUS : GAME_CONSTANTS.ARENA_HALF) - radius;
 
@@ -354,17 +592,59 @@ export function resolveArenaCollision(
     rx = c.x;
     rz = c.z;
     collided = c.clamped;
-  } else {
-    rx = Math.max(-limit, Math.min(limit, x));
-    rz = Math.max(-limit, Math.min(limit, z));
-    collided = rx !== x || rz !== z;
+
+    // 3 solver passes keep curved walls, end piers, and stall props rock-solid with smooth sliding
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < SUNKEN_OASIS_ARC_META.length; i++) {
+        const res = resolveCircleVsAnnularArc(rx, rz, radius, SUNKEN_OASIS_ARC_META[i]);
+        if (res.hit) {
+          rx = res.x;
+          rz = res.z;
+          collided = true;
+        }
+      }
+      for (let i = 0; i < SUNKEN_OASIS_OBBS.length; i++) {
+        const res = resolveCircleVsOBB(rx, rz, radius, SUNKEN_OASIS_OBBS[i]);
+        if (res.hit) {
+          rx = res.x;
+          rz = res.z;
+          collided = true;
+        }
+      }
+      for (let i = 0; i < SUNKEN_OASIS_POSTS.length; i++) {
+        const post = SUNKEN_OASIS_POSTS[i];
+        const minDist = radius + post.radius;
+        const dx = rx - post.cx;
+        const dz = rz - post.cz;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minDist * minDist) {
+          collided = true;
+          if (distSq > 1e-8) {
+            const dist = Math.sqrt(distSq);
+            const overlap = minDist - dist;
+            rx += (dx / dist) * overlap;
+            rz += (dz / dist) * overlap;
+          } else {
+            rx = post.cx + minDist;
+          }
+        }
+      }
+    }
+
+    const cEnd = clampToCircularOasis(rx, rz, limit);
+    rx = cEnd.x;
+    rz = cEnd.z;
+    collided = collided || cEnd.clamped;
+    return { x: rx, z: rz, collided };
   }
 
-  const walls = getActiveArenaWalls(mapId);
-  const startIdx = isCircular ? 0 : 4;
-  // Two solver passes ensure clean resolution in L-block corners and arc joints
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = startIdx; i < walls.length; i++) {
+  rx = Math.max(-limit, Math.min(limit, x));
+  rz = Math.max(-limit, Math.min(limit, z));
+  collided = rx !== x || rz !== z;
+
+  const walls = ARENA_WALLS;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 4; i < walls.length; i++) {
       const w = walls[i];
       const closestX = Math.max(w.minX, Math.min(rx, w.maxX));
       const closestZ = Math.max(w.minZ, Math.min(rz, w.maxZ));
@@ -395,15 +675,8 @@ export function resolveArenaCollision(
     }
   }
 
-  if (isCircular) {
-    const c = clampToCircularOasis(rx, rz, limit);
-    rx = c.x;
-    rz = c.z;
-    collided = collided || c.clamped;
-  } else {
-    rx = Math.max(-limit, Math.min(limit, rx));
-    rz = Math.max(-limit, Math.min(limit, rz));
-  }
+  rx = Math.max(-limit, Math.min(limit, rx));
+  rz = Math.max(-limit, Math.min(limit, rz));
   return { x: rx, z: rz, collided };
 }
 
@@ -467,6 +740,136 @@ function segmentIntersectsAABB(
   return tmax >= 0 && tmin <= 1;
 }
 
+function segmentIntersectsOBB(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  obb: OasisOrientedBox,
+): boolean {
+  const vx = -obb.uz;
+  const vz = obb.ux;
+  const r1x = x1 - obb.cx;
+  const r1z = z1 - obb.cz;
+  const r2x = x2 - obb.cx;
+  const r2z = z2 - obb.cz;
+  const u1 = r1x * obb.ux + r1z * obb.uz;
+  const v1 = r1x * vx + r1z * vz;
+  const u2 = r2x * obb.ux + r2z * obb.uz;
+  const v2 = r2x * vx + r2z * vz;
+  return segmentIntersectsAABB(u1, v1, u2, v2, -obb.halfU, obb.halfU, -obb.halfV, obb.halfV);
+}
+
+function segmentsIntersect2D(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cx: number,
+  cz: number,
+  dx: number,
+  dz: number,
+): boolean {
+  const rdx = bx - ax;
+  const rdz = bz - az;
+  const sdx = dx - cx;
+  const sdz = dz - cz;
+  const denom = rdx * sdz - rdz * sdx;
+  if (Math.abs(denom) < 1e-8) return false;
+  const qpx = cx - ax;
+  const qpz = cz - az;
+  const t = (qpx * sdz - qpz * sdx) / denom;
+  const u = (qpx * rdz - qpz * rdx) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+function pointInsideAnnularArc(x: number, z: number, arc: ArcGeometryMeta): boolean {
+  const rSq = x * x + z * z;
+  if (rSq < arc.rIn * arc.rIn || rSq > arc.rOut * arc.rOut) return false;
+  const a = Math.atan2(z, x);
+  return Math.abs(normalizeAngle(a - arc.midA)) <= arc.halfSpan;
+}
+
+function segmentCrossesAnnularCircle(
+  x1: number,
+  z1: number,
+  dx: number,
+  dz: number,
+  a: number,
+  b: number,
+  r: number,
+  arc: ArcGeometryMeta,
+): boolean {
+  const c = x1 * x1 + z1 * z1 - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return false;
+  const sqrtD = Math.sqrt(disc);
+  const inv2a = 0.5 / a;
+  const t0 = (-b - sqrtD) * inv2a;
+  const t1 = (-b + sqrtD) * inv2a;
+  if (t0 >= 0 && t0 <= 1) {
+    const angle = Math.atan2(z1 + t0 * dz, x1 + t0 * dx);
+    if (Math.abs(normalizeAngle(angle - arc.midA)) <= arc.halfSpan) return true;
+  }
+  if (t1 >= 0 && t1 <= 1) {
+    const angle = Math.atan2(z1 + t1 * dz, x1 + t1 * dx);
+    if (Math.abs(normalizeAngle(angle - arc.midA)) <= arc.halfSpan) return true;
+  }
+  return false;
+}
+
+function segmentIntersectsAnnularArc(
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  arc: ArcGeometryMeta,
+): boolean {
+  if (pointInsideAnnularArc(x1, z1, arc) || pointInsideAnnularArc(x2, z2, arc)) {
+    return true;
+  }
+
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const a = dx * dx + dz * dz;
+  if (a > 1e-8) {
+    const b = 2 * (x1 * dx + z1 * dz);
+    // Quick closest-distance-to-origin check against outer radius
+    const tClosest = Math.max(0, Math.min(1, -b / (2 * a)));
+    const cx = x1 + tClosest * dx;
+    const cz = z1 + tClosest * dz;
+    if (cx * cx + cz * cz > arc.rOut * arc.rOut + 1e-6) return false;
+
+    if (
+      segmentCrossesAnnularCircle(x1, z1, dx, dz, a, b, arc.rOut, arc) ||
+      segmentCrossesAnnularCircle(x1, z1, dx, dz, a, b, arc.rIn, arc)
+    ) {
+      return true;
+    }
+  }
+
+  // Check both radial end-cap segments
+  for (const edgeA of [arc.startA, arc.endA]) {
+    const ex = Math.cos(edgeA);
+    const ez = Math.sin(edgeA);
+    if (
+      segmentsIntersect2D(
+        x1,
+        z1,
+        x2,
+        z2,
+        arc.rIn * ex,
+        arc.rIn * ez,
+        arc.rOut * ex,
+        arc.rOut * ez,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Checks if two 2D points have unobstructed line-of-sight past all interior arena walls.
  */
@@ -477,9 +880,24 @@ export function hasWallLineOfSight(
   z2: number,
   mapId: ArenaMapId = activeArenaMap,
 ): boolean {
-  const walls = getActiveArenaWalls(mapId);
-  const startIdx = mapId === 'sunken_oasis' ? 0 : 4;
-  for (let i = startIdx; i < walls.length; i++) {
+  if (mapId === 'sunken_oasis') {
+    for (let i = 0; i < SUNKEN_OASIS_ARC_META.length; i++) {
+      if (segmentIntersectsAnnularArc(x1, z1, x2, z2, SUNKEN_OASIS_ARC_META[i])) {
+        return false;
+      }
+    }
+    for (let i = 0; i < SUNKEN_OASIS_OBBS.length; i++) {
+      const obb = SUNKEN_OASIS_OBBS[i];
+      if (!obb.blocksSight) continue;
+      if (segmentIntersectsOBB(x1, z1, x2, z2, obb)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  const walls = ARENA_WALLS;
+  for (let i = 4; i < walls.length; i++) {
     const w = walls[i];
     if (w.blocksSight === false) continue;
     if (segmentIntersectsAABB(x1, z1, x2, z2, w.minX, w.maxX, w.minZ, w.maxZ)) {
@@ -561,8 +979,7 @@ export function forwardFromRotY(rotY: number): { fx: number; fz: number } {
 }
 
 /**
- * Checks whether any arena wall (including perimeter fence walls 0..3 and interior pillars/L-blocks/corridors)
- * lies close behind the player's back, returning the combined outward wall normal.
+ * Checks whether any arena wall lies close behind the player's back, returning the combined outward wall normal.
  */
 export function getWallBehindPlayer(
   x: number,
@@ -579,7 +996,69 @@ export function getWallBehindPlayer(
   let sumNz = 0;
   let matched = false;
 
-  const walls = getActiveArenaWalls(mapId);
+  if (mapId === 'sunken_oasis') {
+    const considerWallPoint = (cx: number, cz: number) => {
+      const toWallX = cx - x;
+      const toWallZ = cz - z;
+      const dist = Math.hypot(toWallX, toWallZ);
+      if (dist <= maxDist) {
+        const nx = dist > 1e-4 ? -toWallX / dist : -backX;
+        const nz = dist > 1e-4 ? -toWallZ / dist : -backZ;
+        const backDot = -nx * backX + -nz * backZ;
+        if (backDot > 0.25) {
+          sumNx += nx;
+          sumNz += nz;
+          matched = true;
+        }
+      }
+    };
+
+    // Outer circular rim wall
+    const playerR = Math.hypot(x, z);
+    if (playerR > 1e-4 && SUNKEN_OASIS_RADIUS - playerR <= maxDist) {
+      considerWallPoint((x / playerR) * SUNKEN_OASIS_RADIUS, (z / playerR) * SUNKEN_OASIS_RADIUS);
+    }
+
+    // Curved sandstone arcs
+    for (let i = 0; i < SUNKEN_OASIS_ARC_META.length; i++) {
+      const arc = SUNKEN_OASIS_ARC_META[i];
+      const angle = playerR > 1e-6 ? Math.atan2(z, x) : arc.midA;
+      const rel = normalizeAngle(angle - arc.midA);
+      if (Math.abs(rel) <= arc.halfSpan) {
+        const ux = playerR > 1e-6 ? x / playerR : Math.cos(arc.midA);
+        const uz = playerR > 1e-6 ? z / playerR : Math.sin(arc.midA);
+        const closestR = Math.max(arc.rIn, Math.min(arc.rOut, playerR));
+        considerWallPoint(ux * closestR, uz * closestR);
+      } else {
+        const edgeA = arc.midA + (rel >= 0 ? arc.halfSpan : -arc.halfSpan);
+        const ex = Math.cos(edgeA);
+        const ez = Math.sin(edgeA);
+        const proj = Math.max(arc.rIn, Math.min(arc.rOut, x * ex + z * ez));
+        considerWallPoint(proj * ex, proj * ez);
+      }
+    }
+
+    // Protruding end piers
+    for (let i = 0; i < SUNKEN_OASIS_OBBS.length; i++) {
+      const obb = SUNKEN_OASIS_OBBS[i];
+      if (!obb.blocksSight) continue;
+      const vx = -obb.uz;
+      const vz = obb.ux;
+      const relX = x - obb.cx;
+      const relZ = z - obb.cz;
+      const localU = Math.max(-obb.halfU, Math.min(obb.halfU, relX * obb.ux + relZ * obb.uz));
+      const localV = Math.max(-obb.halfV, Math.min(obb.halfV, relX * vx + relZ * vz));
+      considerWallPoint(obb.cx + localU * obb.ux + localV * vx, obb.cz + localU * obb.uz + localV * vz);
+    }
+
+    const len = Math.hypot(sumNx, sumNz);
+    if (matched && len > 1e-4) {
+      return { nearWall: true, normalX: sumNx / len, normalZ: sumNz / len };
+    }
+    return { nearWall: false, normalX: 0, normalZ: 0 };
+  }
+
+  const walls = ARENA_WALLS;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i];
     if (w.blocksSight === false) continue;

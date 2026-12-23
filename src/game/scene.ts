@@ -382,6 +382,11 @@ export class BackstabberEngine {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
+  private viewmodelScene: THREE.Scene;
+  private viewmodelCamera: THREE.PerspectiveCamera;
+  private vmHemiLight!: THREE.HemisphereLight;
+  private vmSunLight!: THREE.DirectionalLight;
+  private vmBounceFill!: THREE.DirectionalLight;
   private maxAnisotropy: number;
 
   // Lightweight Multi-Map Plugin Slot state
@@ -553,6 +558,8 @@ export class BackstabberEngine {
     );
     this.renderer.shadowMap.enabled = initialQuality === 'high' && !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.autoClear = false;
+    this.renderer.info.autoReset = false;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
 
     this.maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
@@ -567,15 +574,23 @@ export class BackstabberEngine {
     this.scene.background = new THREE.Color(0x4aa3f0);
     this.scene.fog = new THREE.FogExp2(0xdceeff, 0.0065);
 
+    const initialAspect =
+      (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight);
     this.camera = new THREE.PerspectiveCamera(
       75,
-      (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+      initialAspect,
       0.08,
       initialQuality === 'low' ? 220 : 260,
     );
     this.camera.rotation.order = 'YXZ';
-    // Add camera to scene so attached first-person gloved viewmodel & dash speed lines render
+    // Add camera to scene so attached dash speed lines render
     this.scene.add(this.camera);
+
+    // Dedicated overlay scene & camera for first-person hands so arms/gloves never clip into walls
+    this.viewmodelScene = new THREE.Scene();
+    this.viewmodelCamera = new THREE.PerspectiveCamera(75, initialAspect, 0.04, 4);
+    this.viewmodelCamera.rotation.order = 'YXZ';
+    this.viewmodelScene.add(this.viewmodelCamera);
 
     // Mandatory studio environment map for clean highlights on visors, gloves, and stadium metal
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -583,6 +598,8 @@ export class BackstabberEngine {
     this.envMapTex = envTex;
     this.scene.environment = initialQuality === 'low' ? null : envTex;
     this.scene.environmentIntensity = 0.22;
+    this.viewmodelScene.environment = this.scene.environment;
+    this.viewmodelScene.environmentIntensity = this.scene.environmentIntensity;
     this.arenaDisposables.push(envTex);
     pmrem.dispose();
 
@@ -641,6 +658,7 @@ export class BackstabberEngine {
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
+      this.renderer.compile(this.viewmodelScene, this.viewmodelCamera);
     }
 
     this.bindEvents();
@@ -680,6 +698,7 @@ export class BackstabberEngine {
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = isLow ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     this.scene.environment = isLow ? null : this.envMapTex;
+    this.viewmodelScene.environment = this.scene.environment;
 
     const targetFar = isLow ? 220 : 260;
     if (this.camera.far !== targetFar) {
@@ -689,6 +708,16 @@ export class BackstabberEngine {
 
     if (this.renderer.shadowMap.enabled !== prevShadowEnabled) {
       this.scene.traverse((obj) => {
+        if ('material' in obj && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of mats) {
+            if (mat && typeof mat === 'object' && 'needsUpdate' in mat) {
+              (mat as THREE.Material).needsUpdate = true;
+            }
+          }
+        }
+      });
+      this.viewmodelScene.traverse((obj) => {
         if ('material' in obj && obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const mat of mats) {
@@ -786,6 +815,22 @@ export class BackstabberEngine {
     bounceFill.position.set(-24, 14, -20);
     this.scene.add(bounceFill);
     this.bounceFill = bounceFill;
+
+    // Matching light rig in the viewmodel overlay scene (zero shadow-map overhead)
+    const vmHemi = new THREE.HemisphereLight(0xfff1dc, 0x3b5984, 0.42);
+    vmHemi.position.set(0, 50, 0);
+    this.viewmodelScene.add(vmHemi);
+    this.vmHemiLight = vmHemi;
+
+    const vmSun = new THREE.DirectionalLight(0xffdda6, 2.2);
+    vmSun.position.set(38, 19, 24);
+    this.viewmodelScene.add(vmSun);
+    this.vmSunLight = vmSun;
+
+    const vmBounce = new THREE.DirectionalLight(0x8ec5ff, 0.12);
+    vmBounce.position.set(-24, 14, -20);
+    this.viewmodelScene.add(vmBounce);
+    this.vmBounceFill = vmBounce;
   }
 
   private buildSkyAndClouds(): void {
@@ -1251,6 +1296,19 @@ export class BackstabberEngine {
       this.renderer.toneMappingExposure = 1.04;
     }
 
+    // Mirror exact Day/Night lighting & environment onto the FPS viewmodel overlay scene
+    this.vmHemiLight.color.copy(this.hemiLight.color);
+    this.vmHemiLight.groundColor.copy(this.hemiLight.groundColor);
+    this.vmHemiLight.intensity = this.hemiLight.intensity;
+    this.vmSunLight.color.copy(this.sunLight.color);
+    this.vmSunLight.intensity = this.sunLight.intensity;
+    this.vmSunLight.position.copy(this.sunLight.position);
+    this.vmBounceFill.color.copy(this.bounceFill.color);
+    this.vmBounceFill.intensity = this.bounceFill.intensity;
+    this.vmBounceFill.position.copy(this.bounceFill.position);
+    this.viewmodelScene.environment = this.scene.environment;
+    this.viewmodelScene.environmentIntensity = this.scene.environmentIntensity;
+
     if (this.nightSkyGroup) {
       this.nightSkyGroup.visible = enabled && !isLow;
     }
@@ -1483,7 +1541,7 @@ export class BackstabberEngine {
     const leftHand = buildGlovedHand(-1);
     const rightHand = buildGlovedHand(1);
     root.add(leftHand, rightHand);
-    this.camera.add(root);
+    this.viewmodelCamera.add(root);
     this.viewmodelGroup = root;
     this.leftHandGroup = leftHand;
     this.rightHandGroup = rightHand;
@@ -1561,8 +1619,11 @@ export class BackstabberEngine {
     if (this.disposed) return;
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = width / height;
+    const aspect = width / height;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    this.viewmodelCamera.aspect = aspect;
+    this.viewmodelCamera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
   };
 
@@ -3020,7 +3081,18 @@ export class BackstabberEngine {
       this.lowSkyDomeMesh.position.set(this.camera.position.x, 0, this.camera.position.z);
     }
 
+    this.renderer.info.reset();
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+    if (this.viewmodelGroup?.visible) {
+      this.viewmodelCamera.rotation.copy(this.camera.rotation);
+      if (this.viewmodelCamera.fov !== this.camera.fov) {
+        this.viewmodelCamera.fov = this.camera.fov;
+        this.viewmodelCamera.updateProjectionMatrix();
+      }
+      this.renderer.clearDepth();
+      this.renderer.render(this.viewmodelScene, this.viewmodelCamera);
+    }
 
     this.perfFrameCount++;
     const nowMs = performance.now();

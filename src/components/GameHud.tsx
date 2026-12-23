@@ -445,6 +445,68 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* Prominent Below-Crosshair "PUNCH TO DISPLACE" Action Cue */}
+      {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE &&
+        canPunchDisplace &&
+        pointerLocked &&
+        localPlayer.alive &&
+        !isStunned && (
+          <div className="fixed inset-x-0 top-[calc(50%+36px)] z-20 flex justify-center pointer-events-none">
+            <div style={{ transform: `scale(${hudScale})`, transformOrigin: 'top center' }}>
+              <div className="animate-punch-prompt px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-gradient-to-b from-yellow-200 via-amber-300 to-amber-400 border-[3px] border-white ring-2 ring-amber-950/20 shadow-[0_12px_30px_rgba(245,158,11,0.42),0_4px_12px_rgba(15,23,42,0.28)] flex items-center gap-3">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border-2 border-white shadow-sm shrink-0">
+                  <svg
+                    className="w-4 h-5 text-white shrink-0"
+                    viewBox="0 0 18 24"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <rect
+                      x="1.5"
+                      y="1.5"
+                      width="15"
+                      height="21"
+                      rx="7.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      fill="#1E293B"
+                    />
+                    <path
+                      d="M9 1.5H8.5C4.634 1.5 1.5 4.634 1.5 8.5V10.5H9V1.5Z"
+                      fill="#38BDF8"
+                    />
+                    <line x1="9" y1="1.5" x2="9" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
+                    <line x1="1.5" y1="10.5" x2="16.5" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
+                  </svg>
+                  <span className="text-xs sm:text-sm font-extrabold tracking-wider text-sky-300 leading-none">
+                    LMB
+                  </span>
+                </div>
+
+                <svg
+                  className="w-6 h-6 text-slate-950 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 10.5C5 8.843 6.343 7.5 8 7.5H16.5C18.157 7.5 19.5 8.843 19.5 10.5V14.2C19.5 17.403 16.903 20 13.7 20H10.5C7.462 20 5 17.538 5 14.5V10.5Z"
+                    fill="#FFFBEB"
+                    stroke="#0F172A"
+                    strokeWidth="2.2"
+                  />
+                  <path d="M8.5 7.5V11.2M12 7.5V11.2M15.5 7.5V11.2" stroke="#0F172A" strokeWidth="2.1" strokeLinecap="round" />
+                  <path d="M5 12.5H11.5C12.605 12.5 13.5 13.395 13.5 14.5V15.2" stroke="#0F172A" strokeWidth="2.1" strokeLinecap="round" />
+                </svg>
+
+                <span className="text-lg sm:text-[21px] font-black uppercase tracking-[0.06em] text-slate-950 whitespace-nowrap leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]">
+                  PUNCH TO DISPLACE
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
       {/* Top-Left: Crisp Scaled Stats Pill */}
       <ViewportScaled
         targetHeightRatio={0.056}
@@ -761,46 +823,6 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
             </div>
           )}
-
-          {/* Contextual Anti-Wall-Camp Punch Prompt */}
-          {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE &&
-            canPunchDisplace &&
-            localPlayer.alive &&
-            !isStunned && (
-              <div className="bg-gradient-to-b from-white/95 to-sky-100/90 backdrop-blur-md border-[3px] border-white shadow-[0_8px_20px_rgba(14,116,144,0.20)] rounded-full px-4 py-1.5 flex items-center gap-2.5">
-                <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-sky-200 shadow-xs">
-                  <svg
-                    className="w-3.5 h-4 text-slate-700 shrink-0"
-                    viewBox="0 0 18 24"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="1.5"
-                      y="1.5"
-                      width="15"
-                      height="21"
-                      rx="7.5"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      fill="#F8FAFC"
-                    />
-                    <path
-                      d="M9 1.5H8.5C4.634 1.5 1.5 4.634 1.5 8.5V10.5H9V1.5Z"
-                      fill="#0EA5E9"
-                    />
-                    <line x1="9" y1="1.5" x2="9" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
-                    <line x1="1.5" y1="10.5" x2="16.5" y2="10.5" stroke="currentColor" strokeWidth="1.75" />
-                  </svg>
-                  <span className="text-[11px] font-extrabold tracking-wide text-sky-600 leading-none">
-                    LMB
-                  </span>
-                </div>
-                <span className="text-xs sm:text-sm font-bold text-slate-800 tracking-wide whitespace-nowrap">
-                  Punch to displace
-                </span>
-              </div>
-            )}
 
           {/* Sleek Frosted Dock Capsule */}
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 px-5 py-3 rounded-[28px] bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)]">
