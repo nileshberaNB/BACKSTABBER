@@ -442,6 +442,7 @@ export class BackstabberEngine {
   private lastReportedPunchVisible = false;
   private punchGesture = 0;
   private punchHandSide: -1 | 1 = 1;
+  private lastPunchSwingPerf = 0;
   private knockbackStartPerf = 0;
   private knockbackEndPerf = 0;
   private knockbackDirX = 0;
@@ -1602,32 +1603,57 @@ export class BackstabberEngine {
 
   private handleMouseDown = (e: MouseEvent): void => {
     if (
-      !GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE ||
       e.button !== 0 ||
       !this.pointerLocked ||
       !this.activePlaying ||
-      !this.localAlive ||
-      !this.activePunchTargetId
+      !this.localAlive
     ) {
       return;
     }
+
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('button, input, textarea, select, [role="button"], a')) {
+      return;
+    }
+    const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+      return;
+    }
+
     const nowEpoch = this.getServerNow();
     const nowPerf = performance.now();
     if (
-      nowEpoch < this.localPunchReadyAt ||
       this.localStunnedUntil > nowEpoch ||
       nowPerf < this.knockbackEndPerf
     ) {
       return;
     }
 
-    const targetId = this.activePunchTargetId;
+    const canDisplace =
+      GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE &&
+      this.activePunchTargetId !== null &&
+      nowEpoch >= this.localPunchReadyAt;
+
+    if (canDisplace) {
+      const targetId = this.activePunchTargetId!;
+      this.punchGesture = 1.0;
+      this.punchHandSide = this.activePunchHookHand;
+      this.lastPunchSwingPerf = nowPerf;
+      this.localPunchReadyAt = nowEpoch + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
+      this.activePunchTargetId = null;
+      this.reportPunchPrompt(false);
+      this.callbacks.onPunchTrigger?.(targetId);
+      return;
+    }
+
+    // Purely cosmetic empty punch swing with a short visual throttle matching the 0.29s jab
+    if (nowPerf - this.lastPunchSwingPerf < 300) {
+      return;
+    }
+    this.lastPunchSwingPerf = nowPerf;
+    this.punchHandSide = this.punchHandSide === 1 ? -1 : 1;
     this.punchGesture = 1.0;
-    this.punchHandSide = this.activePunchHookHand;
-    this.localPunchReadyAt = nowEpoch + GAME_CONSTANTS.PUNCH_COOLDOWN_MS;
-    this.activePunchTargetId = null;
-    this.reportPunchPrompt(false);
-    this.callbacks.onPunchTrigger?.(targetId);
+    this.audio.playPunchWhoosh();
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -1711,6 +1737,7 @@ export class BackstabberEngine {
       this.reportRearDanger(0);
       this.activePunchTargetId = null;
       this.punchGesture = 0;
+      this.lastPunchSwingPerf = 0;
       this.knockbackEndPerf = 0;
       this.reportPunchPrompt(false);
       if (wasPlaying) {

@@ -921,6 +921,31 @@ export class SpatialAudioEngine {
     }
   }
 
+  playPunchWhoosh(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(620, t);
+    bp.frequency.exponentialRampToValueAtTime(1450, t + 0.045);
+    bp.frequency.exponentialRampToValueAtTime(480, t + 0.12);
+    bp.Q.setValueAtTime(1.5, t);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.008, t);
+    gain.gain.exponentialRampToValueAtTime(0.14, t + 0.022);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.125);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(t, 0.08, 0.14);
+  }
+
   playDecoyStun(): void {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
