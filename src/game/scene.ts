@@ -1,3 +1,5 @@
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -46,10 +48,9 @@ interface RemoteVisual {
   curY: number;
   curZ: number;
   curRotY: number;
-  walkPhase: number;
   smoothSpeed: number;
-  smoothFwd: number;
-  smoothStrafe: number;
+  smoothVx: number;
+  smoothVz: number;
   stepAccum: number;
   stunned: boolean;
   alive: boolean;
@@ -492,7 +493,8 @@ export class BackstabberEngine {
   private leftHandGroup: THREE.Group | null = null;
   private rightHandGroup: THREE.Group | null = null;
   private fpSleeveMat!: THREE.MeshStandardMaterial;
-  private fpCuffMat!: THREE.MeshStandardMaterial;
+  private fpSleeveLow!: THREE.MeshLambertMaterial;
+  private fpGloveLow!: THREE.MeshLambertMaterial;
   private fpGloveMat!: THREE.MeshStandardMaterial;
   private fpColorKey = '';
   private dashGesture = 0;
@@ -503,6 +505,9 @@ export class BackstabberEngine {
   private handSwayX = 0;
   private handSwayY = 0;
   private smoothHandWalk = 0;
+  private handPhase = 0;
+  private handLagX = 0;
+  private handLagY = 0;
   private smoothHandStrafe = 0;
   private dashLinesGroup: THREE.Group | null = null;
   private dashLineMats: THREE.MeshBasicMaterial[] = [];
@@ -694,6 +699,7 @@ export class BackstabberEngine {
       });
     }
 
+    this.setHandQuality(isLow);
     for (const vis of this.remotePlayers.values()) {
       vis.avatar.setLowGraphicsMode?.(isLow);
     }
@@ -1388,87 +1394,99 @@ export class BackstabberEngine {
     );
   }
 
-  /**
-   * Builds chunky, colorful fingerless-gloved first-person forearms/hands attached to camera.
-   */
   private syncFirstPersonColors(accentColor: string): void {
     if (!accentColor || accentColor === this.fpColorKey) return;
     this.fpColorKey = accentColor;
     const kit = resolveSportsKit(accentColor);
     this.fpSleeveMat.color.set(kit.hoodie);
-    this.fpCuffMat.color.set(kit.secondary);
-    this.fpGloveMat.color.set(kit.sneakerAccent);
+    this.fpSleeveLow.color.copy(this.fpSleeveMat.color);
+  }
+
+  private setHandQuality(low: boolean): void {
+    this.viewmodelGroup?.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const sleeve = part.material === this.fpSleeveMat || part.material === this.fpSleeveLow;
+      part.material = sleeve ? (low ? this.fpSleeveLow : this.fpSleeveMat)
+        : (low ? this.fpGloveLow : this.fpGloveMat);
+    });
   }
 
   private buildFirstPersonViewmodel(): void {
     const root = new THREE.Group();
     root.visible = false;
+    this.fpSleeveMat = new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true });
+    this.fpGloveMat = new THREE.MeshStandardMaterial({ roughness: 0.68, vertexColors: true });
+    this.fpSleeveLow = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.fpGloveLow = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.arenaDisposables.push(this.fpSleeveMat, this.fpGloveMat, this.fpSleeveLow, this.fpGloveLow);
+    this.syncFirstPersonColors('#06B6D4');
 
-    // Smooth cartoon sports-tag sleeves, white cuffs & rounded ball gloves matching player avatars
-    const fallbackKit = resolveSportsKit('#06B6D4');
-    this.fpSleeveMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fallbackKit.hoodie),
-      roughness: 0.78,
-      metalness: 0.02,
-      flatShading: false,
-    });
-    this.fpCuffMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fallbackKit.secondary),
-      roughness: 0.62,
-      metalness: 0.04,
-      flatShading: false,
-    });
-    this.fpGloveMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(fallbackKit.sneakerAccent),
-      roughness: 0.45,
-      metalness: 0.05,
-      flatShading: false,
-    });
-
-    this.arenaDisposables.push(this.fpSleeveMat, this.fpCuffMat, this.fpGloveMat);
-
-    const buildGlovedHand = (): THREE.Group => {
+    // Wrist at the origin, fingertips towards -Z. Bake two batches per
+    // hand so a suit change only updates the fabric and wrist strap tint.
+    const buildGlovedHand = (side: number): THREE.Group => {
       const hand = new THREE.Group();
+      const pieces: THREE.BufferGeometry[] = [];
+      const ink = 0x182036;
+      const slate = 0x394661;
+      const add = (geo: THREE.BufferGeometry, tint: number) => {
+        const color = new THREE.Color(tint);
+        const colors = new Float32Array(geo.attributes.position.count * 3);
+        for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        pieces.push(geo);
+      };
+      const band = (z: number, near: number, far: number, length: number, tint: number) => {
+        const geo = new THREE.CylinderGeometry(near, far, length, 16).toNonIndexed();
+        add(geo.rotateX(Math.PI / 2).scale(1, 0.93, 1).translate(0, 0, z), tint);
+      };
+      const pad = (color: number, x: number, y: number, z: number,
+        w: number, h: number, d: number, radius: number, yaw = 0, pitch = 0) => {
+        const geo = new RoundedBoxGeometry(w, h, d, 1, radius);
+        add(geo.rotateX(pitch).rotateY(side * yaw).translate(side * x, y, z), color);
+      };
+      const batch = (material: THREE.Material) => {
+        const geometry = mergeGeometries(pieces);
+        this.arenaDisposables.push(geometry);
+        hand.add(new THREE.Mesh(geometry, material));
+        pieces.length = 0;
+      };
 
-      // Smooth rounded hoodie sleeve entering cleanly from the bottom corner
-      const sleeveGeo = new THREE.CapsuleGeometry(0.054, 0.28, 8, 16);
-      const sleeve = new THREE.Mesh(sleeveGeo, this.fpSleeveMat);
-      sleeve.rotation.x = Math.PI / 2;
-      sleeve.position.set(0, 0, 0.185);
-      hand.add(sleeve);
+      band(0.366, 0.121, 0.075, 0.64, 0xffffff);
+      band(0.061, 0.08, 0.073, 0.035, 0xe1e8f6);
+      band(0.016, 0.073, 0.073, 0.014, 0xffffff);
+      pad(0xffffff, 0, 0.067, 0.016, 0.053, 0.009, 0.023, 0.004);
+      batch(this.fpSleeveMat);
 
-      // Smooth snug white athletic wristband cuff at the end of the sleeve
-      const cuffGeo = new THREE.CylinderGeometry(0.058, 0.056, 0.058, 16);
-      const cuff = new THREE.Mesh(cuffGeo, this.fpCuffMat);
-      cuff.rotation.x = Math.PI / 2;
-      cuff.position.set(0, 0, 0.018);
-      hand.add(cuff);
+      // Piped seam, contrast stripe and a ribbed knit cuff.
+      band(0.113, 0.083, 0.081, 0.026, 0xfffdf7);
+      band(0.136, 0.084, 0.084, 0.006, ink);
+      pad(slate, 0, 0.095, 0.395, 0.005, 0.004, 0.52, 0.002, 0, -0.067);
+      band(0.01, 0.072, 0.066, 0.082, ink);
+      for (let i = 0; i < 3; i++) band(0.03 + i * 0.007, 0.073, 0.073, 0.003, slate);
 
-      // Single smooth rounded cartoon ball glove tucked snugly against the white cuff
-      const gloveGeo = new THREE.SphereGeometry(0.068, 18, 14);
-      const glove = new THREE.Mesh(gloveGeo, this.fpGloveMat);
-      glove.scale.set(1.0, 0.94, 1.08);
-      glove.position.set(0, 0, -0.058);
-      hand.add(glove);
-
-      this.arenaDisposables.push(sleeveGeo, cuffGeo, gloveGeo);
+      // Palm, padded back, four curled fingers and an opposing thumb.
+      pad(ink, 0, 0.008, -0.077, 0.153, 0.121, 0.144, 0.045);
+      pad(slate, 0.003, 0.059, -0.08, 0.127, 0.039, 0.101, 0.018, 0, 0.13);
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * 0.037;
+        const step = i * i * 0.0016;
+        pad(0x344057, x, 0.04 - step, -0.138 + step, 0.036, 0.078, 0.067, 0.016, 0, 0.24);
+        pad(ink, x, -0.02, -0.133 + step, 0.036, 0.058, 0.063, 0.016);
+      }
+      pad(0x27324b, -0.072, -0.01, -0.086, 0.061, 0.068, 0.11, 0.029, 0.25, 0.23);
+      pad(ink, -0.071, -0.004, -0.134, 0.057, 0.058, 0.077, 0.025, -0.61);
+      batch(this.fpGloveMat);
       return hand;
     };
 
-    const leftHand = buildGlovedHand();
-    leftHand.position.set(-0.34, -0.32, -0.48);
-    leftHand.rotation.set(0.22, 0.18, -0.1);
-
-    const rightHand = buildGlovedHand();
-    rightHand.position.set(0.34, -0.32, -0.48);
-    rightHand.rotation.set(0.22, -0.18, 0.1);
-
+    const leftHand = buildGlovedHand(-1);
+    const rightHand = buildGlovedHand(1);
     root.add(leftHand, rightHand);
     this.camera.add(root);
-
     this.viewmodelGroup = root;
     this.leftHandGroup = leftHand;
     this.rightHandGroup = rightHand;
+    this.setHandQuality(this.graphicsQuality === 'low');
   }
 
   /**
@@ -1907,10 +1925,9 @@ export class BackstabberEngine {
         curY: p.y,
         curZ: p.z,
         curRotY: p.rotY,
-        walkPhase: Math.random() * Math.PI * 2,
         smoothSpeed: 0,
-        smoothFwd: 0,
-        smoothStrafe: 0,
+        smoothVx: 0,
+        smoothVz: 0,
         stepAccum: 0,
         stunned: p.stunnedUntil > serverNow,
         alive: p.alive,
@@ -1924,11 +1941,12 @@ export class BackstabberEngine {
         vis.curY = p.y;
         vis.curZ = p.z;
         vis.curRotY = p.rotY;
+        vis.avatar.group.rotation.y = p.rotY;
         vis.velX = 0;
         vis.velZ = 0;
         vis.smoothSpeed = 0;
-        vis.smoothFwd = 0;
-        vis.smoothStrafe = 0;
+        vis.smoothVx = 0;
+        vis.smoothVz = 0;
       } else {
         const dtSnap = Math.max(0.016, Math.min(0.25, (nowPerf - vis.lastSnapPerf) / 1000));
         let rawVx = (p.x - vis.lastSnapX) / dtSnap;
@@ -1953,7 +1971,7 @@ export class BackstabberEngine {
       vis.stunned = p.stunnedUntil > serverNow;
       vis.avatar.updateCode(code);
     }
-    vis.avatar.group.visible = p.alive;
+    if (!p.alive) vis.avatar.group.visible = false;
   }
 
   private syncDecoyVisual(d: DecoySnapshot): void {
@@ -1987,10 +2005,9 @@ export class BackstabberEngine {
         curY: d.y,
         curZ: d.z,
         curRotY: d.rotY,
-        walkPhase: 0,
         smoothSpeed: 0,
-        smoothFwd: 0,
-        smoothStrafe: 0,
+        smoothVx: 0,
+        smoothVz: 0,
         stepAccum: 0,
         stunned: false,
         alive: true,
@@ -2132,6 +2149,11 @@ export class BackstabberEngine {
       }
       this.audio.playElimination(false);
     } else if (event.type === 'PUNCH_DISPLACE') {
+      const attacker = this.remotePlayers.get(event.attackerId);
+      if (attacker) {
+        const yaw = attacker.curRotY;
+        attacker.avatar.punch(event.dirX * Math.cos(yaw) - event.dirZ * Math.sin(yaw) < 0 ? -1 : 1);
+      }
       this.audio.playPunchDisplace();
       this.spawnPunchImpactBurst(event.x, event.y, event.z);
       if (event.victimId === this.localPlayerId) {
@@ -2457,7 +2479,7 @@ export class BackstabberEngine {
     this.camera.rotation.set(this.localPitch, this.localYaw, this.currentRoll, 'YXZ');
 
     // Animate first-person gloved viewmodel & comic dash lines
-    this.updateViewmodelAndDashLines(dt, nowPerf / 1000, movedDist > 0.002 && !isKnockedBack, isDashing);
+    this.updateViewmodelAndDashLines(dt, nowPerf / 1000, isKnockedBack ? 0 : movedDist, isDashing);
 
     // Emit local transform at 20Hz only while alive
     if (this.localAlive && nowPerf - this.lastMoveEmitAt >= GAME_CONSTANTS.TICK_INTERVAL_MS) {
@@ -2469,7 +2491,7 @@ export class BackstabberEngine {
   private updateViewmodelAndDashLines(
     dt: number,
     timeSec: number,
-    isMoving: boolean,
+    distance: number,
     isDashing: boolean,
   ): void {
     if (this.viewmodelGroup && this.leftHandGroup && this.rightHandGroup) {
@@ -2482,83 +2504,55 @@ export class BackstabberEngine {
         this.hackGestureLeft = THREE.MathUtils.damp(this.hackGestureLeft, 0, 14, dt);
         this.hackGestureRight = THREE.MathUtils.damp(this.hackGestureRight, 0, 14, dt);
         this.cheerGesture = THREE.MathUtils.damp(this.cheerGesture, 0, 6.5, dt);
-        this.punchGesture = THREE.MathUtils.damp(this.punchGesture, 0, 11, dt);
+        this.punchGesture = Math.max(0, this.punchGesture - dt / 0.29);
+        this.handLagX = THREE.MathUtils.damp(this.handLagX, this.handSwayX, 18, dt);
+        this.handLagY = THREE.MathUtils.damp(this.handLagY, this.handSwayY, 18, dt);
         this.handSwayX = THREE.MathUtils.damp(this.handSwayX, 0, 10, dt);
         this.handSwayY = THREE.MathUtils.damp(this.handSwayY, 0, 10, dt);
 
-        this.smoothHandWalk = THREE.MathUtils.damp(this.smoothHandWalk, isMoving ? 1 : 0, 11, dt);
+        const speed = distance / Math.max(dt, 0.001);
+        const intensity = Math.min(1, speed / GAME_CONSTANTS.PLAYER_SPEED);
+        this.smoothHandWalk = THREE.MathUtils.damp(this.smoothHandWalk, intensity, 11, dt);
+        this.handPhase = (this.handPhase + distance * 2.85) % (2 * Math.PI);
         const rawStrafe = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
         const rawFwd = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
         this.smoothHandStrafe = THREE.MathUtils.damp(this.smoothHandStrafe, rawStrafe, 10, dt);
 
         const w = this.smoothHandWalk;
         const idleW = 1 - w;
-        const stride = this.localWalkBob;
-        const s = Math.sin(stride);
-        const c = Math.cos(stride);
-        const swingDir = rawFwd < 0 ? -0.65 : 1.0;
+        const swing = Math.sin(this.handPhase) * w * (rawFwd < 0 ? -0.7 : 1);
+        const lift = Math.sin(2 * this.handPhase) * w;
 
-        // Alternating energetic running arm pump (left/right 180° out-of-phase in Z, Y, and pitch)
-        const leftSwingZ = -s * 0.068 * w * swingDir;
-        const rightSwingZ = s * 0.068 * w * swingDir;
-        const leftSwingY = (s * 0.032 + Math.abs(c) * 0.015) * w;
-        const rightSwingY = (-s * 0.032 + Math.abs(c) * 0.015) * w;
-        const swingArcX = s * 0.02 * w;
-        const leftSwingPitch = s * 0.16 * w * swingDir;
-        const rightSwingPitch = -s * 0.16 * w * swingDir;
-        const swingYaw = -s * 0.08 * w * swingDir;
-
-        // Organic idle breathing with gentle phase offset between hands
-        const idleBreathL = Math.sin(timeSec * 2.5) * 0.009 * (0.35 + 0.65 * idleW);
-        const idleBreathR = Math.sin(timeSec * 2.5 + 0.35) * 0.009 * (0.35 + 0.65 * idleW);
-        const idleRoll = Math.sin(timeSec * 1.7) * 0.022 * idleW;
-
-        // Smooth strafe inertia shift & athletic bank tilt
-        const strafeShiftX = -this.smoothHandStrafe * 0.032;
-        const strafeRoll = -this.smoothHandStrafe * 0.11;
-        const strafeDropL = this.smoothHandStrafe * 0.014;
-        const strafeDropR = -this.smoothHandStrafe * 0.014;
-
-        // Dash shove burst (pushes both gloved hands energetically forward & slightly inward)
-        const shoveZ = -this.dashGesture * 0.14;
-        const shoveY = this.dashGesture * 0.04;
-        const shoveIn = this.dashGesture * 0.055;
-
-        // Playful fist-pump cheer lift on elimination
-        const cheerLift = Math.sin(this.cheerGesture * Math.PI) * 0.09;
-
-        // Alternating bouncy ready-hand tap on backplate digit entry
-        const leftTapZ = -this.hackGestureLeft * 0.08;
-        const leftTapY = this.hackGestureLeft * 0.045;
-        const rightTapZ = -this.hackGestureRight * 0.08;
-        const rightTapY = this.hackGestureRight * 0.045;
-
-        // Snappy single-arm cross-screen hook punch on "Punch to displace"
-        const hook = Math.sin(this.punchGesture * Math.PI);
-        const leftHook = this.punchHandSide === -1 ? hook : 0;
-        const rightHook = this.punchHandSide === 1 ? hook : 0;
-
-        this.leftHandGroup.position.set(
-          -0.34 + swingArcX + strafeShiftX + this.handSwayX + shoveIn + leftHook * 0.24,
-          -0.32 + leftSwingY + idleBreathL + strafeDropL + this.handSwayY + shoveY + leftTapY + cheerLift + leftHook * 0.08,
-          -0.48 + leftSwingZ + shoveZ + leftTapZ - leftHook * 0.28,
-        );
-        this.leftHandGroup.rotation.set(
-          0.22 + leftSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureLeft * 0.25 + cheerLift * 2.0 + leftHook * 0.22,
-          0.18 + swingYaw + this.handSwayX * 1.8 - this.dashGesture * 0.22 - leftHook * 0.68,
-          -0.1 + idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 - this.dashGesture * 0.18 - leftHook * 0.55,
-        );
-
-        this.rightHandGroup.position.set(
-          0.34 + swingArcX + strafeShiftX + this.handSwayX - shoveIn - rightHook * 0.24,
-          -0.32 + rightSwingY + idleBreathR + strafeDropR + this.handSwayY + shoveY + rightTapY + cheerLift + rightHook * 0.08,
-          -0.48 + rightSwingZ + shoveZ + rightTapZ - rightHook * 0.28,
-        );
-        this.rightHandGroup.rotation.set(
-          0.22 + rightSwingPitch + this.handSwayY * 1.6 + this.dashGesture * 0.28 + this.hackGestureRight * 0.25 + cheerLift * 2.0 + rightHook * 0.22,
-          -0.18 + swingYaw + this.handSwayX * 1.8 + this.dashGesture * 0.22 + rightHook * 0.68,
-          0.1 - idleRoll + strafeRoll + this.currentRoll * 1.1 + this.handSwayX * 1.1 + this.dashGesture * 0.18 + rightHook * 0.55,
-        );
+        // A fast extension and small undershoot before settling back at rest.
+        const elapsed = 1 - this.punchGesture;
+        const jab = THREE.MathUtils.smoothstep(elapsed, 0, 0.22)
+          * (1 - THREE.MathUtils.smoothstep(elapsed, 0.31, 0.79))
+          - 0.075 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 0.69, 1));
+        const width = Math.min(0.55, this.camera.aspect * 0.32);
+        for (let side = -1; side <= 1; side += 2) {
+          const hand = side < 0 ? this.leftHandGroup : this.rightHandGroup;
+          const tap = side < 0 ? this.hackGestureLeft : this.hackGestureRight;
+          const strike = this.punchHandSide === side ? jab : 0;
+          const breath = Math.sin(timeSec * 2.35 + side * 0.18) * 0.005 * (0.4 + 0.6 * idleW);
+          const dash = this.dashGesture;
+          const cheer = Math.sin(this.cheerGesture * Math.PI);
+          const armForward = -side * swing * (1 - strike * 0.75);
+          const armLiftY = Math.max(0, armForward) * 0.026;
+          const armPushZ = armForward > 0 ? armForward * 0.068 : armForward * 0.028;
+          hand.position.set(
+            side * width * (1 - strike * 0.64)
+              + 0.008 * swing - this.smoothHandStrafe * 0.015 + this.handLagX * 0.45,
+            -0.402 + armLiftY + 0.004 * lift + breath + this.handLagY * 0.28
+              + tap * 0.009 + cheer * 0.013 + strike * 0.258,
+            -0.53 - armPushZ - dash * 0.025 - tap * 0.017 - strike * 0.272,
+          );
+          hand.rotation.set(
+            0.075 + armForward * 0.11 + this.handLagY + tap * 0.06 + cheer * 0.05 + strike * 0.245,
+            side * (0.34 + strike * 0.16) + this.handLagX - swing * 0.045,
+            side * (0.44 + breath * 2 - armForward * 0.04 - strike * 0.36)
+              - this.smoothHandStrafe * 0.055 + this.currentRoll + this.handLagX,
+          );
+        }
       }
     }
 
@@ -2587,13 +2581,15 @@ export class BackstabberEngine {
   ): void {
     const posAlpha = 1 - Math.exp(-14 * dt);
     const rotAlpha = 1 - Math.exp(-13 * dt);
+    const visualAlpha = 1 - Math.exp(-Math.LN2 * dt / 0.09);
 
     for (const [id, vis] of map.entries()) {
       if (!vis.alive) continue;
 
       const prevX = vis.curX;
       const prevZ = vis.curZ;
-      const prevRotY = vis.curRotY;
+      const root = vis.avatar.group;
+      const prevRotY = root.rotation.y;
 
       const sinceSnapSec = Math.max(0, (nowPerf - vis.lastSnapPerf) / 1000);
       if (sinceSnapSec <= 0.1) {
@@ -2623,8 +2619,17 @@ export class BackstabberEngine {
         );
       }
 
-      vis.avatar.group.position.set(vis.curX, vis.curY, vis.curZ);
-      vis.avatar.group.rotation.y = vis.curRotY;
+      root.position.set(vis.curX, vis.curY, vis.curZ);
+      // Follow the target independently of curRotY, which also drives punch checks.
+      root.rotation.y = snapped ? vis.curRotY : normalizeAngle(
+        prevRotY + shortestAngleDelta(prevRotY, vis.targetRotY) * visualAlpha,
+      );
+      // Horizontal camera clearance with hysteresis, independent of collision
+      // and gameplay visibility. Never leave a hidden model stuck on respawn.
+      const cameraX = vis.curX - this.camera.position.x;
+      const cameraZ = vis.curZ - this.camera.position.z;
+      const clearance = root.visible ? 0.85 : 1;
+      root.visible = !this.localAlive || cameraX * cameraX + cameraZ * cameraZ >= clearance * clearance;
 
       const dx = snapped ? 0 : vis.curX - prevX;
       const dz = snapped ? 0 : vis.curZ - prevZ;
@@ -2636,31 +2641,23 @@ export class BackstabberEngine {
 
       if (snapped) {
         vis.smoothSpeed = 0;
-        vis.smoothFwd = 0;
-        vis.smoothStrafe = 0;
+        vis.smoothVx = 0;
+        vis.smoothVz = 0;
       } else {
         const speedDamp = rawSpeed < vis.smoothSpeed ? 14 : 10;
         vis.smoothSpeed = THREE.MathUtils.damp(vis.smoothSpeed, rawSpeed, speedDamp, dt);
+        vis.smoothVx = THREE.MathUtils.damp(vis.smoothVx, vx, 16, dt);
+        vis.smoothVz = THREE.MathUtils.damp(vis.smoothVz, vz, 16, dt);
       }
+      const sinYaw = Math.sin(root.rotation.y);
+      const cosYaw = Math.cos(root.rotation.y);
+      const forwardSpeed = -vis.smoothVx * sinYaw - vis.smoothVz * cosYaw;
+      const strafeSpeed = vis.smoothVx * cosYaw - vis.smoothVz * sinYaw;
 
-      const { fx, fz } = forwardFromRotY(vis.curRotY);
-      const rx = -fz;
-      const rz = fx;
-      const rawFwd = vx * fx + vz * fz;
-      const rawStrafe = vx * rx + vz * rz;
-      if (!snapped) {
-        vis.smoothFwd = THREE.MathUtils.damp(vis.smoothFwd, rawFwd, 12, dt);
-        vis.smoothStrafe = THREE.MathUtils.damp(vis.smoothStrafe, rawStrafe, 12, dt);
-      }
-
-      const frameRotDelta = snapped ? 0 : shortestAngleDelta(prevRotY, vis.curRotY);
+      const frameRotDelta = snapped ? 0 : shortestAngleDelta(prevRotY, root.rotation.y);
       const turnRate = frameRotDelta / Math.max(dt, 0.016);
 
       if (!snapped && (vis.smoothSpeed > 0.12 || rawSpeed > 0.12)) {
-        const isBackpedaling =
-          vis.smoothFwd < -0.3 && Math.abs(vis.smoothFwd) >= Math.abs(vis.smoothStrafe) * 0.75;
-        const phaseAdvance = vis.smoothSpeed * dt * 3.6;
-        vis.walkPhase += (isBackpedaling ? -1 : 1) * phaseAdvance;
         if (frameDist > 1e-5) {
           vis.stepAccum += frameDist;
           if (vis.stepAccum >= 2.12) {
@@ -2679,13 +2676,7 @@ export class BackstabberEngine {
 
       this.audio.updateEntityPosition(id, vis.curX, vis.curY + 0.3, vis.curZ);
       vis.avatar.setWalkCycle(
-        vis.walkPhase,
-        vis.smoothSpeed / GAME_CONSTANTS.PLAYER_SPEED,
-        vis.stunned,
-        timeSec,
-        turnRate,
-        vis.smoothFwd / GAME_CONSTANTS.PLAYER_SPEED,
-        vis.smoothStrafe / GAME_CONSTANTS.PLAYER_SPEED,
+        frameDist, forwardSpeed, strafeSpeed, vis.stunned, timeSec, turnRate, dt,
       );
     }
   }
@@ -2776,7 +2767,11 @@ export class BackstabberEngine {
     const nightBoost = this.currentNightMode ? 0.14 : 0;
     this.redZoneOuterRingMat.opacity = Math.min(1, 0.86 + pulse * 0.12 + nightBoost * 0.6);
     this.redZoneInnerRingMat.opacity = Math.min(1, 0.82 - pulse * 0.1 + nightBoost * 0.6);
-    this.redZoneBeamMat.opacity = Math.min(0.92, (isSafe ? 0.48 : 0.6) + pulse * 0.12 + nightBoost);
+    const cameraRadius = Math.hypot(this.camera.position.x, this.camera.position.z);
+    const edgeDistance = Math.abs(cameraRadius - GAME_CONSTANTS.RED_ZONE_RADIUS);
+    const wallFade = THREE.MathUtils.smoothstep(edgeDistance, 0.28, 2.2);
+    this.redZoneBeamMat.opacity = wallFade * Math.min(0.92, (isSafe ? 0.48 : 0.6) + pulse * 0.12 + nightBoost);
+    this.redZoneBeamMesh.visible = wallFade > 0;
     this.redZoneSparksMat.opacity = this.currentNightMode ? 1.0 : 0.92;
 
     if (this.redZoneNightLight) {
@@ -2806,7 +2801,9 @@ export class BackstabberEngine {
         Math.sin(swirlAngle) * sp.radius,
       );
       _sparkDummy.rotation.set(timeSec * 3 + i, timeSec * 2.2 + i, 0);
-      _sparkDummy.scale.setScalar(Math.max(0.01, fadeScale));
+      // Keep nearby particles from flashing across the screen as the wall fades.
+      const sparkDistanceSq = _sparkDummy.position.distanceToSquared(this.camera.position);
+      _sparkDummy.scale.setScalar(fadeScale * THREE.MathUtils.smoothstep(sparkDistanceSq, 0.16, 1.44));
       _sparkDummy.updateMatrix();
       this.redZoneSparksMesh.setMatrixAt(i, _sparkDummy.matrix);
     }
