@@ -15,7 +15,7 @@ import {
   setActiveArenaMap,
   shortestAngleDelta,
 } from './arena.ts';
-import { GAME_CONSTANTS } from './types.ts';
+import { GAME_CONSTANTS, sanitizePlayerName } from './types.ts';
 import type { TutorialTelemetry } from './tutorial.ts';
 import type {
   ArenaMapId,
@@ -227,6 +227,17 @@ export class RoomSimulation {
     return true;
   }
 
+  renamePlayer(playerId: string, rawName: string): boolean {
+    if (this.phase !== 'lobby') return false;
+    const player = this.players.get(playerId);
+    if (!player || player.isBot) return false;
+    const cleanName = sanitizePlayerName(rawName);
+    if (!cleanName) return false;
+    if (player.name === cleanName) return false;
+    player.name = cleanName;
+    return true;
+  }
+
   private pickSafeSpawn(excludeId?: string): { x: number; z: number; rotY: number } {
     this.syncArenaMap();
     const spawns = getActiveSpawnPoints();
@@ -274,7 +285,7 @@ export class RoomSimulation {
       }
     }
 
-    const cleanName = rawName.trim().slice(0, 16) || `Agent ${humanCount + 1}`;
+    const cleanName = sanitizePlayerName(rawName) || `Agent ${humanCount + 1}`;
     const chosenColor = this.pickColor(true);
     const spawn = this.pickSafeSpawn();
     const player: InternalPlayer = {

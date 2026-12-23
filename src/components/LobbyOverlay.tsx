@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, BookOpen, Bot, Check, Copy, GraduationCap, Hand, Lock, LogIn, Moon, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { Bell, BellOff, BookOpen, Bot, Check, Copy, GraduationCap, Hand, Lock, LogIn, Moon, Pencil, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
 import type { ArenaMapId, GraphicsQuality } from '../game/maps/types.ts';
 import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
+import { PLAYER_NAME_MAX_LENGTH, sanitizePlayerName } from '../shared/types.ts';
 import type { RoomSnapshot } from '../shared/types.ts';
 import { ViewportScaled } from './ViewportScaled.tsx';
 
@@ -38,6 +39,7 @@ interface LobbyOverlayProps {
   onSetRoomMap: (mapId: ArenaMapId) => void;
   onSetRoomNightMode?: (enabled: boolean) => void;
   onSelectColor: (color: string) => void;
+  onRenamePlayer?: (name: string) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
 }
@@ -304,14 +306,18 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onSetRoomMap,
   onSetRoomNightMode,
   onSelectColor,
+  onRenamePlayer,
   onStartMatch,
   onLeaveRoom,
 }) => {
   const [copied, setCopied] = useState(false);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [draftName, setDraftName] = useState('');
   const mainAreaRef = useRef<HTMLElement | null>(null);
   const lobbyCardRef = useRef<HTMLDivElement | null>(null);
   const rulesCardRef = useRef<HTMLDivElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [isUltraShort, setIsUltraShort] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerHeight < 680 : false,
   );
@@ -329,6 +335,21 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [rulesModalOpen]);
+
+  useEffect(() => {
+    if (!stagingSnapshot) {
+      setIsEditingName(false);
+    }
+  }, [stagingSnapshot]);
+
+  useEffect(() => {
+    if (!isEditingName) return;
+    const el = nameInputRef.current;
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }, [isEditingName]);
 
   const reobserveKey = `${Boolean(stagingSnapshot)}-${stagingSnapshot?.players.length ?? 0}-${Boolean(error)}-${isSoftwareGl}-${graphicsQuality}`;
 
@@ -517,17 +538,102 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   {stagingSnapshot.players.map((p) => {
                     const isMe = p.id === localPlayerId;
                     const isRoomHost = p.id === stagingSnapshot.hostId;
+                    const showInlineEdit = isMe && !p.isBot && isEditingName;
+                    const cleanDraft = sanitizePlayerName(draftName);
+                    const isDraftValid = cleanDraft.length > 0;
+
+                    const startEditing = () => {
+                      setDraftName(p.name);
+                      setIsEditingName(true);
+                    };
+
+                    const cancelEditing = () => {
+                      setIsEditingName(false);
+                    };
+
+                    const commitEditing = () => {
+                      if (!isDraftValid) return;
+                      if (cleanDraft !== p.name) {
+                        onRenamePlayer?.(cleanDraft);
+                      }
+                      setIsEditingName(false);
+                    };
+
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between px-4 py-2.5 text-sm sm:text-[15px]"
+                        className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm sm:text-[15px]"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                           <span
                             className="w-3.5 h-6 rounded-full shrink-0 border border-white shadow-xs transition-colors duration-150"
                             style={{ backgroundColor: p.color }}
                           />
-                          <span className="font-bold text-slate-800 truncate">{p.name}</span>
+                          {showInlineEdit ? (
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1 max-w-[260px]">
+                              <input
+                                ref={nameInputRef}
+                                type="text"
+                                maxLength={PLAYER_NAME_MAX_LENGTH}
+                                value={draftName}
+                                aria-label="Edit display name"
+                                onChange={(e) => setDraftName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    commitEditing();
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    cancelEditing();
+                                  }
+                                }}
+                                onKeyUp={(e) => e.stopPropagation()}
+                                className={`min-w-0 flex-1 h-7 -my-0.5 px-2 text-sm font-bold text-slate-900 bg-slate-50 focus:bg-white border-2 rounded-lg outline-none transition-colors ${
+                                  isDraftValid
+                                    ? 'border-sky-300 focus:border-sky-500'
+                                    : 'border-rose-300 focus:border-rose-500'
+                                }`}
+                              />
+                              <button
+                                type="button"
+                                data-sfx="confirm"
+                                disabled={!isDraftValid}
+                                onClick={commitEditing}
+                                title="Save display name"
+                                aria-label="Save display name"
+                                className="w-6 h-6 rounded-md bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-xs"
+                              >
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              </button>
+                              <button
+                                type="button"
+                                data-sfx="back"
+                                onClick={cancelEditing}
+                                title="Cancel editing"
+                                aria-label="Cancel editing"
+                                className="w-6 h-6 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="font-bold text-slate-800 truncate">{p.name}</span>
+                              {isMe && !p.isBot && onRenamePlayer && (
+                                <button
+                                  type="button"
+                                  data-sfx="click"
+                                  onClick={startEditing}
+                                  title="Edit display name"
+                                  aria-label="Edit display name"
+                                  className="w-6 h-6 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 stroke-[2.25]" />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 shrink-0">
                           {isMe && <span className="text-sky-600 font-bold">You</span>}

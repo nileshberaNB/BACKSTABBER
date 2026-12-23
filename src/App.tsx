@@ -12,7 +12,7 @@ import { setActiveArenaMap } from './shared/arena.ts';
 import { RoomSimulation } from './shared/simulation.ts';
 import { TUTORIAL_STAGES } from './shared/tutorial.ts';
 import type { TutorialHudState } from './shared/tutorial.ts';
-import { GAME_CONSTANTS } from './shared/types.ts';
+import { GAME_CONSTANTS, sanitizePlayerName } from './shared/types.ts';
 import type { ClientMessage, GameEvent, RoomSnapshot, ServerMessage } from './shared/types.ts';
 
 type AppMode = 'menu' | 'solo' | 'multiplayer';
@@ -63,7 +63,11 @@ export default function App() {
   const [mode, setMode] = useState<AppMode>('menu');
   const [playerName, setPlayerName] = useState<string>(() => {
     try {
-      return window.sessionStorage.getItem('backstabber_name') || 'Guest';
+      return (
+        window.localStorage.getItem('backstabber_name') ||
+        window.sessionStorage.getItem('backstabber_name') ||
+        'Guest'
+      );
     } catch {
       return 'Guest';
     }
@@ -202,6 +206,7 @@ export default function App() {
   const handleNameChange = useCallback((name: string) => {
     setPlayerName(name);
     try {
+      window.localStorage.setItem('backstabber_name', name);
       window.sessionStorage.setItem('backstabber_name', name);
     } catch {
       // Ignore storage errors
@@ -1415,7 +1420,7 @@ export default function App() {
     clearReconnectSession();
     openMultiplayerSocket({
       type: 'CREATE_ROOM',
-      name: playerName.trim() || 'Guest',
+      name: sanitizePlayerName(playerName) || 'Guest',
       mapId: selectedMapRef.current,
       nightMode: nightModeRef.current,
     });
@@ -1457,6 +1462,18 @@ export default function App() {
     [sendWs],
   );
 
+  const handleRenamePlayer = useCallback(
+    (rawName: string) => {
+      const cleanName = sanitizePlayerName(rawName);
+      if (!cleanName) return;
+      if (modeRef.current === 'multiplayer' && snapshotRef.current?.phase === 'lobby') {
+        sendWs({ type: 'RENAME_PLAYER', name: cleanName });
+        handleNameChange(cleanName);
+      }
+    },
+    [handleNameChange, sendWs],
+  );
+
   const handleJoinRoom = useCallback(() => {
     const clean = joinCode.trim().toUpperCase().slice(0, 4);
     if (clean.length !== 4) {
@@ -1464,7 +1481,11 @@ export default function App() {
       return;
     }
     clearReconnectSession();
-    openMultiplayerSocket({ type: 'JOIN_ROOM', code: clean, name: playerName.trim() || 'Guest' });
+    openMultiplayerSocket({
+      type: 'JOIN_ROOM',
+      code: clean,
+      name: sanitizePlayerName(playerName) || 'Guest',
+    });
   }, [clearReconnectSession, joinCode, openMultiplayerSocket, playerName]);
 
   const handleLeaveToMenu = useCallback(() => {
@@ -1581,6 +1602,7 @@ export default function App() {
           onSetRoomMap={handleSetRoomMap}
           onSetRoomNightMode={handleSetRoomNightMode}
           onSelectColor={handleSelectColor}
+          onRenamePlayer={handleRenamePlayer}
           onStartMatch={() => {
             engineRef.current?.audio.unlock();
             sendWs({ type: 'START_MATCH' });

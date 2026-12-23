@@ -315,6 +315,16 @@ function handleMessage(session: ClientSession, raw: string): void {
       break;
     }
 
+    case 'RENAME_PLAYER': {
+      if (!session.roomCode) return;
+      const room = rooms.get(session.roomCode);
+      if (!room || room.sim.phase !== 'lobby') return;
+      if (typeof msg.name !== 'string') return;
+      if (!room.sim.renamePlayer(session.playerId, msg.name)) return;
+      broadcastSnapshots(room, now);
+      break;
+    }
+
     case 'START_MATCH': {
       if (!session.roomCode) return;
       const room = rooms.get(session.roomCode);

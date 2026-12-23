@@ -44,6 +44,19 @@ export const GAME_CONSTANTS = {
   CODE_LOCKOUT_DURATION_MS: 5000,
 } as const;
 
+export const PLAYER_NAME_MAX_LENGTH = 16;
+
+export function sanitizePlayerName(rawName: string): string {
+  let cleaned = '';
+  for (let i = 0; i < rawName.length; i++) {
+    const code = rawName.charCodeAt(i);
+    if (code >= 32 && code !== 127) {
+      cleaned += rawName[i];
+    }
+  }
+  return cleaned.trim().slice(0, PLAYER_NAME_MAX_LENGTH);
+}
+
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
 
 export interface PlayerSnapshot {
@@ -201,6 +214,7 @@ export type ClientMessage =
   | { type: 'SET_MAP'; mapId: ArenaMapId }
   | { type: 'SET_NIGHT_MODE'; nightMode: boolean }
   | { type: 'SELECT_COLOR'; color: string }
+  | { type: 'RENAME_PLAYER'; name: string }
   | { type: 'START_MATCH' }
   | { type: 'PLAY_AGAIN' }
   | { type: 'LEAVE_ROOM' }
