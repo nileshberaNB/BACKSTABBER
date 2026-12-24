@@ -1,0 +1,319 @@
+.av-model {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  position: relative;
+}
+.av-model:active {
+  cursor: grabbing;
+}
+.av-opening {
+  position: absolute;
+  left: 72%;
+  top: 49%;
+  transform: translate(-50%, -50%);
+  width: min(36vw, 54vh);
+  height: 65vh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  gap: 1vh;
+}
+.av-opening::before,
+.av-booth::before {
+  content: '';
+  position: absolute;
+  width: 80%;
+  height: 11%;
+  bottom: 12%;
+  background: var(--arcade-blue);
+  border: 4px solid var(--arcade-cyan);
+  border-radius: 50%;
+  box-shadow:
+    0 0.7vh var(--arcade-blue-edge),
+    0 1.1vh var(--arcade-ink);
+}
+.av-opening .av-model {
+  min-height: 0;
+  position: absolute;
+  height: 90%;
+}
+.opening .av-opening button {
+  grid-row: 2;
+  padding: 1.5vh 2vw;
+  font: clamp(14px, 2.5vh, 26px) var(--arcade-display);
+  background: var(--arcade-yellow);
+  color: var(--arcade-ink);
+  --edge: var(--arcade-gold-edge);
+  gap: 0.6em;
+  position: relative;
+}
+.stage-room .stage-color {
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+}
+.av-portrait {
+  width: 100%;
+  height: 100%;
+}
+.stage-room .stage-swatches {
+  gap: 9px;
+}
+.stage-room .stage-swatches button {
+  flex: 1;
+  width: auto;
+}
+.stage-room .stage-customize {
+  padding: 5px 9px;
+}
+.av-dialog {
+  margin: auto;
+  width: min(94vw, 148vh, 1480px);
+  height: min(91vh, 900px);
+  max-height: 96dvh;
+  max-width: 96vw;
+  pointer-events: auto;
+  border: var(--arcade-border);
+  border-radius: 22px;
+  background: var(--arcade-blue);
+  box-shadow:
+    inset 0 3px #fff4,
+    0 7px var(--arcade-blue-edge),
+    0 13px 40px var(--arcade-ink);
+  color: white;
+  padding: 2.5vh;
+  font: 700 clamp(14px, 2.1vh, 21px) / 1.1 var(--arcade-ui);
+}
+.av-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 2.4vh;
+}
+.av-dialog::backdrop {
+  background: color-mix(in srgb, var(--arcade-ink) 79%, transparent);
+}
+.av-dialog :is(header, nav, footer),
+.av-booth div {
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+}
+.av-dialog header {
+  justify-content: space-between;
+}
+.av-dialog h2 {
+  font: 2em var(--arcade-display);
+  text-transform: uppercase;
+  transform: skew(-6deg);
+  text-shadow: 0 4px var(--arcade-blue-edge);
+}
+.av-dialog em {
+  color: var(--arcade-selected);
+  font-style: normal;
+}
+.av-dialog button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  cursor: pointer;
+  font: 1em var(--arcade-display);
+  background: var(--arcade-blue);
+  border: var(--arcade-border);
+  border-radius: 10px;
+  padding: 0.67em;
+  text-transform: uppercase;
+  box-shadow:
+    0 4px var(--arcade-blue-edge),
+    inset 0 2px #fff3;
+}
+.av-dialog button:enabled:hover,
+.av-dialog button:focus-visible {
+  border-color: var(--arcade-cyan);
+  filter: brightness(1.15);
+}
+.av-dialog button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.av-dialog svg {
+  width: 1.22em;
+  height: 1.22em;
+  flex: none;
+}
+.av-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 2.4vh;
+}
+.av-booth {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: radial-gradient(ellipse at center, #2799df, var(--arcade-well));
+  border-radius: 16px;
+  box-shadow: var(--arcade-inset);
+  overflow: hidden;
+  padding-bottom: 1.2em;
+}
+.av-booth::before {
+  bottom: 18%;
+  width: 78%;
+  height: 8%;
+}
+.av-booth:has([aria-label='Zoom out'])::before {
+  display: none;
+}
+.av-booth .av-model {
+  min-height: 0;
+  flex: 1;
+}
+.av-booth small {
+  font: 0.74em var(--arcade-code);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin: 0.4em 0 1em;
+}
+.av-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2.3vh;
+  min-width: 0;
+  min-height: 0;
+}
+.av-picker nav {
+  gap: 0.34em;
+}
+.av-picker nav button {
+  flex: auto;
+  font-size: 0.9em;
+  padding: 0.85em 0.42em;
+}
+.av-picker nav [aria-pressed='true'],
+.av-picker .av-done {
+  background: var(--arcade-yellow);
+  color: var(--arcade-ink);
+  box-shadow: 0 4px var(--arcade-gold-edge);
+  border-color: var(--arcade-selected);
+}
+.av-options {
+  overflow: auto;
+  flex: 1;
+  padding: 0 0.3em 0.4em;
+}
+.av-options fieldset + fieldset {
+  margin-top: 2.3vh;
+}
+.av-options legend {
+  width: 100%;
+  text-transform: uppercase;
+  font: 1.05em var(--arcade-display);
+  margin-bottom: 1.2vh;
+  text-shadow: 0 2px var(--arcade-blue-edge);
+}
+.av-options legend span {
+  float: right;
+  color: var(--arcade-cyan);
+  font: 800 0.95em var(--arcade-ui);
+}
+.av-grid {
+  display: grid;
+  gap: 0.52em;
+  grid-template-columns: repeat(4, 1fr);
+}
+.av-grid[data-colors='true'] {
+  grid-template-columns: repeat(6, 1fr);
+}
+.av-grid button {
+  background: var(--arcade-well);
+  box-shadow: var(--arcade-inset);
+  min-height: 7.25vh;
+  font: 800 0.91em/1.07 var(--arcade-ui);
+  padding: 0.42em;
+  position: relative;
+}
+.av-grid button:has(i) {
+  flex-direction: column;
+  min-height: 10vh;
+  font-size: 0.77em;
+}
+.av-grid i {
+  width: 90%;
+  height: 3.6vh;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 2px #fff5,
+    0 2px #0006;
+}
+.av-grid [aria-pressed='true'] {
+  border-color: var(--arcade-selected);
+  color: var(--arcade-selected);
+  box-shadow:
+    inset 0 0 0 1px var(--arcade-selected),
+    inset 0 0 16px #2ee6ff55;
+}
+.av-picker footer {
+  padding: 0 0.3em 0.35em;
+}
+.av-picker .av-done {
+  margin-left: auto;
+  width: 30%;
+}
+@media (max-width: 850px) {
+  .av-opening {
+    left: auto;
+    right: 2vw;
+    transform: none;
+    top: 3vh;
+    height: auto;
+    width: auto;
+  }
+  .av-opening::before,
+  .av-opening .av-model {
+    display: none;
+  }
+  .av-dialog {
+    padding: 12px;
+  }
+  .av-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: 31% 1fr;
+  }
+  .av-booth {
+    padding: 0;
+  }
+  .av-booth div {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+  }
+  .av-booth::before,
+  .av-booth small {
+    display: none;
+  }
+  .av-picker nav,
+  .av-picker footer {
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .av-grid,
+  .av-grid[data-colors='true'] {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .av-dialog h2 {
+    font-size: 1.45em;
+  }
+}
+@media (max-width: 650px) {
+  .av-opening {
+    position: relative;
+    right: auto;
+    top: auto;
+    margin: 12px auto;
+  }
+}

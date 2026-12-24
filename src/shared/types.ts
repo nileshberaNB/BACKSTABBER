@@ -1,3 +1,9 @@
+import type { avatarCatalog } from './avatarCatalog.ts';
+
+export type AvatarConfig = {
+  -readonly [K in keyof typeof avatarCatalog]: typeof avatarCatalog[K][number];
+};
+
 import type { ArenaMapId } from '../game/maps/types.ts';
 
 export type { ArenaMapId };
@@ -64,6 +70,7 @@ export interface PlayerSnapshot {
   name: string;
   isBot: boolean;
   color: string;
+  avatarConfig: AvatarConfig;
   x: number;
   y: number;
   z: number;
@@ -85,6 +92,7 @@ export interface DecoySnapshot {
   id: string;
   ownerId: string;
   color: string;
+  avatarConfig: AvatarConfig;
   x: number;
   y: number;
   z: number;
@@ -207,12 +215,13 @@ export type GameEvent =
     };
 
 export type ClientMessage =
-  | { type: 'CREATE_ROOM'; name: string; mapId?: ArenaMapId; nightMode?: boolean }
-  | { type: 'JOIN_ROOM'; code: string; name: string }
+  | { type: 'CREATE_ROOM'; avatarConfig?: AvatarConfig; name: string; mapId?: ArenaMapId; nightMode?: boolean }
+  | { type: 'JOIN_ROOM'; avatarConfig?: AvatarConfig; code: string; name: string }
   | { type: 'RECONNECT_ROOM'; code: string; playerId: string; reconnectToken: string }
   | { type: 'SET_FILL_BOTS'; enabled: boolean }
   | { type: 'SET_MAP'; mapId: ArenaMapId }
   | { type: 'SET_NIGHT_MODE'; nightMode: boolean }
+  | { type: 'SET_AVATAR'; avatarConfig: AvatarConfig }
   | { type: 'SELECT_COLOR'; color: string }
   | { type: 'RENAME_PLAYER'; name: string }
   | { type: 'START_MATCH' }

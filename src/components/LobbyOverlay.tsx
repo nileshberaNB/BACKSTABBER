@@ -1,5 +1,7 @@
+import { AvatarCustomizer, AvatarPreview } from './AvatarCustomizer.tsx';
+import { suitId, type AvatarConfig } from '../shared/avatarCatalog.ts';
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, BookOpen, Check, Copy, GraduationCap, Hand, Lock, Moon, Pencil, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { Shirt, Bell, BellOff, BookOpen, Check, Copy, GraduationCap, Hand, Lock, Moon, Pencil, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
 import type { ArenaMapId, GraphicsQuality } from '../game/maps/types.ts';
 import { useModalAutoScale } from '../hooks/useViewportScale.ts';
 import { AVATAR_COLOR_OPTIONS } from '../shared/arena.ts';
@@ -40,7 +42,8 @@ interface LobbyOverlayProps {
   onToggleFillBots: (enabled: boolean) => void;
   onSetRoomMap: (mapId: ArenaMapId) => void;
   onSetRoomNightMode?: (enabled: boolean) => void;
-  onSelectColor: (color: string) => void;
+  avatarConfig: AvatarConfig;
+  onAvatarChange: (config: AvatarConfig) => void;
   onRenamePlayer?: (name: string) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
@@ -307,11 +310,13 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   onToggleFillBots,
   onSetRoomMap,
   onSetRoomNightMode,
-  onSelectColor,
+  avatarConfig,
+  onAvatarChange,
   onRenamePlayer,
   onStartMatch,
   onLeaveRoom,
 }) => {
+  const [customizing, setCustomizing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -399,6 +404,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   const activeMapLabel = stagingMapId === 'sunken_oasis' ? 'Sunken Oasis' : 'Sports Yard';
   const localStagingPlayer =
     stagingSnapshot?.players.find((p) => p.id === localPlayerId) ?? null;
+  const activeAvatar = localStagingPlayer?.avatarConfig ?? avatarConfig;
   const selectedColorUpper = localStagingPlayer?.color.toUpperCase() ?? '';
   const selectedColorLabel =
     AVATAR_COLOR_OPTIONS.find((opt) => opt.color.toUpperCase() === selectedColorUpper)?.label ?? '';
@@ -709,7 +715,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                         <span
                           className="stage-color"
                           style={{ backgroundColor: p.color }}
-                        />
+                        >
+                          <AvatarPreview config={p.avatarConfig} portrait />
+                        </span>
                         {showInlineEdit ? (
                           <div className="stage-edit">
                             <input
@@ -785,9 +793,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               <div className="stage-well stage-palette">
                 <div className="stage-row">
                   <div>
-                    <span>
-                      Avatar Color
-                    </span>
+                    <button className="stage-customize" onClick={() => setCustomizing(true)}>
+                      <Shirt /> Customize
+                    </button>
                     <span className="stage-note">
                       First-Come, First-Served
                     </span>
@@ -835,7 +843,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                               : `Select ${opt.label}`
                         }
                         onClick={() => {
-                          if (!isTaken) onSelectColor(opt.color);
+                          if (!isTaken) onAvatarChange({ ...activeAvatar, suitColor: suitId(opt.color) });
                         }}
                         style={{ backgroundColor: opt.color }}
                       >
@@ -970,6 +978,12 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
     <div className="fixed inset-0 z-20 flex flex-col justify-between items-center p-4 overflow-hidden pointer-events-none">
       {stagingLobby || (
         <main className="opening" ref={mainAreaRef}>
+          <div className="av-opening">
+            <AvatarPreview config={avatarConfig} angle={-0.24} />
+            <button onClick={() => setCustomizing(true)}>
+              <Shirt /> Customize Avatar
+            </button>
+          </div>
           <div className="opening-rail">
             <div className="opening-stack" ref={lobbyCardRef}>
               <h1 className="opening-logo" aria-label="BACKSTABBER">
@@ -1094,6 +1108,14 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         </main>
       )}
 
+      {customizing && (
+        <AvatarCustomizer
+          config={activeAvatar}
+          onChange={onAvatarChange}
+          taken={stagingSnapshot?.players.filter(p => !p.isBot && p.id !== localPlayerId).map(p => p.color) ?? []}
+          onClose={() => setCustomizing(false)}
+        />
+      )}
       {/* How to Play / Rules & Punch Guide Modal */}
       {rulesModalOpen && !stagingSnapshot && (
         <div

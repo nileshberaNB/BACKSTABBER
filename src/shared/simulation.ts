@@ -1,3 +1,4 @@
+import { sanitizeAvatarConfig, randomizeAvatarConfig, suitColors, suitId } from './avatarCatalog.ts';
 import {
   AGENT_COLORS,
   BOT_CALLSIGNS,
@@ -178,6 +179,7 @@ export class RoomSimulation {
         } else {
           const fallback = AGENT_COLORS.find((c) => !used.has(c.toUpperCase())) ?? p.color;
           p.color = fallback;
+          p.avatarConfig.suitColor = suitId(fallback);
           used.add(fallback.toUpperCase());
         }
       }
@@ -199,8 +201,18 @@ export class RoomSimulation {
         AGENT_COLORS.find((c) => !used.has(c.toUpperCase())) ??
         AGENT_COLORS[used.size % AGENT_COLORS.length];
       bot.color = next;
+      bot.avatarConfig.suitColor = suitId(next);
       used.add(next.toUpperCase());
     }
+  }
+
+  setPlayerAvatar(playerId: string, raw: unknown): boolean {
+    const player = this.players.get(playerId);
+    if (this.phase !== 'lobby' || !player || player.isBot) return false;
+    const config = sanitizeAvatarConfig(raw);
+    this.setPlayerColor(playerId, suitColors[config.suitColor]);
+    player.avatarConfig = { ...config, suitColor: suitId(player.color) };
+    return true;
   }
 
   setPlayerColor(playerId: string, rawColor: string): boolean {
@@ -223,6 +235,7 @@ export class RoomSimulation {
     }
 
     player.color = canonical;
+    player.avatarConfig.suitColor = suitId(canonical);
     this.ensureUniqueColors();
     return true;
   }
@@ -270,7 +283,7 @@ export class RoomSimulation {
     return count;
   }
 
-  addHumanPlayer(id: string, rawName: string, now = Date.now()): InternalPlayer | null {
+  addHumanPlayer(id: string, rawName: string, now = Date.now(), rawAvatar?: unknown): InternalPlayer | null {
     this.syncArenaMap();
     const humanCount = this.getHumanCount();
     if (humanCount >= GAME_CONSTANTS.MAX_PLAYERS) return null;
@@ -286,13 +299,18 @@ export class RoomSimulation {
     }
 
     const cleanName = sanitizePlayerName(rawName) || `Agent ${humanCount + 1}`;
-    const chosenColor = this.pickColor(true);
+    const avatarConfig = sanitizeAvatarConfig(rawAvatar);
+    const preferred = suitColors[avatarConfig.suitColor];
+    const taken = Array.from(this.players.values()).some(p => !p.isBot && p.color === preferred);
+    const chosenColor = taken ? this.pickColor(true) : preferred;
+    avatarConfig.suitColor = suitId(chosenColor);
     const spawn = this.pickSafeSpawn();
     const player: InternalPlayer = {
       id,
       name: cleanName,
       isBot: false,
       color: chosenColor,
+      avatarConfig,
       x: spawn.x,
       y: 0,
       z: spawn.z,
@@ -394,11 +412,13 @@ export class RoomSimulation {
 
       const botId = this.nextId('bot');
       const spawn = this.pickSafeSpawn();
+      const avatarConfig = randomizeAvatarConfig();
       const botPlayer: InternalPlayer = {
         id: botId,
         name: botName,
         isBot: true,
-        color: this.pickColor(),
+        color: suitColors[avatarConfig.suitColor],
+        avatarConfig,
         x: spawn.x,
         y: 0,
         z: spawn.z,
@@ -1014,6 +1034,7 @@ export class RoomSimulation {
       id: this.nextId('decoy'),
       ownerId: player.id,
       color: player.color,
+      avatarConfig: { ...player.avatarConfig },
       x: spawnPos.x,
       y: 0,
       z: spawnPos.z,
@@ -2195,6 +2216,7 @@ export class RoomSimulation {
         name: p.name,
         isBot: p.isBot,
         color: p.color,
+        avatarConfig: p.avatarConfig,
         x: p.x,
         y: p.y,
         z: p.z,

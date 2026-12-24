@@ -1983,7 +1983,7 @@ export class BackstabberEngine {
     forceSnap = false,
   ): void {
     let vis = map.get(id);
-    if (vis && vis.avatar.accentColor.toUpperCase() !== color.toUpperCase()) {
+    if (vis && vis.avatar.configKey !== JSON.stringify(p.avatarConfig)) {
       this.scene.remove(vis.avatar.group);
       vis.avatar.dispose();
       map.delete(id);
@@ -1992,7 +1992,7 @@ export class BackstabberEngine {
     const nowPerf = performance.now();
     const serverNow = this.getServerNow();
     if (!vis) {
-      const avatar = createAgentAvatar(color, code, isDecoy, this.maxAnisotropy);
+      const avatar = createAgentAvatar(color, code, isDecoy, this.maxAnisotropy, p.avatarConfig);
       avatar.setLowGraphicsMode?.(this.graphicsQuality === 'low');
       this.applyAvatarNightContrast(avatar);
       avatar.group.position.set(p.x, p.y, p.z);
@@ -2064,7 +2064,7 @@ export class BackstabberEngine {
 
   private syncDecoyVisual(d: DecoySnapshot): void {
     let vis = this.remoteDecoys.get(d.id);
-    if (vis && vis.avatar.accentColor.toUpperCase() !== d.color.toUpperCase()) {
+    if (vis && vis.avatar.configKey !== JSON.stringify(d.avatarConfig)) {
       this.scene.remove(vis.avatar.group);
       vis.avatar.dispose();
       this.remoteDecoys.delete(d.id);
@@ -2072,7 +2072,7 @@ export class BackstabberEngine {
     }
     const nowPerf = performance.now();
     if (!vis) {
-      const avatar = createAgentAvatar(d.color, d.fakeCode, true, this.maxAnisotropy);
+      const avatar = createAgentAvatar(d.color, d.fakeCode, true, this.maxAnisotropy, d.avatarConfig);
       avatar.setLowGraphicsMode?.(this.graphicsQuality === 'low');
       this.applyAvatarNightContrast(avatar);
       avatar.group.position.set(d.x, d.y, d.z);

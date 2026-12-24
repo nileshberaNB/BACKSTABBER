@@ -1,3 +1,4 @@
+import { avatarCatalog, displayName, suitColors } from './avatarCatalog.ts';
 import type { ArenaMapId } from '../game/maps/types.ts';
 import { GAME_CONSTANTS } from './types.ts';
 import type { SmokeSnapshot } from './types.ts';
@@ -31,16 +32,9 @@ export interface AvatarColorOption {
   label: string;
 }
 
-export const AVATAR_COLOR_OPTIONS: readonly AvatarColorOption[] = [
-  { color: '#06B6D4', label: 'Cyan' },
-  { color: '#EC4899', label: 'Hot Pink' },
-  { color: '#84CC16', label: 'Lime Green' },
-  { color: '#F59E0B', label: 'Amber Gold' },
-  { color: '#A855F7', label: 'Violet' },
-  { color: '#FB7185', label: 'Coral' },
-  { color: '#EF4444', label: 'Crimson Red' },
-  { color: '#334155', label: 'Stealth Slate' },
-] as const;
+export const AVATAR_COLOR_OPTIONS: readonly AvatarColorOption[] = avatarCatalog.suitColor.map(
+  id => ({ color: suitColors[id], label: displayName(id) }),
+);
 
 export const AGENT_COLORS: readonly string[] = AVATAR_COLOR_OPTIONS.map((opt) => opt.color);
 

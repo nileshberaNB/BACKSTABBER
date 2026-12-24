@@ -1,7 +1,10 @@
+import { defaultAvatarConfig, hairColors, skinTones, type AvatarConfig } from '../shared/avatarCatalog.ts';
+import { faceDecal } from './avatarFace.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 
 export interface AgentAvatar {
+  configKey: string;
   group: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
@@ -90,7 +93,7 @@ const SPORTS_KIT_MAP: Record<string, SportsKit> = {
   },
   '#FB7185': {
     // Team Coral Orange
-    hoodie: '#FF7043',
+    hoodie: '#FB7185',
     secondary: '#FFFDF7',
     shorts: '#0F766E',
     headwear: '#FB923C',
@@ -127,7 +130,7 @@ export function resolveSportsKit(accentColor: string): SportsKit {
     hoodie: accentColor,
     secondary: '#FFFDF7',
     shorts: '#1E293B',
-    headwear: accentColor,
+    headwear: '#' + new THREE.Color(accentColor).offsetHSL(0,0,.12).getHexString(),
     headwearStyle: 'cap',
     sneakerAccent: accentColor,
     skin: '#FCD5B5',
@@ -426,6 +429,7 @@ export function createAgentAvatar(
   initialCode: string,
   isDecoy: boolean,
   maxAnisotropy: number,
+  config: AvatarConfig = defaultAvatarConfig,
 ): AgentAvatar {
   const group = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -443,7 +447,7 @@ export function createAgentAvatar(
     return m;
   };
 
-  const kit = resolveSportsKit(accentColor);
+  const kit = { ...resolveSportsKit(accentColor), skin: skinTones[config.skinTone] };
   const suit = kit.hoodie;
   const trim = kit.secondary;
   const ink = '#182036';
@@ -502,7 +506,7 @@ export function createAgentAvatar(
     geo.rotateX(pitch).rotateZ(roll).translate(x, y, z);
     parts.push(geo);
   }
-  function finish(parent: THREE.Group, material: THREE.Material = cloth) {
+  function finish(parent: THREE.Object3D, material: THREE.Material = cloth) {
     const mesh = new THREE.Mesh(trackGeo(mergeGeometries(parts)), material);
     mesh.castShadow = !isDecoy;
     mesh.receiveShadow = !isDecoy;
@@ -536,11 +540,6 @@ export function createAgentAvatar(
   finish(torsoGroup);
 
   const headGroup = joint(torsoGroup, 0, 0.748, -0.028);
-  const hair = '#352333';
-  const chestnut = '#513142';
-
-  // Bake the face and hair into the same indexed batches as the clothing.
-  // All profiles are local to the existing head pivot, looking down -Z.
   function tintPart(geo: THREE.BufferGeometry, color: string) {
     const tint = new THREE.Color(color);
     const colors = new Float32Array(geo.attributes.position.count * 3);
@@ -561,58 +560,567 @@ export function createAgentAvatar(
     tintPart(new THREE.LatheGeometry(points, 20).scale(1, 1, 0.97), color);
   }
 
-  // Narrow chin, full cheeks and a short neck tucked inside the collar.
-  profile(kit.skin, [
-    [0.075, -0.237], [0.084, -0.208], [0.144, -0.19], [0.205, -0.137],
-    [0.239, -0.066], [0.245, 0.015], [0.24, 0.105], [0.19, 0.184], [0, 0.21],
-  ]);
-  for (const side of [-1, 1]) {
-    oval(kit.skin, side * 0.239, -0.045, -0.012, 0.049, 0.068, 0.044, -side * 0.22);
-    oval('#d98a70', side * 0.258, -0.042, -0.042, 0.019, 0.035, 0.012, -side * 0.2, -side * 0.55);
+  const { hairStyle: style, headgear: hat, eyewear, audioGear, facePatch, faceStyle } = config;
+  const hair = hairColors[config.hairColor];
+  const sheen = '#' + new THREE.Color(hair).offsetHSL(0, 0, 0.065).getHexString();
+  const sides = [-1, 1];
+  const puff = faceStyle === 'chubby_puffed' ? 0.049 : faceStyle === 'chubby_gap_grin' ? 0.038 : 0;
+  const rings: [number, number][] = [
+    [0.075, -0.237],
+    [0.084, -0.208],
+    [0.144 + puff * 0.45, -0.19],
+    [0.205 + puff, -0.137],
+    [0.239 + puff, -0.066],
+    [0.245, 0.015],
+    [0.24, 0.105],
+    [0.19, 0.184],
+    [0, 0.21],
+  ];
+  if (puff) {
+    // Round the lower silhouette without widening the temples or neck.
+    rings.splice(3, 0, [0.18 + puff * 0.72, -0.165]);
+    rings.splice(5, 0, [0.228 + puff * 1.16, -0.103]);
+    rings.splice(7, 0, [0.243 + puff * 0.72, -0.036]);
   }
-  oval(kit.skin, 0, -0.046, -0.23, 0.024, 0.043, 0.022);
-  oval(kit.skin, 0, -0.066, -0.244, 0.031, 0.023, 0.025);
+  profile(kit.skin, rings);
+  for (const side of sides) {
+    oval(kit.skin, side * 0.239, -0.045, -0.012, 0.049, 0.068, 0.044, -side * 0.22);
+    oval(
+      '#' + new THREE.Color(kit.skin).offsetHSL(-0.03, 0.04, -0.1).getHexString(),
+      side * 0.258,
+      -0.042,
+      -0.042,
+      0.019,
+      0.035,
+      0.012,
+      -side * 0.2,
+      -side * 0.55,
+    );
+  }
+  oval(kit.skin, 0, -0.046, -0.23 - puff, 0.024, 0.043, 0.022);
+  oval(kit.skin, 0, -0.066, -0.244 - puff, 0.031, 0.023, 0.025);
   finish(headGroup, skin);
 
-  // Cropped nape, temple locks and a swept, asymmetrical fringe.
-  oval(hair, 0, 0.052, 0.105, 0.242, 0.223, 0.151, 0, 0, 16);
-  for (const side of [-1, 1]) {
-    oval(hair, side * 0.161, 0.033, 0.076, 0.089, 0.141, 0.132, -side * 0.11);
-    oval(hair, side * 0.219, 0.048, -0.08, 0.032, 0.085, 0.056, 0, -side * 0.4);
-  }
-  profile(suit, [[0.235, 0.088], [0.275, 0.094], [0.28, 0.156], [0.244, 0.166]]);
-  profile(trim, [[0.277, 0.104], [0.278, 0.115]]);
-  oval(hair, 0, 0.18, 0.013, 0.279, 0.134, 0.257, 0, 0, 16);
-  oval(chestnut, 0.084, 0.234, -0.069, 0.206, 0.098, 0.149, 0.50, 0.18, 12);
-  oval(hair, -0.132, 0.195, -0.128, 0.148, 0.093, 0.118, -0.54, 0.24, 12);
-  oval('#482b39', 0.019, 0.22, -0.185, 0.192, 0.076, 0.101, 0.49, -0.12, 12);
-  oval(chestnut, 0.168, 0.18, -0.148, 0.123, 0.061, 0.081, 0.53, -0.53);
-  oval('#402635', -0.081, 0.243, 0.066, 0.177, 0.093, 0.144, -0.42, 0.2, 12);
-  oval('#573443', -0.048, 0.268, -0.129, 0.154, 0.055, 0.092, 0.38, -0.33);
-  finish(headGroup);
+  const decal = faceDecal(faceStyle, rings);
+  const expression = new THREE.Mesh(
+    trackGeo(decal.geometry),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        map: decal.map,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      }),
+    ),
+  );
+  headGroup.add(expression);
 
-  // Scale only the eyes about their center. Brows and smile stay fixed.
-  for (const side of [-1, 1]) {
-    const yaw = -side * 0.37;
-    oval('#fffaf5', side * 0.092, -0.012, -0.216, 0.057, 0.061, 0.023, 0, yaw, 12);
-    oval('#281e2e', side * 0.085, -0.01, -0.237, 0.035, 0.047, 0.012, 0, yaw, 12);
-    oval('#ffffff', side * 0.081 + 0.009, 0.009, -0.248, 0.011, 0.012, 0.005, 0, yaw);
+  // Raised details move with the expression and disappear on the stun face.
+  if (['freckles_smirk', 'chubby_gap_grin', 'buck_teeth'].includes(faceStyle)) {
+    for (const side of sides) oval('#702617', side * 0.015, -0.061, -0.266 - puff, 0.006, 0.005, 0.003);
+    oval('#702617', 0, -0.074, -0.268 - puff, 0.005, 0.005, 0.003);
+  }
+  if (faceStyle === 'buck_teeth' || faceStyle === 'mustache_beard') {
+    for (const side of sides) {
+      if (faceStyle === 'buck_teeth') {
+        panel('#fffef9', side * 0.041, -0.133, -0.219, 0.074, 0.085, 0.027, 0.01, 0.95, side * 0.05, -0.32);
+      } else {
+        oval('#160f1c', side * 0.062, -0.092, -0.229, 0.081, 0.034, 0.029, -side * 0.22, -side * 0.25, 16);
+        oval('#160f1c', side * 0.118, -0.102, -0.196, 0.05, 0.024, 0.025, side * 0.32, -side * 0.54, 12);
+      }
+    }
+  }
+  if (parts.length) finish(expression, face);
+
+  // Separate eye batch keeps the original blink and stun pivots.
+  const sleepy = faceStyle === 'sleepy_chill';
+  const stern = faceStyle === 'unibrow_stern';
+  const wide = faceStyle === 'chubby_puffed';
+  for (const side of sides) {
+    const yaw = -side * 0.39;
+    const z = -puff * 0.78;
+    const squint = stern || (faceStyle === 'cocky_smirk' && side === 1);
+    const radius = wide ? 0.074 : squint ? 0.049 : 0.064;
+    const y = squint ? -0.018 : -0.01;
+    const eyeStart = parts.length;
+    oval('#fffdf7', side * 0.095, y, z - 0.219, wide ? 0.071 : 0.062, radius, 0.028, 0, yaw, 20);
+    oval('#211626', side * 0.089, y, z - 0.241, wide ? 0.03 : 0.039, Math.min(radius - 0.006, 0.05), 0.014, 0, yaw, 16);
+    if (sleepy) {
+      // Compress the upper halves to a drooping lid line, preserving the
+      // rounded lower eye and the original blink animation.
+      for (const geo of parts.slice(-2)) {
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const lid = -0.009 - (side * pos.getX(i) - 0.095) * 0.19;
+          pos.setY(i, Math.min(lid, pos.getY(i)));
+        }
+      }
+      oval('#201325', side * 0.094, -0.009, z - 0.248, 0.072, 0.014, 0.013, -side * 0.19, yaw, 16);
+      oval('#ffffff', side * 0.085, -0.032, z - 0.256, 0.008, 0.007, 0.004, 0, yaw, 12);
+    } else {
+      oval('#ffffff', side * 0.084 + 0.01, y + 0.019, z - 0.254, 0.012, 0.014, 0.006, 0, yaw, 12);
+      oval('#ffffff', side * 0.087 - 0.01, y - 0.019, z - 0.254, 0.005, 0.005, 0.004, 0, yaw);
+    }
+    if (puff) {
+      // Bring the lower eye forward with the cheek to keep the sclera intact.
+      for (const geo of parts.slice(eyeStart)) {
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          pos.setZ(i, pos.getZ(i) + Math.min(0, pos.getY(i)) * puff * 4);
+        }
+      }
+    }
   }
   const eyes = finish(headGroup, face);
   eyes.geometry.translate(0, 0.012, 0);
   eyes.position.y = -0.012;
-  for (const side of [-1, 1]) {
-    const yaw = -side * 0.37;
-    oval(hair, side * 0.097, 0.061 + side * 0.004, -0.22, 0.063, 0.015, 0.012,
-      side * 0.19, yaw);
+
+  // Accessories share the same rigid vertex-color batch as the hair.
+  function spike(color: string, x: number, y: number, z: number, r: number, h: number, roll: number) {
+    tintPart(new THREE.ConeGeometry(r, h, 7).rotateZ(roll).translate(x, y, z), color);
   }
-  const smile = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(-0.067, -0.103, -0.211),
-    new THREE.Vector3(-0.024, -0.137, -0.219),
-    new THREE.Vector3(0.049, -0.119, -0.21),
-  );
-  tintPart(new THREE.TubeGeometry(smile, 8, 0.008, 5, false), '#713737');
-  const expression = finish(headGroup, face);
+  function pipe(color: string, radius: number, ...points: number[][]) {
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    tintPart(new THREE.TubeGeometry(curve, 16, radius, 6), color);
+  }
+  function band(color: string, r: number, y: number, h: number) {
+    profile(color, [
+      [0.21, y],
+      [r, y + 0.005],
+      [r, y + h - 0.005],
+      [0.21, y + h],
+    ]);
+  }
+
+  const fullHat = ['backwards_cap', 'knit_beanie', 'striped_beanie', 'bucket_hat', 'propeller_cap'].includes(hat);
+  const openBand = !fullHat && hat !== 'none' && hat !== 'gold_crown';
+
+  function buildHair() {
+    const hairStart = parts.length;
+    if (style !== 'bald') {
+      // Cropped nape and temples end below the shell of every closed hat.
+      oval(hair, 0, 0.016, 0.13, 0.222, 0.151, 0.125, 0, 0, 16);
+      for (const s of sides) {
+        oval(hair, s * 0.183, 0.022, 0.083, 0.073, 0.119, 0.126, -s * 0.1);
+        oval(hair, s * 0.222, 0.048, -0.076, 0.032, 0.082, 0.05, 0, -s * 0.4);
+      }
+      if (style === 'braids_twists') {
+        for (let i = -5; i <= 5; i++) {
+          const a = i * 0.36;
+          for (let j = 0; j < 5; j++)
+            oval(
+              j % 2 ? sheen : hair,
+              0.25 * Math.sin(a + j * 0.025),
+              0.091 - j * 0.047,
+              0.25 * Math.cos(a),
+              0.034,
+              0.043,
+              0.033,
+            );
+        }
+      }
+      if (style === 'tousled' || style === 'curtains') {
+        for (const s of sides)
+          for (let i = 0; i < 3; i++)
+            oval(i % 2 ? hair : sheen, s * (0.223 - i * 0.047), -0.036, 0.025 + i * 0.085, 0.047, 0.098, 0.065, s * 0.35);
+      }
+    }
+    if (!fullHat && style !== 'bald') {
+      const base = openBand ? 0.14 : 0.104;
+      profile(hair, [
+        [0.212, base],
+        [0.257, base],
+        [0.24, 0.173],
+        [0.174, 0.225],
+        [0, 0.236],
+      ]);
+      switch (style) {
+        case 'buzz':
+          break;
+        case 'big_afro':
+          oval(hair, 0, 0.249, 0, 0.316, 0.207, 0.302, 0, 0, 12);
+          for (let i = 0; i < 15; i++) {
+            const a = (i * Math.PI * 2) / 15;
+            oval(hair, 0.239 * Math.cos(a), 0.231 + 0.017 * Math.sin(3 * a), 0.227 * Math.sin(a), 0.111, 0.117, 0.107);
+            oval(
+              hair,
+              0.182 * Math.cos(a + 0.15),
+              0.332 + 0.017 * Math.cos(4 * a),
+              0.167 * Math.sin(a + 0.15),
+              0.114,
+              0.096,
+              0.112,
+            );
+          }
+          break;
+        case 'high_top_fade':
+          profile(hair, [
+            [0.235, 0.15],
+            [0.268, 0.195],
+            [0.274, 0.4],
+            [0.248, 0.424],
+            [0, 0.43],
+          ]);
+          break;
+        case 'curly_puff':
+          for (let i = 0; i < 32; i++) {
+            const a = i * 2.4,
+              r = 0.193 * Math.sqrt(i / 32);
+            oval(i % 5 ? hair : sheen, r * Math.cos(a), 0.361 - r * 0.65, r * Math.sin(a), 0.083, 0.091, 0.083);
+          }
+          break;
+        case 'braids_twists':
+        case 'slick_undercut':
+          for (let i = -4; i <= 4; i++) {
+            const x = i * 0.049,
+              y = 0.273 - i * i * 0.004;
+            pipe(
+              i % 2 ? hair : sheen,
+              style === 'braids_twists' ? 0.034 : 0.048,
+              [x * 0.83, base + 0.036, -0.181],
+              [x, y, -0.092],
+              [x, y - 0.015, 0.085],
+              [x * 0.82, 0.14, 0.177],
+            );
+          }
+          break;
+        case 'mohawk':
+          for (let i = -3; i <= 3; i++) spike(i % 2 ? hair : sheen, 0, 0.296 - i * i * 0.006, i * 0.065, 0.086, 0.295, 0);
+          break;
+        case 'spiky':
+          for (let i = -2; i <= 2; i++)
+            for (let j = -1; j <= 1; j++)
+              spike(
+                (i + j) % 2 ? hair : sheen,
+                i * 0.097,
+                0.298 - 0.012 * i * i,
+                j * 0.136,
+                0.108,
+                0.267,
+                -i * 0.39 + j * 0.13,
+              );
+          break;
+        case 'bowl_cut':
+          profile(hair, [
+            [0.217, base],
+            [0.281, base],
+            [0.286, 0.191],
+            [0.241, 0.273],
+            [0.142, 0.317],
+            [0, 0.329],
+          ]);
+          break;
+        case 'curtains':
+          for (const s of sides)
+            for (let i = 0; i < 4; i++)
+              oval(
+                i % 2 ? hair : sheen,
+                s * (0.117 + i * 0.012),
+                0.22,
+                -0.158 + i * 0.083,
+                0.161,
+                0.103,
+                0.115,
+                -s * 0.52,
+                0,
+                12,
+              );
+          break;
+        case 'pompadour':
+          for (let i = 0; i < 4; i++)
+            oval(i % 2 ? sheen : hair, 0.021, 0.323 - i * 0.024, -0.132 + i * 0.086, 0.251, 0.116, 0.112, 0.24, 0, 12);
+          break;
+        case 'tousled':
+          for (let i = -3; i <= 3; i++)
+            oval(
+              i % 2 ? sheen : hair,
+              i * 0.069,
+              0.214 + 0.025 * Math.cos(i * 4),
+              -0.149 + 0.01 * i * i,
+              0.087,
+              0.144,
+              0.119,
+              -0.6 + i * 0.13,
+            );
+          oval(hair, 0, 0.215, 0.063, 0.257, 0.138, 0.202, 0, 0, 16);
+          break;
+        case 'classic_tuft':
+          oval(hair, 0, 0.18, 0.013, 0.266, 0.134, 0.25, 0, 0, 16);
+          oval(sheen, 0.084, 0.234, -0.069, 0.206, 0.098, 0.149, 0.5, 0.18, 12);
+          oval(hair, -0.132, 0.195, -0.128, 0.148, 0.093, 0.118, -0.54, 0.24, 12);
+          oval(sheen, 0.019, 0.22, -0.185, 0.192, 0.076, 0.101, 0.49, -0.12, 12);
+          break;
+      }
+    }
+    // Clamp the fringe inside the band at the seam, and measure the actual
+    // silhouette so the crown and headphone arc follow changing hair height.
+    let top = 0.21;
+    for (const geo of parts.slice(hairStart)) {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        top = Math.max(top, y);
+        if ((openBand && y < 0.16) || (fullHat && y > 0.08)) {
+          const scale = Math.min(1, 0.258 / Math.hypot(pos.getX(i), pos.getZ(i)));
+          pos.setXYZ(i, pos.getX(i) * scale, y, pos.getZ(i) * scale);
+        }
+      }
+    }
+    return top;
+  }
+
+  function buildHeadgear(top: number) {
+    if (openBand) {
+      band(suit, 0.277, 0.092, 0.071);
+      if (hat === 'classic_headband')
+        profile(trim, [
+          [0.278, 0.105],
+          [0.278, 0.116],
+        ]);
+      if (hat === 'sports_visor') oval(light, 0, 0.106, -0.266, 0.255, 0.019, 0.131, 0, 0, 16);
+      if (hat === 'knotted_bandana') {
+        oval(light, 0, 0.121, 0.271, 0.054, 0.042, 0.043);
+        for (const s of sides) oval(suit, s * 0.065, 0.068, 0.282, 0.033, 0.094, 0.023, s * 0.82);
+      }
+      if (hat === 'arcade_horns')
+        for (const s of sides) spike('#F83047', s * 0.228, 0.216, -0.209, 0.068, 0.19, -s * 0.4);
+      if (hat === 'forehead_goggles')
+        for (const s of sides) {
+          panel(ink, s * 0.103, 0.133, -0.275, 0.216, 0.104, 0.066, 0.032);
+          panel('#63D3FF', s * 0.103, 0.133, -0.308, 0.181, 0.073, 0.029, 0.014);
+          panel(trim, s * 0.12, 0.146, -0.324, 0.069, 0.01, 0.005, 0);
+        }
+    }
+    if (fullHat) {
+      const beanie = hat === 'striped_beanie' || hat === 'knit_beanie';
+      top = beanie ? 0.384 : 0.344;
+      if (hat === 'bucket_hat') {
+        profile(suit, [
+          [0.216, 0.087],
+          [0.358, 0.087],
+          [0.276, 0.168],
+          [0.243, 0.313],
+          [0.214, 0.335],
+          [0, 0.34],
+        ]);
+        profile(light, [
+          [0.28, 0.167],
+          [0.269, 0.214],
+        ]);
+      } else {
+        const panels = beanie ? 20 : 8;
+        const palette =
+          hat === 'propeller_cap'
+            ? ['#FF4657', '#FFCB2A', '#18BC87', '#3498FF']
+            : hat === 'backwards_cap'
+              ? [suit, trim, trim, suit]
+              : hat === 'striped_beanie'
+                ? [suit, light]
+                : [suit];
+        const dome = [
+          [0.286, 0.112],
+          [0.274, 0.21],
+          [0.21, top - 0.062],
+          [0.116, top - 0.018],
+          [0, top],
+        ];
+        for (let i = 0; i < panels; i++) {
+          tintPart(
+            new THREE.LatheGeometry(
+              dome.map(([r, y]) => new THREE.Vector2(r, y)),
+              beanie ? 1 : 3,
+              (i * 2 * Math.PI) / panels,
+              (2 * Math.PI) / panels,
+            ),
+            palette[i % palette.length],
+          );
+        }
+        band(light, 0.294, 0.087, beanie ? 0.085 : 0.045);
+        if (beanie) {
+          for (let i = 0; i < 32; i++)
+            oval(light, 0.291 * Math.sin(i * 0.19635), 0.132, 0.282 * Math.cos(i * 0.19635), 0.01, 0.035, 0.01);
+        } else {
+          oval(suit, 0, 0.105, hat === 'backwards_cap' ? 0.28 : -0.28, 0.224, 0.022, 0.136, 0, 0, 16);
+          oval(light, 0, top, 0, 0.035, 0.022, 0.035);
+          if (hat === 'propeller_cap') {
+            panel('#FFB120', 0, 0.39, 0, 0.022, 0.094, 0.022, 0.008);
+            for (const s of sides) oval('#316AE8', s * 0.092, 0.435, 0, 0.11, 0.014, 0.044, s * 0.03);
+            oval('#FFB120', 0, 0.438, 0, 0.028, 0.023, 0.028);
+          }
+        }
+      }
+    }
+    if (hat === 'gold_crown') {
+      const gold = '#FFB515';
+      const start = parts.length;
+      profile(gold, [
+        [0, 0],
+        [0.116, 0],
+        [0.127, 0.071],
+        [0.106, 0.071],
+        [0.096, 0.019],
+        [0, 0.019],
+      ]);
+      for (let i = 0; i < 7; i++) {
+        const a = (i * 2 * Math.PI) / 7;
+        spike(
+          i % 2 ? gold : '#FFE158',
+          0.116 * Math.sin(a),
+          0.096,
+          0.116 * Math.cos(a),
+          0.057,
+          0.118,
+          -0.25 * Math.sin(a),
+        );
+      }
+      oval('#FF3152', 0, 0.041, -0.126, 0.024, 0.027, 0.012);
+      const inset = style === 'spiky' || style === 'mohawk' ? 0.085 : 0.046;
+      for (const geo of parts.slice(start)) geo.rotateZ(0.29).translate(-0.055, top - inset, -0.079);
+    }
+    return top;
+  }
+
+  let glass: THREE.MeshBasicMaterial | undefined;
+  function buildEyewear() {
+    if (eyewear !== 'none') {
+      const start = parts.length;
+      const round = eyewear.startsWith('round');
+      const neon = eyewear === 'neon_retro_shades';
+      const yellow = eyewear === 'yellow_visor_shades';
+      const frame = neon ? '#FF368F' : yellow ? '#FFBA16' : ink;
+      const lens = yellow ? '#FFDC36' : eyewear === 'round_tinted_shades' ? '#783C51' : '#121A32';
+      const clear = eyewear === 'round_glasses' || eyewear === 'square_glasses';
+      const clearance = puff + (facePatch === 'nose_bandaid' ? 0.012 : 0);
+      if (clear) {
+        glass = trackMat(
+          new THREE.MeshBasicMaterial({
+            color: '#99e6ff',
+            transparent: true,
+            opacity: 0.22,
+            depthWrite: false,
+          }),
+        );
+        const lensGeometry = trackGeo(
+          (round ? new THREE.CircleGeometry(0.086, 32) : new THREE.PlaneGeometry(0.173, 0.161)).rotateY(Math.PI),
+        );
+        for (const side of sides) {
+          const pane = new THREE.Mesh(lensGeometry, glass);
+          pane.position.set(side * 0.104, 0.013, -0.278 - clearance);
+          pane.renderOrder = 2;
+          headGroup.add(pane);
+        }
+      }
+      panel(frame, 0, 0.009, -0.277, clear ? 0.04 : 0.091, clear ? 0.014 : 0.021, 0.024, clear ? 0.007 : 0.008);
+      for (const s of sides) {
+        const x = 0.104 * s;
+        pipe(frame, 0.012, [s * 0.18, 0.013, -0.269], [s * 0.25, 0.01, -0.156], [s * 0.254, 0, -0.009]);
+        if (round) {
+          tintPart(
+            new THREE.TorusGeometry(0.087, clear ? 0.007 : 0.011, 6, clear ? 32 : 24).translate(x, clear ? 0.013 : -0.008, -0.279),
+            frame,
+          );
+          if (eyewear === 'round_tinted_shades') oval(lens, x, -0.008, -0.278, 0.087, 0.087, 0.012, 0, 0, 20);
+        } else if (eyewear === 'square_glasses') {
+          for (const edge of sides) {
+            panel(frame, x, 0.081 * edge + 0.013, -0.277, 0.188, 0.013, 0.017, 0.006);
+            panel(frame, x + 0.087 * edge, 0.013, -0.277, 0.013, 0.166, 0.017, 0.006);
+          }
+        } else {
+          const tilt = eyewear === 'wrap_shades' ? s * 0.24 : 0;
+          panel(lens, x, -0.009, -0.278, 0.202, 0.132, 0.045, 0.022, 0.8, tilt);
+          panel(frame, x, 0.052, -0.298, 0.214, 0.024, 0.028, 0.01, 1, tilt);
+          for (let i = 0; i < (neon ? 3 : 1); i++)
+            panel(
+              neon ? ['#21FFE8', '#FFBC39', '#EC43D9'][i] : '#FFFFFF',
+              x + 0.031 - i * 0.042,
+              0.001,
+              -0.303,
+              0.014,
+              neon ? 0.102 : 0.042,
+              0.004,
+              0,
+              1,
+              -0.48,
+            );
+        }
+      }
+      // Allow for fuller cheeks and the bridge of a nose bandage.
+      for (const geo of parts.slice(start)) geo.translate(0, 0, -clearance);
+    }
+  }
+
+  function buildHeadphones(top: number) {
+    if (audioGear === 'over_ear_headphones') {
+      const broad = (style === 'big_afro' && !fullHat) || hat === 'bucket_hat';
+      const narrow = !fullHat && ['mohawk', 'curly_puff'].includes(style);
+      const w = broad ? 0.367 : narrow || (!fullHat && (style === 'bald' || style === 'buzz')) ? 0.278 : 0.31;
+      const shoulder = narrow ? 0.15 : 0.216;
+      const rise = narrow ? top - 0.045 : top - 0.008;
+      const offset = hat === 'propeller_cap' || hat === 'gold_crown' ? 0.108 : 0.03;
+      pipe(
+        ink,
+        0.026,
+        [-0.292, 0, 0],
+        [-w, top * 0.59, 0.015],
+        [-shoulder, rise, offset * 0.8],
+        [0, top + 0.027, offset],
+        [shoulder, rise, offset * 0.8],
+        [w, top * 0.59, 0.015],
+        [0.292, 0, 0],
+      );
+      for (const s of sides) {
+        oval(ink, s * 0.292, -0.032, 0, 0.068, 0.116, 0.105, 0, 0, 12);
+        oval(light, s * 0.336, -0.032, 0, 0.043, 0.092, 0.083, 0, 0, 12);
+        oval(suit, s * 0.354, -0.032, 0, 0.03, 0.066, 0.062);
+      }
+    }
+  }
+
+  function buildPatch() {
+    if (facePatch !== 'none') {
+      const patch = '#FFE0AA';
+      function strip(x: number, y: number, z: number, tilt: number, yaw: number) {
+        const start = parts.length;
+        panel(patch, 0, 0, 0, 0.112, 0.038, 0.014, 0.007);
+        panel('#EBAF7D', 0, 0, -0.008, 0.041, 0.035, 0.005, 0.002);
+        for (const s of sides) oval('#B87750', s * 0.038, 0, -0.008, 0.005, 0.005, 0.002);
+        for (const geo of parts.slice(start)) geo.rotateZ(tilt).rotateY(yaw).translate(x, y, z);
+      }
+      if (facePatch === 'nose_bandaid') strip(0, -0.064, -0.274 - puff, 0.04, 0);
+      if (facePatch === 'forehead_bandage') {
+        // Keep the patch just below the brim, on the temple opposite the parting.
+        strip(0.144, 0.068, -0.201, -0.22, -0.62);
+      }
+      if (facePatch === 'cheek_bandages')
+        for (const s of sides) strip(s * 0.15, -0.103, -0.176 - puff, s * 0.48, -s * 0.7);
+    }
+  }
+
+  const hairTop = buildHair();
+  const fittedTop = buildHeadgear(hairTop);
+  buildEyewear();
+  buildHeadphones(fittedTop);
+  buildPatch();
+  if (parts.length) finish(headGroup);
+  if (audioGear === 'neck_headphones') {
+    // Fixed to the front collar, wholly forward of the torso centerline.
+    pipe(
+      ink,
+      0.026,
+      [-0.213, 0.506, -0.192],
+      [-0.127, 0.465, -0.235],
+      [0, 0.454, -0.242],
+      [0.127, 0.465, -0.235],
+      [0.213, 0.506, -0.192],
+    );
+    for (const s of sides) {
+      oval(ink, s * 0.215, 0.494, -0.195, 0.083, 0.105, 0.062);
+      oval(light, s * 0.215, 0.494, -0.238, 0.071, 0.086, 0.041);
+      oval(suit, s * 0.215, 0.494, -0.258, 0.055, 0.064, 0.032);
+    }
+    finish(torsoGroup);
+  }
 
   const bone = 0.346;
   const ankleHeight = 0.119; // bottom of the outsole relative to the ankle
@@ -663,7 +1171,7 @@ export function createAgentAvatar(
 
   const spiralEyeGeo = trackGeo(new THREE.PlaneGeometry(0.092, 0.092));
   const spiralEyeMat = getSpiralEyeMaterial();
-  const eyeFaceZ = -0.231;
+  const eyeFaceZ = -0.231 - puff;
 
   const leftEyePivot = new THREE.Group();
   leftEyePivot.position.set(-0.088, -0.01, eyeFaceZ);
@@ -693,7 +1201,7 @@ export function createAgentAvatar(
   // Small wavy/squiggly cartoon mouth on lower face
   const wavyMouthGeo = trackGeo(new THREE.PlaneGeometry(0.14, 0.07));
   const wavyMouth = new THREE.Mesh(wavyMouthGeo, getWavyMouthMaterial());
-  wavyMouth.position.set(0, -0.123, -0.219);
+  wavyMouth.position.set(0, -0.123, -0.219 - puff);
   wavyMouth.rotation.set(-0.32, Math.PI, 0);
   wavyMouth.renderOrder = 3;
 
@@ -841,7 +1349,8 @@ varying float vGlitchY;`,
     mat.needsUpdate = true;
   };
 
-  const glitchSourceSet = new Set<THREE.Material>([cloth, skin, face, backPlateMat]);
+  const glitchSourceSet = new Set<THREE.Material>([cloth, skin, face, expression.material, backPlateMat]);
+  if (glass) glitchSourceSet.add(glass);
   if (isDecoy) {
     for (const mat of glitchSourceSet) {
       applyDecoyGlitchShader(mat);
@@ -1075,6 +1584,7 @@ varying float vGlitchY;`,
   };
 
   const avatar: AgentAvatar = {
+    configKey: JSON.stringify(config),
     group,
     leftLeg: left.hip,
     rightLeg: right.hip,
@@ -1274,6 +1784,7 @@ varying float vGlitchY;`,
       }
     },
     dispose() {
+      decal.map.dispose();
       realCodeTexture.dispose();
       stunStarsGroup.clear();
       group.remove(stunStarsGroup);

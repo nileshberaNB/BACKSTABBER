@@ -1,3 +1,4 @@
+import { loadAvatarConfig, avatarStorageKey, type AvatarConfig } from './shared/avatarCatalog.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud.tsx';
 import type { DecoyRevealBanner } from './components/GameHud.tsx';
@@ -61,6 +62,7 @@ export default function App() {
   const hudScale = useHudScale();
 
   const [mode, setMode] = useState<AppMode>('menu');
+  const [avatarConfig, setAvatarConfig] = useState(loadAvatarConfig);
   const [playerName, setPlayerName] = useState<string>(() => {
     try {
       return (
@@ -1019,7 +1021,7 @@ export default function App() {
       processGameEvent(event);
     }, true, selectedMapRef.current);
 
-    sim.addHumanPlayer(myId, playerName.trim() || 'Guest', Date.now());
+    sim.addHumanPlayer(myId, playerName.trim() || 'Guest', Date.now(), avatarConfig);
     sim.startMatch(Date.now(), GAME_CONSTANTS.SOLO_BOT_COUNT);
     soloSimRef.current = sim;
 
@@ -1049,7 +1051,7 @@ export default function App() {
 
     // Request Pointer Lock right on user click
     engineRef.current?.requestPointerLock();
-  }, [closeSocket, playerName, processGameEvent, resetTutorialTimersAndProgress, stopSoloLoop]);
+  }, [avatarConfig, closeSocket, playerName, processGameEvent, resetTutorialTimersAndProgress, stopSoloLoop]);
 
   const startTutorialMatch = useCallback(() => {
     clearReconnectSession();
@@ -1083,7 +1085,7 @@ export default function App() {
       true,
     );
 
-    sim.addHumanPlayer(myId, playerName.trim() || 'Guest', Date.now());
+    sim.addHumanPlayer(myId, playerName.trim() || 'Guest', Date.now(), avatarConfig);
     sim.startMatch(Date.now(), 1);
     soloSimRef.current = sim;
 
@@ -1256,6 +1258,7 @@ export default function App() {
     clearReconnectSession,
     closeSocket,
     completeTutorialStage,
+    avatarConfig,
     playerName,
     processGameEvent,
     resetTutorialTimersAndProgress,
@@ -1420,11 +1423,12 @@ export default function App() {
     clearReconnectSession();
     openMultiplayerSocket({
       type: 'CREATE_ROOM',
+      avatarConfig,
       name: sanitizePlayerName(playerName) || 'Guest',
       mapId: selectedMapRef.current,
       nightMode: nightModeRef.current,
     });
-  }, [clearReconnectSession, openMultiplayerSocket, playerName]);
+  }, [clearReconnectSession, openMultiplayerSocket, playerName, avatarConfig]);
 
   const handleSetRoomMap = useCallback(
     (mapId: ArenaMapId) => {
@@ -1453,14 +1457,16 @@ export default function App() {
     [handleNightModeChange, sendWs],
   );
 
-  const handleSelectColor = useCallback(
-    (color: string) => {
-      if (modeRef.current === 'multiplayer' && snapshotRef.current?.phase === 'lobby') {
-        sendWs({ type: 'SELECT_COLOR', color });
-      }
-    },
-    [sendWs],
-  );
+  function handleAvatarChange(next: AvatarConfig) {
+    const staging = mode === 'multiplayer' && snapshot?.phase === 'lobby';
+    const current = staging && snapshot.players.find(p => p.id === localPlayerId);
+    // Keep the preferred suit when a room temporarily assigned a free one.
+    const saved = current && current.avatarConfig.suitColor === next.suitColor
+      ? { ...next, suitColor: avatarConfig.suitColor } : next;
+    setAvatarConfig(saved);
+    try { localStorage.setItem(avatarStorageKey, JSON.stringify(saved)); } catch { /* Session only */ }
+    if (staging) sendWs({ type: 'SET_AVATAR', avatarConfig: next });
+  }
 
   const handleRenamePlayer = useCallback(
     (rawName: string) => {
@@ -1483,10 +1489,11 @@ export default function App() {
     clearReconnectSession();
     openMultiplayerSocket({
       type: 'JOIN_ROOM',
+      avatarConfig,
       code: clean,
       name: sanitizePlayerName(playerName) || 'Guest',
     });
-  }, [clearReconnectSession, joinCode, openMultiplayerSocket, playerName]);
+  }, [clearReconnectSession, joinCode, openMultiplayerSocket, playerName, avatarConfig]);
 
   const handleLeaveToMenu = useCallback(() => {
     clearReconnectSession();
@@ -1601,7 +1608,8 @@ export default function App() {
           onToggleFillBots={(enabled) => sendWs({ type: 'SET_FILL_BOTS', enabled })}
           onSetRoomMap={handleSetRoomMap}
           onSetRoomNightMode={handleSetRoomNightMode}
-          onSelectColor={handleSelectColor}
+          avatarConfig={avatarConfig}
+          onAvatarChange={handleAvatarChange}
           onRenamePlayer={handleRenamePlayer}
           onStartMatch={() => {
             engineRef.current?.audio.unlock();

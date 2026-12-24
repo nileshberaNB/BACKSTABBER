@@ -188,7 +188,7 @@ function handleMessage(session: ClientSession, raw: string): void {
       const mapId: ArenaMapId = isValidMapId(msg.mapId) ? msg.mapId : 'sports_yard';
       const nightMode = Boolean(msg.nightMode);
       const room = createRoomEntry(code, mapId, nightMode);
-      const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now);
+      const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now, msg.avatarConfig);
       if (!added) {
         sendJson(session.ws, { type: 'ERROR', message: 'Unable to create room.' });
         return;
@@ -219,7 +219,7 @@ function handleMessage(session: ClientSession, raw: string): void {
         sendJson(session.ws, { type: 'ERROR', message: 'Room is full (6/6 agents).' });
         return;
       }
-      const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now);
+      const added = room.sim.addHumanPlayer(session.playerId, String(msg.name ?? ''), now, msg.avatarConfig);
       if (!added) {
         sendJson(session.ws, { type: 'ERROR', message: 'Unable to join room.' });
         return;
@@ -306,11 +306,15 @@ function handleMessage(session: ClientSession, raw: string): void {
       break;
     }
 
+    case 'SET_AVATAR':
     case 'SELECT_COLOR': {
       if (!session.roomCode) return;
       const room = rooms.get(session.roomCode);
       if (!room || room.sim.phase !== 'lobby') return;
-      if (!room.sim.setPlayerColor(session.playerId, String(msg.color ?? ''))) return;
+      const updated = msg.type === 'SET_AVATAR'
+        ? room.sim.setPlayerAvatar(session.playerId, msg.avatarConfig)
+        : room.sim.setPlayerColor(session.playerId, String(msg.color ?? ''));
+      if (!updated) return;
       broadcastSnapshots(room, now);
       break;
     }
