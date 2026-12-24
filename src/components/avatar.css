@@ -8,19 +8,6 @@
 .av-model:active {
   cursor: grabbing;
 }
-.av-opening {
-  position: absolute;
-  left: 72%;
-  top: 49%;
-  transform: translate(-50%, -50%);
-  width: min(36vw, 54vh);
-  height: 65vh;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  justify-items: center;
-  gap: 1vh;
-}
-.av-opening::before,
 .av-booth::before {
   content: '';
   position: absolute;
@@ -33,21 +20,6 @@
   box-shadow:
     0 0.7vh var(--arcade-blue-edge),
     0 1.1vh var(--arcade-ink);
-}
-.av-opening .av-model {
-  min-height: 0;
-  position: absolute;
-  height: 90%;
-}
-.opening .av-opening button {
-  grid-row: 2;
-  padding: 1.5vh 2vw;
-  font: clamp(14px, 2.5vh, 26px) var(--arcade-display);
-  background: var(--arcade-yellow);
-  color: var(--arcade-ink);
-  --edge: var(--arcade-gold-edge);
-  gap: 0.6em;
-  position: relative;
 }
 .stage-room .stage-color {
   width: 38px;
@@ -265,18 +237,6 @@
   width: 30%;
 }
 @media (max-width: 850px) {
-  .av-opening {
-    left: auto;
-    right: 2vw;
-    transform: none;
-    top: 3vh;
-    height: auto;
-    width: auto;
-  }
-  .av-opening::before,
-  .av-opening .av-model {
-    display: none;
-  }
   .av-dialog {
     padding: 12px;
   }
@@ -307,13 +267,5 @@
   }
   .av-dialog h2 {
     font-size: 1.45em;
-  }
-}
-@media (max-width: 650px) {
-  .av-opening {
-    position: relative;
-    right: auto;
-    top: auto;
-    margin: 12px auto;
   }
 }

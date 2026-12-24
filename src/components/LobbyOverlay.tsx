@@ -1,4 +1,4 @@
-import { AvatarCustomizer, AvatarPreview } from './AvatarCustomizer.tsx';
+import { AvatarCustomizer, AvatarPreview, OpeningPortrait } from './AvatarCustomizer.tsx';
 import { suitId, type AvatarConfig } from '../shared/avatarCatalog.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { Shirt, Bell, BellOff, BookOpen, Check, Copy, GraduationCap, Hand, Lock, Moon, Pencil, Play, Plus, Sun, Users, Volume2, VolumeX, X } from 'lucide-react';
@@ -978,12 +978,6 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
     <div className="fixed inset-0 z-20 flex flex-col justify-between items-center p-4 overflow-hidden pointer-events-none">
       {stagingLobby || (
         <main className="opening" ref={mainAreaRef}>
-          <div className="av-opening">
-            <AvatarPreview config={avatarConfig} angle={-0.24} />
-            <button onClick={() => setCustomizing(true)}>
-              <Shirt /> Customize Avatar
-            </button>
-          </div>
           <div className="opening-rail">
             <div className="opening-stack" ref={lobbyCardRef}>
               <h1 className="opening-logo" aria-label="BACKSTABBER">
@@ -1048,9 +1042,19 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
 
               <div className="opening-options">
                 <div className="opening-panel opening-player">
-                  <label htmlFor="agent-name">Player Name <Pencil /></label>
-                  <input id="agent-name" type="text" maxLength={16} value={playerName}
-                    onChange={(e) => onPlayerNameChange(e.target.value)} placeholder="Enter your name" />
+                  <OpeningPortrait config={avatarConfig} />
+                  <div className="opening-name">
+                    <input id="agent-name" type="text" maxLength={16} value={playerName}
+                      aria-label="Player name" onChange={(e) => onPlayerNameChange(e.target.value)}
+                      placeholder="Enter your name" />
+                    <button type="button" aria-label="Edit player name"
+                      onClick={() => document.querySelector<HTMLInputElement>('#agent-name')?.select()}>
+                      <Pencil />
+                    </button>
+                  </div>
+                  <button type="button" className="opening-customize" onClick={() => setCustomizing(true)}>
+                    <Shirt fill="currentColor" /> Customize Avatar
+                  </button>
                 </div>
                 <div className="opening-panel opening-mode" role="group" aria-label="Mode">
                   <span>Day / Night</span>

@@ -190,7 +190,7 @@
 }
 
 .opening-options, .opening-tools { display: grid; gap: 1.4cqw; }
-.opening-options { grid-template-columns: 36fr 23fr 41fr; }
+.opening-options { grid-template-columns: 52fr 19fr 29fr; }
 .opening-options > div {
   display: grid;
   min-width: 0;
@@ -199,9 +199,54 @@
   gap: 1cqw .6cqw;
   padding: 1.6cqw 1.25cqw 2.1cqw;
 }
-.opening-options span, .opening-options label { grid-column: 1/-1; white-space: nowrap; }
-.opening-player label { display: flex; align-items: center; justify-content: space-between; }
-.opening-player svg { height: 1em; width: 1em; }
+.opening-options span { grid-column: 1/-1; white-space: nowrap; }
+.opening-options .opening-player {
+  grid-template-columns: 13cqw minmax(0, 1fr);
+  grid-template-rows: 5.7cqw 6.3cqw;
+  gap: 1cqw 1.5cqw;
+  padding: 1.2cqw 1.5cqw 1.6cqw 1.2cqw;
+}
+.opening-portrait {
+  grid-row: 1/3;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 1.8cqw;
+  background: linear-gradient(155deg, #80ffae, var(--arcade-cyan) 78%, #1da4ea);
+  box-shadow: var(--arcade-inset), 0 1px #ffffff70;
+  border: 2px solid var(--arcade-blue-edge);
+}
+.opening-name {
+  display: flex;
+  background: var(--arcade-well);
+  border-radius: 1.2cqw;
+  box-shadow: var(--arcade-inset);
+}
+.opening .opening-name input[type=text] {
+  padding: 0 0 0 1.2cqw;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 900;
+  text-overflow: ellipsis;
+}
+.opening-name button {
+  flex: 0 0 5.7cqw;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: white;
+}
+.opening .opening-customize {
+  --edge: #0584ad;
+  background: linear-gradient(#72f8ff, var(--arcade-cyan) 65%, #18c9f3);
+  border-color: #8ffbff;
+  color: var(--arcade-ink);
+  border-radius: 1.4cqw;
+  font-size: 2.36cqw;
+  gap: .85cqw;
+}
+.opening-customize svg { color: #08639a; }
+.opening-mode span, .opening-quality span { font-size: 2.48cqw; align-self: center; }
+.opening-options .opening-quality button { font-size: 2.12cqw; }
 .opening-options button {
   grid-row: 2;
   border-radius: 10px;
@@ -240,8 +285,10 @@
   .opening-logo { width: 100%; }
   .opening-options { grid-template-columns: 2fr 3fr; gap: 10px; }
   .opening-player { grid-column: 1/-1; }
-  .opening-options .opening-player { grid-template: 36px / auto 1fr; gap: 3cqw; }
-  .opening-player label { grid-column: 1; gap: 1cqw; }
+  .opening-options .opening-player { grid-template: 32px 36px / 74px 1fr; gap: 6px 10px; padding: 8px; }
+  .opening .opening-customize, .opening-options .opening-quality button,
+  .opening-mode span, .opening-quality span { font-size: 12px; }
+  .opening-name button { flex-basis: 32px; }
   .opening-tools { grid-template-columns: 1fr 1fr; gap: 10px; }
   .opening-tools button, .opening-options button { font-size: 12px; }
 }
@@ -255,4 +302,25 @@
   .opening-stack { gap: 10px; }
   .opening-keys { font-size: 11px; }
   .opening-sensitivity { padding-block: 3px; }
+}
+
+@media (min-width: 1150px) and (min-aspect-ratio: 17/10) {
+  /* Widen the grid without scaling the rail-relative heights and type. */
+  .opening-stack {
+    width: max(100%, min(41vw, 100% + 60px));
+  }
+  .opening-logo { width: 109cqw; }
+  .opening-options {
+    --mode-size: max(33px, 7cqw);
+    grid-template-columns: minmax(0, 1fr) auto 33cqw;
+    gap: clamp(10px, 1.4cqw, 12px);
+  }
+  .opening-options .opening-mode {
+    grid-template-columns: repeat(2, var(--mode-size));
+    column-gap: 1.2cqw;
+  }
+  .opening-options .opening-quality { column-gap: 1.25cqw; }
+  .opening-options .opening-quality button { font-size: 2.35cqw; }
+  .opening-options .opening-player { column-gap: 1.8cqw; padding-inline: 1.5cqw; }
+  .opening .opening-customize { font-size: 2.5cqw; gap: 1cqw; }
 }
