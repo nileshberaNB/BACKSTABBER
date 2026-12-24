@@ -404,22 +404,20 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
     AVATAR_COLOR_OPTIONS.find((opt) => opt.color.toUpperCase() === selectedColorUpper)?.label ?? '';
 
   const stagingLobby = stagingSnapshot && (
-    <>
-      {/* Zone 1: Top Bar (Brand + Audio Toggle) */}
-      <header className="w-full flex justify-between items-start gap-4 shrink-0 pointer-events-none">
+    <div className="stage-room">
+      <header className="stage-top">
         <ViewportScaled
           targetHeightRatio={0.048}
           minScale={0.82}
           maxScale={1.25}
           maxWidthRatio={0.66}
           transformOrigin="top left"
-          className="pointer-events-auto"
         >
-          <div className="flex items-baseline gap-3 px-4 py-2 bg-gradient-to-b from-white/90 to-sky-100/85 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full whitespace-nowrap">
-            <h1 className="text-base sm:text-lg font-extrabold tracking-wide text-slate-900 whitespace-nowrap">
+          <div className="stage-brand">
+            <h1>
               BACKSTABBER
             </h1>
-            <span className="hidden sm:inline text-xs sm:text-sm font-semibold text-slate-600 whitespace-nowrap">
+            <span>
               First-Person Stealth Arena · 5-Digit Back Codes
             </span>
           </div>
@@ -431,25 +429,20 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           maxScale={1.2}
           maxWidthRatio={0.32}
           transformOrigin="top right"
-          className="shrink-0 pointer-events-auto"
+          className="stage-sound"
         >
-          <div className="flex items-center gap-2">
+          <div>
             <button
               type="button"
               data-sfx="none"
               aria-pressed={uiSfxEnabled}
               onClick={onToggleUiSfx}
               title="Toggle menu button sounds"
-              className={`flex items-center gap-2 px-4 py-2 text-sm font-bold bg-gradient-to-b border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] backdrop-blur-md rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap ${
-                uiSfxEnabled
-                  ? 'text-slate-800 from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50'
-                  : 'text-slate-500 from-slate-100/85 to-slate-200/80 hover:from-white/90 hover:to-slate-100 opacity-75'
-              }`}
             >
               {uiSfxEnabled ? (
-                <Bell className="w-[17px] h-[17px] text-sky-600" strokeWidth={2.2} />
+                <Bell strokeWidth={2.2} />
               ) : (
-                <BellOff className="w-[17px] h-[17px] text-slate-500" strokeWidth={2.2} />
+                <BellOff strokeWidth={2.2} />
               )}
               <span>{uiSfxEnabled ? 'UI SFX On' : 'UI SFX Off'}</span>
             </button>
@@ -459,12 +452,11 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               data-sfx="none"
               aria-pressed={!muted}
               onClick={onToggleMute}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-800 bg-gradient-to-b from-white/90 to-sky-100/85 hover:from-white hover:to-sky-50 backdrop-blur-md border-[3px] border-white shadow-[0_8px_24px_rgba(14,116,144,0.18)] rounded-full active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
             >
               {muted ? (
-                <VolumeX className="w-[17px] h-[17px] text-rose-600" strokeWidth={2.2} />
+                <VolumeX strokeWidth={2.2} />
               ) : (
-                <Volume2 className="w-[17px] h-[17px] text-sky-600" strokeWidth={2.2} />
+                <Volume2 strokeWidth={2.2} />
               )}
               <span>{muted ? 'Audio Muted' : 'Audio On'}</span>
             </button>
@@ -472,7 +464,6 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         </ViewportScaled>
       </header>
 
-      {/* Zone 2: Centered Lobby Card (dynamically scaled to available space between header & footer) */}
       <main
         ref={mainAreaRef}
         className={`flex-1 flex flex-col items-center min-h-0 w-full ${
@@ -482,185 +473,327 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
         <div
           className="my-auto shrink-0 w-full flex items-center justify-center"
           style={
-            isUltraShort && cardNaturalHeight > 0
+            cardNaturalHeight > 0
               ? { height: `${Math.ceil(cardNaturalHeight * lobbyScale)}px` }
               : undefined
           }
         >
-            <div
-              ref={lobbyCardRef}
-              style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
-              className="w-full max-w-[620px] p-5 sm:p-6 rounded-3xl bg-gradient-to-b from-slate-100/92 via-slate-100/90 to-slate-200/88 backdrop-blur-xl border-[3px] border-white shadow-[0_24px_60px_rgba(15,23,42,0.32)] pointer-events-auto"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200/90">
+          <div
+            ref={lobbyCardRef}
+            style={{ transform: `scale(${lobbyScale})`, transformOrigin: 'center center' }}
+            className="stage-layout"
+          >
+            <h2>Multiplayer Staging Room</h2>
+            <section className="stage-panel stage-settings">
+              <h3>Multiplayer Lobby</h3>
+              <div className="stage-well stage-code">
                 <div>
-                  <div className="flex items-center gap-2.5 mb-1.5">
-                    <p className="text-sm sm:text-[15px] font-bold text-slate-700">Multiplayer Staging Room</p>
-                    <span className="px-3 py-1 rounded-full bg-sky-100 border border-sky-200 text-sky-800 text-xs sm:text-[13px] font-extrabold">
-                      Map: {activeMapLabel}
-                    </span>
+                  Room Code
+                  <strong>{stagingSnapshot.code}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                >
+                  {copied ? <Check /> : <Copy />}
+                  <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                </button>
+              </div>
+              <div className="stage-well stage-map">
+                <img src={MAP_THUMBNAIL_URLS[stagingMapId]} alt="" />
+                <div>
+                  <strong>{isHost ? activeMapLabel : 'Arena Map'}</strong>
+                  <div className="stage-note">
+                    {isHost
+                      ? 'Applies to everyone in this room'
+                      : 'Selected by the room host'}
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-3xl sm:text-4xl font-extrabold tracking-[0.18em] text-sky-600 tabular-nums">
-                      {stagingSnapshot.code}
-                    </span>
+                </div>
+                {isHost ? (
+                  <div
+                    role="group"
+                    aria-label="Arena Map"
+                    className="stage-options"
+                  >
                     <button
                       type="button"
-                      onClick={handleCopyCode}
-                      className="h-11 flex items-center gap-1.5 px-4 text-sm sm:text-base font-bold text-slate-800 bg-white hover:bg-slate-50 border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-2xl transition-all cursor-pointer whitespace-nowrap"
+                      data-sfx="toggle"
+                      aria-pressed={stagingMapId === 'sports_yard'}
+                      onClick={() => onSetRoomMap('sports_yard')}
                     >
-                      {copied ? <Check className="w-4 h-4 text-emerald-600 stroke-[2.75]" /> : <Copy className="w-4 h-4 text-sky-600 stroke-[2.5]" />}
-                      <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                      Sports Yard
+                    </button>
+                    <button
+                      type="button"
+                      data-sfx="toggle"
+                      aria-pressed={stagingMapId === 'sunken_oasis'}
+                      onClick={() => onSetRoomMap('sunken_oasis')}
+                    >
+                      Sunken Oasis
                     </button>
                   </div>
-                </div>
-
-                <div className="text-right text-slate-600 tabular-nums">
-                  <div className="text-slate-900 font-extrabold text-base sm:text-lg">
-                    {stagingSnapshot.players.length} / 6 Agents Ready
-                  </div>
-                  <div className="mt-0.5 text-xs sm:text-[13px] font-semibold text-slate-600">
-                    3:00 Deathmatch · First to 10
-                  </div>
-                </div>
+                ) : (
+                  <strong className="stage-selected">{activeMapLabel}</strong>
+                )}
               </div>
-
-              {/* Connected Roster */}
-              <div className="py-3.5">
-                <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-sm sm:text-[15px] font-bold text-slate-900">Active Roster</h2>
-                  <span className="text-xs sm:text-[13px] font-semibold text-slate-600">
-                    Share room code with friends to join
-                  </span>
+              <div className="stage-well stage-controls">
+                <div className="stage-row">
+                  <h4>Game Settings</h4>
+                  <span className="stage-note">3:00 Deathmatch · First to 10</span>
+                </div>
+                {/* Host Bot Fill Option */}
+                <div className="stage-row">
+                  <div>
+                    <div>
+                      Fill empty slots with AI bots
+                    </div>
+                    <div className="stage-note">
+                      Adds autonomous stealth bots up to 5 active agents
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Fill empty slots with AI bots"
+                    data-sfx="toggle"
+                    aria-checked={stagingSnapshot.fillWithBots}
+                    disabled={!isHost}
+                    onClick={() => onToggleFillBots(!stagingSnapshot.fillWithBots)}
+                  >
+                    <span />
+                  </button>
                 </div>
 
-                <div className="divide-y divide-slate-200/80 border-2 border-white rounded-2xl overflow-hidden bg-white/95 shadow-sm">
-                  {stagingSnapshot.players.map((p) => {
-                    const isMe = p.id === localPlayerId;
-                    const isRoomHost = p.id === stagingSnapshot.hostId;
-                    const showInlineEdit = isMe && !p.isBot && isEditingName;
-                    const cleanDraft = sanitizePlayerName(draftName);
-                    const isDraftValid = cleanDraft.length > 0;
+                {/* Mouse Sensitivity Setting */}
+                <div className="stage-row">
+                  <label htmlFor="staging-mouse-sensitivity">
+                    Mouse Sensitivity
+                  </label>
+                  <div className="stage-slider">
+                    <input
+                      id="staging-mouse-sensitivity"
+                      type="range"
+                      min={0.1}
+                      max={3.0}
+                      step={0.1}
+                      value={mouseSensitivity}
+                      onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
+                      onPointerUp={onSensitivityRelease}
+                    />
+                    <span className="stage-selected">
+                      {mouseSensitivity.toFixed(1)}x
+                    </span>
+                  </div>
+                </div>
 
-                    const startEditing = () => {
-                      setDraftName(p.name);
-                      setIsEditingName(true);
-                    };
-
-                    const cancelEditing = () => {
-                      setIsEditingName(false);
-                    };
-
-                    const commitEditing = () => {
-                      if (!isDraftValid) return;
-                      if (cleanDraft !== p.name) {
-                        onRenamePlayer?.(cleanDraft);
-                      }
-                      setIsEditingName(false);
-                    };
-
-                    return (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm sm:text-[15px]"
+                <div className="stage-preferences">
+                  {/* Left cell: MODE */}
+                  <div>
+                    <span>
+                      MODE
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Mode"
+                      className="stage-options"
+                    >
+                      <button
+                        type="button"
+                        data-sfx={isHost ? 'toggle' : 'none'}
+                        disabled={!isHost}
+                        title={isHost ? undefined : 'Controlled by room host'}
+                        aria-pressed={!nightMode}
+                        onClick={() => {
+                          if (isHost) onSetRoomNightMode?.(false);
+                        }}
                       >
-                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                          <span
-                            className="w-3.5 h-6 rounded-full shrink-0 border border-white shadow-xs transition-colors duration-150"
-                            style={{ backgroundColor: p.color }}
-                          />
-                          {showInlineEdit ? (
-                            <div className="flex items-center gap-1.5 min-w-0 flex-1 max-w-[260px]">
-                              <input
-                                ref={nameInputRef}
-                                type="text"
-                                maxLength={PLAYER_NAME_MAX_LENGTH}
-                                value={draftName}
-                                aria-label="Edit display name"
-                                onChange={(e) => setDraftName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  e.stopPropagation();
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    commitEditing();
-                                  } else if (e.key === 'Escape') {
-                                    e.preventDefault();
-                                    cancelEditing();
-                                  }
-                                }}
-                                onKeyUp={(e) => e.stopPropagation()}
-                                className={`min-w-0 flex-1 h-7 -my-0.5 px-2 text-sm font-bold text-slate-900 bg-slate-50 focus:bg-white border-2 rounded-lg outline-none transition-colors ${
-                                  isDraftValid
-                                    ? 'border-sky-300 focus:border-sky-500'
-                                    : 'border-rose-300 focus:border-rose-500'
-                                }`}
-                              />
-                              <button
-                                type="button"
-                                data-sfx="confirm"
-                                disabled={!isDraftValid}
-                                onClick={commitEditing}
-                                title="Save display name"
-                                aria-label="Save display name"
-                                className="w-6 h-6 rounded-md bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-xs"
-                              >
-                                <Check className="w-3.5 h-3.5 stroke-[3]" />
-                              </button>
-                              <button
-                                type="button"
-                                data-sfx="back"
-                                onClick={cancelEditing}
-                                title="Cancel editing"
-                                aria-label="Cancel editing"
-                                className="w-6 h-6 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                              >
-                                <X className="w-3.5 h-3.5 stroke-[2.5]" />
-                              </button>
-                            </div>
-                          ) : (
-                            <>
-                              <span className="font-bold text-slate-800 truncate">{p.name}</span>
-                              {isMe && !p.isBot && onRenamePlayer && (
-                                <button
-                                  type="button"
-                                  data-sfx="click"
-                                  onClick={startEditing}
-                                  title="Edit display name"
-                                  aria-label="Edit display name"
-                                  className="w-6 h-6 rounded-md text-slate-400 hover:text-sky-600 hover:bg-sky-50 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                                >
-                                  <Pencil className="w-3.5 h-3.5 stroke-[2.25]" />
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 shrink-0">
-                          {isMe && <span className="text-sky-600 font-bold">You</span>}
-                          {isMe && (isRoomHost || p.isBot) && <span aria-hidden="true">·</span>}
-                          {isRoomHost && <span>Host</span>}
-                          {p.isBot && <span>AI Bot</span>}
-                          {!isMe && !isRoomHost && !p.isBot && <span>Player</span>}
-                        </div>
-                      </div>
-                    );
-                  })}
+                        <Sun />
+                        <span>Day</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-sfx={isHost ? 'toggle' : 'none'}
+                        disabled={!isHost}
+                        title={isHost ? undefined : 'Controlled by room host'}
+                        aria-pressed={nightMode}
+                        onClick={() => {
+                          if (isHost) onSetRoomNightMode?.(true);
+                        }}
+                      >
+                        <Moon />
+                        <span>Night</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Center vertical divider */}
+                  <div aria-hidden="true" />
+
+                  {/* Right cell: GRAPHICS */}
+                  <div>
+                    <span>
+                      GRAPHICS
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Graphics Quality"
+                      className="stage-options"
+                    >
+                      <button
+                        type="button"
+                        data-sfx="toggle"
+                        aria-pressed={graphicsQuality === 'high'}
+                        onClick={() => onGraphicsQualityChange('high')}
+                      >
+                        High
+                      </button>
+                      <button
+                        type="button"
+                        data-sfx="toggle"
+                        aria-pressed={graphicsQuality === 'medium'}
+                        onClick={() => onGraphicsQualityChange('medium')}
+                      >
+                        Mid
+                      </button>
+                      <button
+                        type="button"
+                        data-sfx="toggle"
+                        aria-pressed={graphicsQuality === 'low'}
+                        onClick={() => onGraphicsQualityChange('low')}
+                      >
+                        Low
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
+            </section>
 
+            <section className="stage-panel stage-agents">
+              <div className="stage-row">
+                <h3>Connected Players ({stagingSnapshot.players.length}/6)</h3>
+                <span className="stage-ready">{stagingSnapshot.players.length} / 6 Agents Ready</span>
+              </div>
+              <div className="stage-well stage-roster">
+                {stagingSnapshot.players.map((p) => {
+                  const isMe = p.id === localPlayerId;
+                  const isRoomHost = p.id === stagingSnapshot.hostId;
+                  const showInlineEdit = isMe && !p.isBot && isEditingName;
+                  const cleanDraft = sanitizePlayerName(draftName);
+                  const isDraftValid = cleanDraft.length > 0;
+
+                  const startEditing = () => {
+                    setDraftName(p.name);
+                    setIsEditingName(true);
+                  };
+
+                  const cancelEditing = () => {
+                    setIsEditingName(false);
+                  };
+
+                  const commitEditing = () => {
+                    if (!isDraftValid) return;
+                    if (cleanDraft !== p.name) {
+                      onRenamePlayer?.(cleanDraft);
+                    }
+                    setIsEditingName(false);
+                  };
+
+                  return (
+                    <div
+                      key={p.id}
+                      className="stage-player"
+                      data-local={isMe}
+                    >
+                      <div className="stage-name">
+                        <span
+                          className="stage-color"
+                          style={{ backgroundColor: p.color }}
+                        />
+                        {showInlineEdit ? (
+                          <div className="stage-edit">
+                            <input
+                              ref={nameInputRef}
+                              type="text"
+                              maxLength={PLAYER_NAME_MAX_LENGTH}
+                              value={draftName}
+                              aria-label="Edit display name"
+                              onChange={(e) => setDraftName(e.target.value)}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  commitEditing();
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  cancelEditing();
+                                }
+                              }}
+                              onKeyUp={(e) => e.stopPropagation()}
+                              aria-invalid={!isDraftValid}
+                            />
+                            <button
+                              type="button"
+                              data-sfx="confirm"
+                              disabled={!isDraftValid}
+                              onClick={commitEditing}
+                              title="Save display name"
+                              aria-label="Save display name"
+                            >
+                              <Check />
+                            </button>
+                            <button
+                              type="button"
+                              data-sfx="back"
+                              onClick={cancelEditing}
+                              title="Cancel editing"
+                              aria-label="Cancel editing"
+                            >
+                              <X />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span>{p.name}</span>
+                            {isMe && !p.isBot && onRenamePlayer && (
+                              <button
+                                type="button"
+                                data-sfx="click"
+                                onClick={startEditing}
+                                title="Edit display name"
+                                aria-label="Edit display name"
+                              >
+                                <Pencil />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      <div className="stage-badges">
+                        {isMe && <span className="stage-you">You</span>}
+                        {isMe && (isRoomHost || p.isBot) && <span aria-hidden="true">·</span>}
+                        {isRoomHost && <span className="stage-host">Host</span>}
+                        {p.isBot && <span className="stage-bot">AI Bot</span>}
+                        {!isMe && !isRoomHost && !p.isBot && <span>Player</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="stage-share">Share room code with friends to join</div>
+              </div>
               {/* FCFS Avatar Color Selector */}
-              <div className="py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm mb-3">
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="text-sm sm:text-[15px] font-bold uppercase tracking-wide text-slate-900">
+              <div className="stage-well stage-palette">
+                <div className="stage-row">
+                  <div>
+                    <span>
                       Avatar Color
                     </span>
-                    <span className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-600">
+                    <span className="stage-note">
                       First-Come, First-Served
                     </span>
                   </div>
                   {selectedColorLabel && (
-                    <span className="text-xs sm:text-[13px] font-extrabold text-sky-700 whitespace-nowrap">
+                    <span className="stage-selected">
                       Selected: {selectedColorLabel}
                     </span>
                   )}
@@ -669,7 +802,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 <div
                   role="group"
                   aria-label="Avatar Color (First-Come, First-Served)"
-                  className="flex items-center justify-between gap-2"
+                  className="stage-swatches"
                 >
                   {AVATAR_COLOR_OPTIONS.map((opt) => {
                     const optUpper = opt.color.toUpperCase();
@@ -705,316 +838,89 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                           if (!isTaken) onSelectColor(opt.color);
                         }}
                         style={{ backgroundColor: opt.color }}
-                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all ${
-                          isSelected
-                            ? 'ring-[3px] ring-slate-900 ring-offset-2 ring-offset-white scale-105 shadow-md cursor-pointer'
-                            : isTaken
-                              ? 'opacity-40 cursor-not-allowed border-2 border-white/70'
-                              : 'border-2 border-white shadow-sm hover:scale-110 active:scale-95 cursor-pointer'
-                        }`}
                       >
                         {isSelected && (
-                          <Check className="w-[18px] h-[18px] text-white stroke-[3] drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]" />
+                          <Check />
                         )}
                         {!isSelected && isTaken && (
-                          <Lock className="w-4 h-4 text-white stroke-[2.5] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" />
+                          <Lock />
                         )}
                       </button>
                     );
                   })}
                 </div>
               </div>
-
-              {/* Room Arena Map Selector (host editable, guest read-only) */}
-              <div className="flex flex-wrap items-center justify-between gap-3 py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm mb-3">
-                <div>
-                  <div className="text-sm sm:text-[15px] font-bold text-slate-900">Arena Map</div>
-                  <div className="text-xs sm:text-[13px] font-medium text-slate-600">
-                    {isHost
-                      ? 'Applies to everyone in this room'
-                      : 'Selected by the room host'}
-                  </div>
-                </div>
-                {isHost ? (
-                  <div
-                    role="group"
-                    aria-label="Arena Map"
-                    className="h-10 p-1 rounded-full bg-slate-100 border border-slate-200 inline-flex items-center gap-1"
-                  >
-                    <button
-                      type="button"
-                      data-sfx="toggle"
-                      aria-pressed={stagingMapId === 'sports_yard'}
-                      onClick={() => onSetRoomMap('sports_yard')}
-                      className={`h-full px-4 rounded-full text-sm font-bold flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
-                        stagingMapId === 'sports_yard'
-                          ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                      }`}
-                    >
-                      Sports Yard
-                    </button>
-                    <button
-                      type="button"
-                      data-sfx="toggle"
-                      aria-pressed={stagingMapId === 'sunken_oasis'}
-                      onClick={() => onSetRoomMap('sunken_oasis')}
-                      className={`h-full px-4 rounded-full text-sm font-bold flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
-                        stagingMapId === 'sunken_oasis'
-                          ? 'bg-gradient-to-b from-amber-300 to-orange-400 text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                      }`}
-                    >
-                      Sunken Oasis
-                    </button>
-                  </div>
-                ) : (
-                  <span className="h-10 px-4 rounded-full bg-sky-100 border border-sky-200 text-sky-800 text-sm font-bold inline-flex items-center whitespace-nowrap">
-                    {activeMapLabel}
-                  </span>
-                )}
+            </section>
+            {isSoftwareGl && graphicsQuality === 'high' && (
+              <div className="stage-warning">
+                Software renderer detected — switch Graphics to Mid or Low for smoother FPS
               </div>
+            )}
 
-              {/* Host Bot Fill Option */}
-              <div className="flex items-center justify-between gap-4 py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm mb-3">
-                <div>
-                  <div className="text-sm sm:text-[15px] font-bold text-slate-900">
-                    Fill empty slots with AI bots
-                  </div>
-                  <div className="text-xs sm:text-[13px] font-medium text-slate-600">
-                    Adds autonomous stealth bots up to 5 active agents
-                  </div>
-                </div>
+            {error && (
+              <div className="stage-error">
+                {error}
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="stage-actions">
+              <button
+                type="button"
+                data-sfx="back"
+                onClick={onLeaveRoom}
+                className="stage-leave"
+              >
+                Leave Room
+              </button>
+
+              {isHost ? (
                 <button
                   type="button"
-                  role="switch"
-                  data-sfx="toggle"
-                  aria-checked={stagingSnapshot.fillWithBots}
-                  disabled={!isHost}
-                  onClick={() => onToggleFillBots(!stagingSnapshot.fillWithBots)}
-                  className={`relative inline-flex h-8 w-14 shrink-0 rounded-full border-2 transition-colors ${
-                    stagingSnapshot.fillWithBots
-                      ? 'bg-sky-500 border-sky-400'
-                      : 'bg-slate-200 border-slate-300'
-                  } ${isHost ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
+                  data-sfx="confirm"
+                  onClick={onStartMatch}
+                  className="stage-start"
                 >
-                  <span
-                    className={`pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow transition-transform mt-0.5 ${
-                      stagingSnapshot.fillWithBots ? 'translate-x-6.5' : 'translate-x-0.5'
-                    }`}
-                  />
+                  <Play />
+                  <span>Start Match</span>
                 </button>
-              </div>
-
-              {/* Mouse Sensitivity Setting */}
-              <div className="flex items-center justify-between gap-4 py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm mb-3">
-                <label htmlFor="staging-mouse-sensitivity" className="text-sm sm:text-[15px] font-bold text-slate-900 whitespace-nowrap">
-                  Mouse Sensitivity
-                </label>
-                <div className="flex items-center gap-3 flex-1 max-w-xs">
-                  <input
-                    id="staging-mouse-sensitivity"
-                    type="range"
-                    min={0.1}
-                    max={3.0}
-                    step={0.1}
-                    value={mouseSensitivity}
-                    onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
-                    onPointerUp={onSensitivityRelease}
-                    className="w-full accent-sky-500 cursor-pointer"
-                  />
-                  <span className="w-12 text-right text-sm sm:text-[15px] font-extrabold text-sky-600 tabular-nums shrink-0">
-                    {mouseSensitivity.toFixed(1)}x
-                  </span>
-                </div>
-              </div>
-
-              {/* Symmetrical MODE & GRAPHICS Row */}
-              <div className="py-3 px-4 rounded-2xl bg-white/90 border-2 border-white shadow-sm">
-                <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-3">
-                  {/* Left cell: MODE */}
-                  <div className="flex flex-col items-center justify-center gap-1.5 min-w-0">
-                    <span className="text-sm font-bold tracking-wider uppercase text-slate-900 leading-none text-center">
-                      MODE
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Mode"
-                      className="w-full h-10 p-1 rounded-full grid grid-cols-2 items-center gap-1 bg-slate-100 border border-slate-200"
-                    >
-                      <button
-                        type="button"
-                        data-sfx={isHost ? 'toggle' : 'none'}
-                        disabled={!isHost}
-                        title={isHost ? undefined : 'Controlled by room host'}
-                        aria-pressed={!nightMode}
-                        onClick={() => {
-                          if (isHost) onSetRoomNightMode?.(false);
-                        }}
-                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-                          isHost ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
-                        } ${
-                          !nightMode
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                        }`}
-                      >
-                        <Sun className="w-4 h-4 stroke-[2.5] shrink-0" />
-                        <span>Day</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx={isHost ? 'toggle' : 'none'}
-                        disabled={!isHost}
-                        title={isHost ? undefined : 'Controlled by room host'}
-                        aria-pressed={nightMode}
-                        onClick={() => {
-                          if (isHost) onSetRoomNightMode?.(true);
-                        }}
-                        className={`h-full w-full flex items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-                          isHost ? 'cursor-pointer' : 'cursor-not-allowed opacity-75'
-                        } ${
-                          nightMode
-                            ? 'bg-gradient-to-b from-amber-200 via-yellow-300 to-amber-400 text-slate-900 shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                        }`}
-                      >
-                        <Moon className="w-4 h-4 stroke-[2.5] shrink-0" />
-                        <span>Night</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Center vertical divider */}
-                  <div aria-hidden="true" className="w-px self-stretch bg-slate-200/90" />
-
-                  {/* Right cell: GRAPHICS */}
-                  <div className="flex flex-col items-center justify-center gap-1.5 min-w-0">
-                    <span className="text-sm font-bold tracking-wider uppercase text-slate-900 leading-none text-center">
-                      GRAPHICS
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Graphics Quality"
-                      className="w-full h-10 p-1 rounded-full grid grid-cols-3 items-center gap-1 bg-slate-100 border border-slate-200"
-                    >
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={graphicsQuality === 'high'}
-                        onClick={() => onGraphicsQualityChange('high')}
-                        className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          graphicsQuality === 'high'
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                        }`}
-                      >
-                        High
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={graphicsQuality === 'medium'}
-                        onClick={() => onGraphicsQualityChange('medium')}
-                        className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          graphicsQuality === 'medium'
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                        }`}
-                      >
-                        Mid
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx="toggle"
-                        aria-pressed={graphicsQuality === 'low'}
-                        onClick={() => onGraphicsQualityChange('low')}
-                        className={`h-full w-full flex items-center justify-center rounded-full text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                          graphicsQuality === 'low'
-                            ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                        }`}
-                      >
-                        Low
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {isSoftwareGl && graphicsQuality === 'high' && (
-                <div className="mt-2.5 px-3.5 py-1.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs font-semibold text-amber-800 text-center">
-                  Software renderer detected — switch Graphics to Mid or Low for smoother FPS
-                </div>
+              ) : (
+                <span className="stage-wait">
+                  Waiting for host to start the match...
+                </span>
               )}
-
-              {error && (
-                <div className="mt-3 px-4 py-2.5 rounded-2xl bg-rose-50 border-2 border-rose-200 text-sm font-semibold text-rose-600">
-                  {error}
-                </div>
-              )}
-
-              {/* Actions */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  data-sfx="back"
-                  onClick={onLeaveRoom}
-                  className="h-11 px-6 text-sm sm:text-base font-bold text-rose-600 bg-white hover:bg-rose-50 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-full transition-all cursor-pointer"
-                >
-                  Leave Room
-                </button>
-
-                {isHost ? (
-                  <button
-                    type="button"
-                    data-sfx="confirm"
-                    onClick={onStartMatch}
-                    className="h-11 flex items-center gap-2 px-7 text-sm sm:text-base font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-full transition-all cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>Start Match</span>
-                  </button>
-                ) : (
-                  <span className="text-sm font-semibold text-slate-600">
-                    Waiting for host to start the match...
-                  </span>
-                )}
-              </div>
             </div>
+          </div>
         </div>
       </main>
 
-      {/* Zone 3: Detached Bottom Keybind Pill */}
-      <footer className="shrink-0 pb-1 w-full flex justify-center pointer-events-none">
+      <footer className="stage-footer">
         <ViewportScaled
           targetHeightRatio={0.042}
           minScale={0.78}
           maxScale={1.18}
           maxWidthRatio={0.92}
           transformOrigin="bottom center"
-          className="pointer-events-auto"
         >
-          <div className="flex flex-wrap md:flex-nowrap items-center justify-center gap-x-2.5 gap-y-1 max-w-[94vw] md:max-w-none px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-white/90 backdrop-blur-md border-[3px] border-white rounded-full shadow-[0_8px_24px_rgba(14,116,144,0.18)] md:whitespace-nowrap">
+          <div className="stage-bindings">
             <span>
-              <strong className="px-2 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm font-bold">WASD</strong>
+              <strong>WASD</strong>
               Move
             </span>
-            <span aria-hidden="true" className="text-slate-300">|</span>
+            <span aria-hidden="true">|</span>
             <span>
-              <strong className="px-2 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm font-bold">Mouse</strong>
+              <strong>Mouse</strong>
               Look
             </span>
-            <span aria-hidden="true" className="text-slate-300">|</span>
+            <span aria-hidden="true">|</span>
             <span>
-              <strong className="px-2 py-0.5 mr-1 rounded-md bg-sky-100 border border-sky-300 text-sky-950 text-xs sm:text-sm font-bold">0–9</strong>
+              <strong>0–9</strong>
               Type Back Code
             </span>
-            <span aria-hidden="true" className="text-slate-300">|</span>
-            <span className="inline-flex items-center">
-              <strong className="inline-flex items-center justify-center px-2 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm font-bold">
+            <span aria-hidden="true">|</span>
+            <span>
+              <strong>
                 <svg
-                  className="w-3.5 h-3.5 text-slate-700 shrink-0"
                   viewBox="0 0 18 24"
                   fill="none"
                   aria-label="Left Click"
@@ -1039,25 +945,25 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </strong>
               Punch (Flank Camper)
             </span>
-            <span aria-hidden="true" className="text-slate-300">|</span>
+            <span aria-hidden="true">|</span>
             <span>
-              <strong className="px-2 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm font-bold">Shift</strong>
+              <strong>Shift</strong>
               Dash
             </span>
-            <span aria-hidden="true" className="text-slate-300">|</span>
+            <span aria-hidden="true">|</span>
             <span>
-              <strong className="px-2 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm font-bold">Q</strong>
+              <strong>Q</strong>
               Decoy Clone
             </span>
-            <span aria-hidden="true" className="text-slate-300">|</span>
+            <span aria-hidden="true">|</span>
             <span>
-              <strong className="px-2 py-0.5 mr-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm font-bold">E</strong>
+              <strong>E</strong>
               Smoke Bomb
             </span>
           </div>
         </ViewportScaled>
       </footer>
-    </>
+    </div>
   );
 
   return (
