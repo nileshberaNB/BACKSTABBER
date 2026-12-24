@@ -410,30 +410,29 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Eliminated / Respawn Overlay */}
       {!localPlayer.alive && (
-        <>
+        <div className="arc-scrim z-20 pointer-events-none">
           <div
-            className="fixed inset-0 z-0 pointer-events-none bg-transparent"
-            style={{ backdropFilter: 'blur(36px)', WebkitBackdropFilter: 'blur(36px)' }}
-          />
-          <div className="fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
-            <div
-              style={{ transform: `scale(${hudScale})`, transformOrigin: 'center center' }}
-              className="bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white px-6 py-5 rounded-3xl text-center shadow-[0_8px_24px_rgba(14,116,144,0.22)]"
-            >
-              <div className="text-xl font-bold text-rose-600 tracking-wide">
-                {eliminatedBy === 'Red Zone' ? 'Missed the Red Zone' : 'Back Code Compromised'}
-              </div>
+            style={{ transform: `scale(${hudScale})`, transformOrigin: 'center center' }}
+            className="arc-card arc-death"
+          >
+            <h2 className="arc-title arc-danger">
+              {eliminatedBy === 'Red Zone' ? 'Missed the Red Zone' : 'Back Code Compromised'}
+            </h2>
+            <div className="arc-well">
               {eliminatedBy && (
-                <div className="mt-1 text-sm font-medium text-slate-700">
-                  Eliminated by <span className="font-bold text-slate-900">{eliminatedBy}</span>
+                <div className="arc-killer">
+                  Eliminated by <strong>{eliminatedBy}</strong>
                 </div>
               )}
-              <div className="mt-2 text-xs sm:text-sm font-semibold text-slate-600 tabular-nums">
-                Respawning with new code in {(respawnRemainingMs / 1000).toFixed(1)}s
-              </div>
+              Respawning with new code in <b className="arc-value">{(respawnRemainingMs / 1000).toFixed(1)}s</b>
+              <progress
+                aria-label="Respawn countdown"
+                value={respawnRemainingMs}
+                max={eliminatedBy === 'Red Zone' ? GAME_CONSTANTS.RED_ZONE_RESPAWN_DELAY_MS : GAME_CONSTANTS.RESPAWN_DELAY_MS}
+              />
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {/* Minimal Center Crosshair (unobstructed center sightline) */}
@@ -711,48 +710,47 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Pointer Unlock / Pause Overlay */}
       {!pointerLocked && (
-        <div className="fixed inset-0 z-30 bg-sky-900/20 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto">
+        <div className="arc-scrim z-30 pointer-events-auto">
           <div
             ref={pauseCardRef}
             style={{ transform: `scale(${pauseScale})`, transformOrigin: 'center center' }}
-            className="w-[min(90vw,440px)] bg-gradient-to-b from-white/92 to-sky-100/88 backdrop-blur-md border-[3px] border-white rounded-3xl p-5 sm:p-6 text-center shadow-[0_10px_28px_rgba(14,116,144,0.20)]"
+            className="arc-card arc-pause"
           >
-            <h2 className="text-2xl font-bold text-slate-900 tracking-wide">
+            <h2 className="arc-title">
               {tutorialHud ? 'Tutorial Ready' : 'Arena Ready'}
             </h2>
-            <p className="mt-1.5 text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
-              Click below to lock your cursor and enable 3D spatial audio. Press <span className="px-1.5 py-0.5 rounded-md bg-white border border-sky-200 font-bold text-slate-900">Esc</span> anytime to pause.
+            <p>
+              Click below to lock your cursor and enable 3D spatial audio. Press <kbd>Esc</kbd> anytime to pause.
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 text-left text-xs sm:text-sm font-medium text-slate-700 bg-white/80 border-2 border-white rounded-2xl p-3 shadow-xs">
-              <div><span className="font-bold text-sky-600">WASD</span> Move</div>
-              <div><span className="font-bold text-sky-600">0–9</span> Type Back Code</div>
-              <div><span className="font-bold text-sky-600">Shift</span> Dash ({GAME_CONSTANTS.DASH_COOLDOWN_MS / 1000}s)</div>
-              <div><span className="font-bold text-sky-600">Q</span> Decoy Clone (12s)</div>
-              <div><span className="font-bold text-sky-600">E</span> Smoke Bomb (60s)</div>
-              <div><span className="font-bold text-sky-600">Backspace</span> Clear Digit</div>
+            <div className="arc-well arc-keys">
+              <div><kbd>WASD</kbd> Move</div>
+              <div><kbd>0–9</kbd> Type Back Code</div>
+              <div><kbd>Shift</kbd> Dash ({GAME_CONSTANTS.DASH_COOLDOWN_MS / 1000}s)</div>
+              <div><kbd>Q</kbd> Decoy Clone (12s)</div>
+              <div><kbd>E</kbd> Smoke Bomb (60s)</div>
+              <div><kbd>Backspace</kbd> Clear Digit</div>
               {GAME_CONSTANTS.ENABLE_PUNCH_DISPLACE && (
-                <div className="col-span-2 pt-1.5 mt-0.5 border-t border-sky-100/90 space-y-0.5 leading-snug">
+                <div className="col-span-2 arc-punch">
                   <div>
-                    <span className="font-bold text-sky-600">Left Click</span> Punch (No damage in the open)
+                    <kbd>Left Click</kbd> Punch (No damage in the open)
                   </div>
-                  <p className="text-[11px] sm:text-xs font-medium text-slate-600">
+                  <p>
                     Flank a wall-camper&apos;s left or right side for{' '}
-                    <strong className="font-bold text-amber-700">&quot;PUNCH TO DISPLACE&quot;</strong>, then click to shove them off cover and expose their back code.
+                    <strong className="arc-highlight">&quot;PUNCH TO DISPLACE&quot;</strong>, then click to shove them off cover and expose their back code.
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="mt-3 bg-white/80 border-2 border-white rounded-2xl px-3.5 py-2.5 text-left shadow-xs">
-              <div className="flex items-center justify-between mb-1">
+            <div className="arc-well">
+              <div className="arc-row">
                 <label
                   htmlFor="pause-mouse-sensitivity"
-                  className="text-xs sm:text-sm font-semibold text-slate-700"
                 >
                   Mouse Sensitivity
                 </label>
-                <span className="text-xs sm:text-sm font-bold text-sky-600 tabular-nums">
+                <span className="arc-value">
                   {mouseSensitivity.toFixed(1)}x
                 </span>
               </div>
@@ -765,29 +763,24 @@ export const GameHud: React.FC<GameHudProps> = ({
                 value={mouseSensitivity}
                 onChange={(e) => onMouseSensitivityChange(Number.parseFloat(e.target.value))}
                 onPointerUp={onSensitivityRelease}
-                className="w-full accent-sky-500 cursor-pointer"
+                className="w-full cursor-pointer"
               />
             </div>
 
-            <div className="mt-2.5 px-3.5 py-2 rounded-2xl bg-white/80 border-2 border-white shadow-xs flex items-center gap-3">
-              <span className="text-xs font-extrabold tracking-wider uppercase text-slate-800 shrink-0">
+            <div className="arc-well flex items-center gap-4">
+              <span className="font-bold">
                 GRAPHICS
               </span>
               <div
                 role="group"
                 aria-label="Graphics Quality"
-                className="flex-1 grid grid-cols-3 gap-1 p-0.5 rounded-full bg-sky-100/90 border border-sky-200 shadow-inner"
+                className="flex-1 grid grid-cols-3 gap-2"
               >
                 <button
                   type="button"
                   data-sfx="toggle"
                   aria-pressed={graphicsQuality === 'high'}
                   onClick={() => onGraphicsQualityChange('high')}
-                  className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
-                    graphicsQuality === 'high'
-                      ? 'bg-gradient-to-b from-sky-400 to-cyan-500 text-white border-b-2 border-sky-600/80 shadow-sm'
-                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-sky-50'
-                  }`}
                 >
                   High
                 </button>
@@ -796,11 +789,6 @@ export const GameHud: React.FC<GameHudProps> = ({
                   data-sfx="toggle"
                   aria-pressed={graphicsQuality === 'medium'}
                   onClick={() => onGraphicsQualityChange('medium')}
-                  className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
-                    graphicsQuality === 'medium'
-                      ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white border-b-2 border-orange-600/80 shadow-sm'
-                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-amber-50/70'
-                  }`}
                 >
                   Mid
                 </button>
@@ -809,43 +797,38 @@ export const GameHud: React.FC<GameHudProps> = ({
                   data-sfx="toggle"
                   aria-pressed={graphicsQuality === 'low'}
                   onClick={() => onGraphicsQualityChange('low')}
-                  className={`py-1 rounded-full text-xs sm:text-sm font-extrabold flex items-center justify-center transition-all cursor-pointer ${
-                    graphicsQuality === 'low'
-                      ? 'bg-gradient-to-b from-emerald-400 to-teal-500 text-white border-b-2 border-teal-600/80 shadow-sm'
-                      : 'bg-white text-slate-700 border border-slate-300/80 hover:bg-emerald-50/70'
-                  }`}
                 >
                   Low
                 </button>
               </div>
             </div>
 
-            <div className="mt-4 flex flex-col gap-2.5">
+            <div className="grid gap-4">
               <button
                 type="button"
                 data-sfx="confirm"
                 onClick={onRequestLock}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
+                className="arc-primary"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>{tutorialHud ? 'Resume Tutorial' : 'Resume Match'}</span>
               </button>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex gap-3">
                 <button
                   type="button"
                   data-sfx="none"
                   onClick={onToggleMute}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-slate-800 bg-white/90 hover:bg-white border-2 border-sky-200 border-b-4 border-b-sky-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
+                  className="flex-1"
                 >
-                  {muted ? <VolumeX className="w-4 h-4 text-rose-500 stroke-[2.5]" /> : <Volume2 className="w-4 h-4 text-sky-600 stroke-[2.5]" />}
+                  {muted ? <VolumeX /> : <Volume2 />}
                   <span>{muted ? 'Unmute Audio' : 'Mute Audio'}</span>
                 </button>
                 <button
                   type="button"
                   data-sfx="back"
                   onClick={onLeaveMatch}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-bold text-rose-600 bg-rose-50/95 hover:bg-rose-100 border-2 border-rose-200 border-b-4 border-b-rose-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
+                  className="flex-1 arc-danger"
                 >
                   <LogOut className="w-4 h-4 stroke-[2.5]" />
                   <span>{tutorialHud ? 'Exit Tutorial' : 'Leave Match'}</span>

@@ -1195,24 +1195,24 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
           aria-modal="true"
           aria-labelledby="rules-modal-title"
           onClick={() => setRulesModalOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto"
+          className="arc-scrim z-40 pointer-events-auto"
         >
           <div
             ref={rulesCardRef}
             onClick={(e) => e.stopPropagation()}
             style={{ transform: `scale(${rulesModalScale})`, transformOrigin: 'center center' }}
-            className="w-[min(92vw,540px)] bg-gradient-to-b from-white/95 to-sky-50/95 backdrop-blur-xl border-[3px] border-white rounded-3xl p-5 sm:p-6 shadow-2xl text-left"
+            className="arc-card arc-rules"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="arc-row">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-sky-400 to-cyan-500 border-2 border-white shadow-sm flex items-center justify-center text-white shrink-0">
-                  <BookOpen className="w-5 h-5 stroke-[2.5]" />
+                <div className="arc-book">
+                  <BookOpen />
                 </div>
                 <div>
-                  <h2 id="rules-modal-title" className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+                  <h2 id="rules-modal-title">
                     How to Play &amp; Controls
                   </h2>
-                  <p className="text-xs sm:text-[13px] font-medium text-slate-600">
+                  <p>
                     Read back codes, counter wall-campers, and control the Red Zone.
                   </p>
                 </div>
@@ -1222,66 +1222,65 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 data-sfx="back"
                 aria-label="Close How to Play modal"
                 onClick={() => setRulesModalOpen(false)}
-                className="w-9 h-9 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="shrink-0"
               >
-                <X className="w-4 h-4 stroke-[2.5]" />
+                <X />
               </button>
             </div>
 
             {/* Core Objective */}
-            <div className="mt-4 p-3.5 rounded-2xl bg-white/90 border border-sky-200/80 shadow-xs space-y-1">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-sky-700">
+            <div className="arc-well">
+              <div className="arc-topic">
                 Core Objective
               </div>
-              <p className="text-xs sm:text-[13px] font-medium text-slate-700 leading-relaxed">
-                Every agent carries a glowing <strong className="font-bold text-slate-900">5-digit code</strong> on their back. Sneak behind opponents and press <strong className="font-bold text-slate-900">0–9</strong> to eliminate them—and hug walls to guard your own back.
+              <p>
+                Every agent carries a glowing <strong>5-digit code</strong> on their back. Use <kbd>WASD</kbd> to sneak behind opponents and press <kbd>0–9</kbd> to eliminate them—and hug walls to guard your own back.
               </p>
             </div>
 
             {/* Punch Mechanic Breakdown */}
-            <div className="mt-3 p-3.5 rounded-2xl bg-gradient-to-br from-amber-50/95 to-yellow-50/90 border-2 border-amber-200/90 shadow-xs space-y-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-800">
-                <Hand className="w-4 h-4 text-amber-600 stroke-[2.5]" />
-                <span>Punch Mechanic (Left Click)</span>
+            <div className="arc-well">
+              <div className="arc-topic">
+                <Hand />
+                <span>Punch Mechanic <kbd>Left Click</kbd></span>
               </div>
-              <ul className="space-y-1.5 text-xs sm:text-[13px] font-medium text-slate-700 leading-snug">
+              <ul className="space-y-1">
                 <li>
-                  <strong className="font-bold text-slate-900">Always-Active Punch (No Damage):</strong> You can punch at any time, but punching opponents in the open does nothing (no damage or knockback).
+                  <strong>Always-Active Punch (No Damage):</strong> You can punch at any time, but punching opponents in the open does nothing (no damage or knockback).
                 </li>
                 <li>
-                  <strong className="font-bold text-slate-900">Countering Wall-Campers:</strong> Punching ONLY triggers displacement when an opponent is{' '}
-                  <strong className="font-bold text-slate-900">wall-camping</strong> (backing against a wall to hide their code){' '}
-                  <strong className="font-bold text-slate-900">and you flank them from either their left or right side</strong>.
+                  <strong>Countering Wall-Campers:</strong> Punching ONLY triggers displacement when an opponent is{' '}
+                  <strong>wall-camping</strong> (backing against a wall to hide their code){' '}
+                  <strong>and you flank them from either their left or right side</strong>.
                 </li>
                 <li>
-                  <strong className="font-bold text-slate-900">Visual Cue:</strong> Watch for the{' '}
-                  <strong className="font-extrabold text-amber-800">&quot;PUNCH TO DISPLACE&quot;</strong> prompt—punching while it&apos;s active shoves them off the wall and exposes their back code.
+                  <strong>Visual Cue:</strong> Watch for the{' '}
+                  <strong className="arc-highlight">&quot;PUNCH TO DISPLACE&quot;</strong> prompt—punching while it&apos;s active shoves them off the wall and exposes their back code.
                 </li>
               </ul>
             </div>
 
             {/* Abilities & Red Zone Quick Grid */}
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-medium text-slate-700 bg-white/90 border border-sky-200/80 rounded-2xl p-3 shadow-xs leading-snug">
+            <div className="arc-grid">
               <div>
-                <span className="font-bold text-sky-600">Shift · Dash:</span> Burst forward to escape or flank behind cover.
+                <span><kbd>Shift</kbd> · Dash:</span> Burst forward to escape or flank behind cover.
               </div>
               <div>
-                <span className="font-bold text-sky-600">Q · Decoy Clone:</span> Bait rivals into typing a fake code to stun &amp; reveal them.
+                <span><kbd>Q</kbd> · Decoy Clone:</span> Bait rivals into typing a fake code to stun &amp; reveal them.
               </div>
               <div>
-                <span className="font-bold text-sky-600">E · Smoke Bomb:</span> Drop a smoke cloud to block line of sight to your back.
+                <span><kbd>E</kbd> · Smoke Bomb:</span> Drop a smoke cloud to block line of sight to your back.
               </div>
               <div>
-                <span className="font-bold text-rose-600">Center Red Zone:</span> Step inside within 7s at 0:45, 1:30 &amp; 2:15 to survive.
+                <span className="text-[#ff8490]">Center Red Zone:</span> Step inside within 7s at 0:45, 1:30 &amp; 2:15 to survive.
               </div>
             </div>
 
-            <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
+            <div className="arc-actions">
               <button
                 type="button"
                 data-sfx="back"
                 onClick={() => setRulesModalOpen(false)}
-                className="flex-1 h-10 px-4 text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 border-2 border-slate-200 border-b-4 border-b-slate-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
               >
                 Close
               </button>
@@ -1292,9 +1291,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   setRulesModalOpen(false);
                   onStartTutorial();
                 }}
-                className="flex-1 h-10 flex items-center justify-center gap-1.5 px-4 text-sm font-bold text-white bg-gradient-to-b from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 border-b-4 border-teal-600/80 active:translate-y-0.5 shadow-sm rounded-xl transition-all cursor-pointer"
+                className="arc-primary"
               >
-                <GraduationCap className="w-4 h-4 stroke-[2.5]" />
+                <GraduationCap />
                 <span>Start Interactive Tutorial</span>
               </button>
             </div>

@@ -197,46 +197,46 @@ export const TutorialCompletionModal: React.FC<TutorialCompletionModalProps> = (
   ];
 
   return (
-    <div className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto">
+    <div className="arc-scrim z-40 pointer-events-auto">
       <div
         ref={cardRef}
         style={{ transform: `scale(${modalScale})`, transformOrigin: 'center center' }}
-        className="w-[min(90vw,480px)] bg-white/95 backdrop-blur-md border-2 border-slate-200/90 rounded-3xl p-5 sm:p-6 text-center shadow-2xl"
+        className="arc-card arc-complete"
       >
-        <div className="mx-auto w-11 h-11 rounded-xl bg-gradient-to-b from-emerald-400 to-teal-500 border-2 border-white shadow-md flex items-center justify-center">
-          <Sparkles className="w-5 h-5 text-white stroke-[2.5]" />
+        <div className="arc-medal">
+          <Sparkles />
         </div>
 
-        <h2 className="mt-3 text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+        <h2>
           Tutorial Complete!
         </h2>
-        <p className="mt-1 text-xs sm:text-sm font-medium text-slate-600">
+        <p>
           You are all set!!
         </p>
 
         {/* 5-Item Summary List */}
-        <div className="mt-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 text-left space-y-2">
+        <div className="arc-well arc-summary">
           {summaryItems.map((item, idx) => (
-            <div key={item.step} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 leading-snug">
-              <span className="w-5 h-5 rounded-full bg-sky-100 border border-sky-200 text-sky-700 font-extrabold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+            <div key={item.step} className="flex items-start gap-3">
+              <span className="arc-number">
                 {idx + 1}
               </span>
               <div>
-                <strong className="font-bold text-slate-900">{item.step}</strong>
+                <strong>{item.step}</strong>
                 <span> — {item.detail}</span>
               </div>
             </div>
           ))}
         </div>
 
-        <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
+        <div className="arc-actions">
           <button
             type="button"
             data-sfx="confirm"
             onClick={onPlaySolo}
-            className="w-full flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-white bg-gradient-to-b from-sky-400 to-cyan-500 hover:from-sky-300 hover:to-cyan-400 border-b-4 border-sky-600/80 active:translate-y-0.5 shadow-md shadow-sky-500/25 rounded-xl transition-all cursor-pointer"
+            className="arc-primary"
           >
-            <Bot className="w-4 h-4 stroke-[2.5]" />
+            <Bot />
             <span>Play Solo Arena</span>
           </button>
 
@@ -244,9 +244,8 @@ export const TutorialCompletionModal: React.FC<TutorialCompletionModalProps> = (
             type="button"
             data-sfx="back"
             onClick={onBackToLobby}
-            className="w-full flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-slate-800 bg-white hover:bg-sky-50 border-2 border-slate-200 border-b-4 border-b-slate-300 active:translate-y-0.5 rounded-xl transition-all cursor-pointer"
           >
-            <Home className="w-4 h-4 text-sky-600 stroke-[2.5]" />
+            <Home />
             <span>Back to Lobby</span>
           </button>
         </div>
