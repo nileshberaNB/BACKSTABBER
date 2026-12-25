@@ -49,17 +49,32 @@ interface LobbyOverlayProps {
   onLeaveRoom: () => void;
 }
 
-const MAP_THUMBNAIL_URLS = {
-  sports_yard: '/images/sports-yard-preview.webp',
-  sunken_oasis: '/images/sunken-oasis-preview.webp',
-} as const;
+const MAP_THUMBNAIL_URLS: Record<ArenaMapId, { day: string; night: string }> = {
+  sports_yard: {
+    day: '/images/sports-yard-preview.webp',
+    night: '/images/sports-yard-night.webp',
+  },
+  sunken_oasis: {
+    day: '/images/sunken-oasis-preview.webp',
+    night: '/images/sunken-oasis-night.webp',
+  },
+};
+
+const ALL_THUMB_URLS = [
+  MAP_THUMBNAIL_URLS.sports_yard.day,
+  MAP_THUMBNAIL_URLS.sports_yard.night,
+  MAP_THUMBNAIL_URLS.sunken_oasis.day,
+  MAP_THUMBNAIL_URLS.sunken_oasis.night,
+];
 
 const preloadedThumbCache = new Map<string, HTMLImageElement>();
 const loadedThumbUrls = new Set<string>();
 const failedThumbUrls = new Set<string>();
 
-if (typeof window !== 'undefined') {
-  for (const url of Object.values(MAP_THUMBNAIL_URLS)) {
+function preloadMapThumbnails(): void {
+  if (typeof window === 'undefined') return;
+  for (const url of ALL_THUMB_URLS) {
+    if (preloadedThumbCache.has(url)) continue;
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => loadedThumbUrls.add(url);
@@ -73,6 +88,8 @@ if (typeof window !== 'undefined') {
   }
 }
 
+preloadMapThumbnails();
+
 function isThumbInitiallyLoaded(url: string): boolean {
   if (loadedThumbUrls.has(url)) return true;
   const cached = preloadedThumbCache.get(url);
@@ -83,23 +100,25 @@ function isThumbInitiallyLoaded(url: string): boolean {
   return false;
 }
 
-const SportsYardThumbnail: React.FC = () => {
-  const src = MAP_THUMBNAIL_URLS.sports_yard;
+const SportsYardThumbnail: React.FC<{ nightMode: boolean }> = ({ nightMode }) => {
+  const { day: daySrc, night: nightSrc } = MAP_THUMBNAIL_URLS.sports_yard;
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [imgFailed, setImgFailed] = useState(() => failedThumbUrls.has(src));
-  const [imgLoaded, setImgLoaded] = useState(() => isThumbInitiallyLoaded(src));
+  const [nightFailed, setNightFailed] = useState(() => failedThumbUrls.has(nightSrc));
+  const [dayFailed, setDayFailed] = useState(() => failedThumbUrls.has(daySrc));
+  const src = nightMode && !nightFailed ? nightSrc : daySrc;
+  const [hasLoadedAny, setHasLoadedAny] = useState(() => isThumbInitiallyLoaded(src));
 
   useEffect(() => {
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
       loadedThumbUrls.add(src);
-      setImgLoaded(true);
+      setHasLoadedAny(true);
     }
   }, [src]);
 
   return (
     <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-gradient-to-br from-sky-200 to-emerald-100">
-      {imgFailed ? (
+      {dayFailed ? (
         <svg
           viewBox="0 0 320 160"
           preserveAspectRatio="xMidYMid slice"
@@ -174,14 +193,18 @@ const SportsYardThumbnail: React.FC = () => {
           fetchPriority="high"
           onLoad={() => {
             loadedThumbUrls.add(src);
-            setImgLoaded(true);
+            setHasLoadedAny(true);
           }}
           onError={() => {
             failedThumbUrls.add(src);
-            setImgFailed(true);
+            if (src === nightSrc) {
+              setNightFailed(true);
+            } else {
+              setDayFailed(true);
+            }
           }}
           className={`w-full h-full object-cover block transition-opacity duration-200 ${
-            imgLoaded ? 'opacity-100' : 'opacity-0'
+            hasLoadedAny || isThumbInitiallyLoaded(src) ? 'opacity-100' : 'opacity-0'
           }`}
         />
       )}
@@ -189,23 +212,25 @@ const SportsYardThumbnail: React.FC = () => {
   );
 };
 
-const SunkenOasisThumbnail: React.FC = () => {
-  const src = MAP_THUMBNAIL_URLS.sunken_oasis;
+const SunkenOasisThumbnail: React.FC<{ nightMode: boolean }> = ({ nightMode }) => {
+  const { day: daySrc, night: nightSrc } = MAP_THUMBNAIL_URLS.sunken_oasis;
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [imgFailed, setImgFailed] = useState(() => failedThumbUrls.has(src));
-  const [imgLoaded, setImgLoaded] = useState(() => isThumbInitiallyLoaded(src));
+  const [nightFailed, setNightFailed] = useState(() => failedThumbUrls.has(nightSrc));
+  const [dayFailed, setDayFailed] = useState(() => failedThumbUrls.has(daySrc));
+  const src = nightMode && !nightFailed ? nightSrc : daySrc;
+  const [hasLoadedAny, setHasLoadedAny] = useState(() => isThumbInitiallyLoaded(src));
 
   useEffect(() => {
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
       loadedThumbUrls.add(src);
-      setImgLoaded(true);
+      setHasLoadedAny(true);
     }
   }, [src]);
 
   return (
     <div className="h-32 sm:h-34 w-full rounded-xl overflow-hidden bg-gradient-to-br from-amber-200 to-cyan-200">
-      {imgFailed ? (
+      {dayFailed ? (
         <svg
           viewBox="0 0 320 160"
           preserveAspectRatio="xMidYMid slice"
@@ -265,18 +290,63 @@ const SunkenOasisThumbnail: React.FC = () => {
           fetchPriority="high"
           onLoad={() => {
             loadedThumbUrls.add(src);
-            setImgLoaded(true);
+            setHasLoadedAny(true);
           }}
           onError={() => {
             failedThumbUrls.add(src);
-            setImgFailed(true);
+            if (src === nightSrc) {
+              setNightFailed(true);
+            } else {
+              setDayFailed(true);
+            }
           }}
           className={`w-full h-full object-cover block transition-opacity duration-200 ${
-            imgLoaded ? 'opacity-100' : 'opacity-0'
+            hasLoadedAny || isThumbInitiallyLoaded(src) ? 'opacity-100' : 'opacity-0'
           }`}
         />
       )}
     </div>
+  );
+};
+
+const StagingMapThumbnail: React.FC<{ mapId: ArenaMapId; nightMode: boolean }> = ({
+  mapId,
+  nightMode,
+}) => {
+  const { day: daySrc, night: nightSrc } = MAP_THUMBNAIL_URLS[mapId];
+  const [failedNightUrl, setFailedNightUrl] = useState<string | null>(() =>
+    failedThumbUrls.has(nightSrc) ? nightSrc : null,
+  );
+  const [failedDayUrl, setFailedDayUrl] = useState<string | null>(() =>
+    failedThumbUrls.has(daySrc) ? daySrc : null,
+  );
+  const nightUnavailable = failedNightUrl === nightSrc || failedThumbUrls.has(nightSrc);
+  const dayUnavailable = failedDayUrl === daySrc || failedThumbUrls.has(daySrc);
+  const src = nightMode && !nightUnavailable ? nightSrc : daySrc;
+
+  if (dayUnavailable) {
+    return (
+      <div
+        aria-hidden="true"
+        className="w-[110px] h-[62px] border-2 border-[#84cdff] rounded-[9px] bg-[#09254C]"
+      />
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      decoding="async"
+      onError={() => {
+        failedThumbUrls.add(src);
+        if (src === nightSrc) {
+          setFailedNightUrl(nightSrc);
+        } else {
+          setFailedDayUrl(daySrc);
+        }
+      }}
+    />
   );
 };
 
@@ -333,6 +403,10 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   const rulesModalScale = useModalAutoScale(rulesCardRef, 0.84, 1.0, {
     reobserveKey: rulesModalOpen,
   });
+
+  useEffect(() => {
+    preloadMapThumbnails();
+  }, []);
 
   useEffect(() => {
     if (!rulesModalOpen) return undefined;
@@ -401,6 +475,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
 
   const isHost = stagingSnapshot !== null && stagingSnapshot.hostId === localPlayerId;
   const stagingMapId: ArenaMapId = stagingSnapshot?.mapId ?? selectedMap;
+  const stagingNightMode = stagingSnapshot?.nightMode ?? nightMode;
   const activeMapLabel = stagingMapId === 'sunken_oasis' ? 'Sunken Oasis' : 'Sports Yard';
   const localStagingPlayer =
     stagingSnapshot?.players.find((p) => p.id === localPlayerId) ?? null;
@@ -506,7 +581,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 </button>
               </div>
               <div className="stage-well stage-map">
-                <img src={MAP_THUMBNAIL_URLS[stagingMapId]} alt="" />
+                <StagingMapThumbnail mapId={stagingMapId} nightMode={stagingNightMode} />
                 <div>
                   <strong>{isHost ? activeMapLabel : 'Arena Map'}</strong>
                   <div className="stage-note">
@@ -1028,13 +1103,13 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 <h2>Select Map</h2>
                 <button type="button" data-sfx="toggle" aria-pressed={selectedMap === 'sports_yard'}
                   onClick={() => onSelectMap('sports_yard')}>
-                  <SportsYardThumbnail />
+                  <SportsYardThumbnail nightMode={nightMode} />
                   <span>Sports Yard</span>
                   {selectedMap === 'sports_yard' && <Check />}
                 </button>
                 <button type="button" data-sfx="toggle" aria-pressed={selectedMap === 'sunken_oasis'}
                   onClick={() => onSelectMap('sunken_oasis')}>
-                  <SunkenOasisThumbnail />
+                  <SunkenOasisThumbnail nightMode={nightMode} />
                   <span>Sunken Oasis</span>
                   {selectedMap === 'sunken_oasis' && <Check />}
                 </button>
