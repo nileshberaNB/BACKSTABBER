@@ -1178,9 +1178,10 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                 </button>
               </div>
               <footer className="opening-keys">
-                <span><b>WASD</b> Move</span><span><b>Mouse</b> Look</span><span><b>0–9</b> Type Back Code</span>
-                <span><b>Left Click</b> Punch (Flank Camper)</span><span><b>Shift</b> Dash</span>
-                <span><b>Q</b> Decoy Clone</span><span><b>E</b> Smoke Bomb</span>
+                <span><b>WASD</b> Move</span><span><b>Mouse</b> Look</span><span><b>RMB</b> Auto-Run</span>
+                <span><b>0–9</b> Code</span>
+                <span><b>LMB</b> Punch</span><span><b>Shift</b> Dash</span>
+                <span><b>Q</b> Decoy</span><span><b>E</b> Smoke</span>
               </footer>
             </div>
           </div>
@@ -1242,6 +1243,9 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               </div>
               <p>
                 Every agent carries a glowing <strong>5-digit code</strong> on their back. Use <kbd>WASD</kbd> to sneak behind opponents and press <kbd>0–9</kbd> to eliminate them—and hug walls to guard your own back.
+              </p>
+              <p>
+                <kbd>RMB</kbd> Auto-Run lets you steer with the mouse while typing. Right-click again or press <kbd>S</kbd> to stop.
               </p>
             </div>
 

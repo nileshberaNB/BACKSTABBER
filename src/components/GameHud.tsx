@@ -44,6 +44,7 @@ interface GameHudProps {
   snapshot: RoomSnapshot;
   localPlayer: PlayerSnapshot;
   isSolo: boolean;
+  autoRun: boolean;
   pointerLocked: boolean;
   hackBuffer: string;
   hackFeedback: 'idle' | 'error' | 'success';
@@ -77,6 +78,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   snapshot,
   localPlayer,
   isSolo,
+  autoRun,
   pointerLocked,
   hackBuffer,
   hackFeedback,
@@ -588,6 +590,11 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
         {!snapshot.redZone?.active && !tutorialHud && nextRedZoneSec !== null && (
           <div className="hud-tab">CENTER OBJECTIVE</div>
+        )}
+        {autoRun && pointerLocked && localPlayer.alive && (
+          <span className="mt-2 inline-block rounded-full border border-cyan-300 bg-slate-950/85 px-3 py-1 text-xs tracking-widest text-cyan-200">
+            AUTO-RUN
+          </span>
         )}
       </div>
 

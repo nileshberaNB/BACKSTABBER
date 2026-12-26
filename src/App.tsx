@@ -123,6 +123,7 @@ export default function App() {
 
   const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<RoomSnapshot | null>(null);
+  const [autoRun, setAutoRun] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [muted, setMuted] = useState(false);
   const [uiSfxEnabled, setUiSfxEnabled] = useState<boolean>(() => {
@@ -650,6 +651,7 @@ export default function App() {
           sendWs({ type: 'MOVE', x, y, z, rotY });
         }
       },
+      onAutoRunChange: setAutoRun,
       onPointerLockChange: (locked) => {
         setPointerLocked(locked);
       },
@@ -1626,6 +1628,7 @@ export default function App() {
           snapshot={snapshot}
           localPlayer={localPlayer}
           isSolo={mode === 'solo'}
+          autoRun={autoRun}
           pointerLocked={pointerLocked}
           hackBuffer={hackBuffer}
           hackFeedback={hackFeedback}

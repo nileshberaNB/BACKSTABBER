@@ -95,6 +95,7 @@ interface RedZoneSpark {
 
 export interface EngineCallbacks {
   onSendMove: (x: number, y: number, z: number, rotY: number) => void;
+  onAutoRunChange: (enabled: boolean) => void;
   onPointerLockChange: (locked: boolean) => void;
   onRearDangerChange: (intensity: number) => void;
   onDashTrigger: () => void;
@@ -416,6 +417,7 @@ export class BackstabberEngine {
   private latestSnapshot: RoomSnapshot | null = null;
   private serverTimeOffsetMs = 0;
   private hasServerClockSync = false;
+  private autoRun = false;
   private pointerLocked = false;
   private orbitAngle = 0;
 
@@ -1599,6 +1601,7 @@ export class BackstabberEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('mousedown', this.handleMouseDown);
+    window.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('blur', this.handleWindowBlur);
     document.addEventListener('mousemove', this.handleMouseMove);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
@@ -1629,6 +1632,7 @@ export class BackstabberEngine {
 
   private handleWindowBlur = (): void => {
     this.keys.clear();
+    this.setAutoRun(false);
   };
 
   private handlePointerLockChange = (): void => {
@@ -1636,6 +1640,7 @@ export class BackstabberEngine {
     this.pointerLocked = locked;
     if (!locked) {
       this.keys.clear();
+      this.setAutoRun(false);
     }
     this.callbacks.onPointerLockChange(locked);
   };
@@ -1662,9 +1667,25 @@ export class BackstabberEngine {
     this.handSwayY = THREE.MathUtils.clamp(this.handSwayY + e.movementY * 0.00022, -0.04, 0.04);
   };
 
+  private get forwardPressed(): boolean {
+    return this.autoRun || this.keys.has('KeyW') || this.keys.has('ArrowUp');
+  }
+
+  private setAutoRun(enabled: boolean): void {
+    if (this.autoRun === enabled) return;
+    this.autoRun = enabled;
+    this.callbacks.onAutoRunChange(enabled);
+  }
+
+  private handleContextMenu = (e: MouseEvent): void => {
+    if (this.activePlaying && (this.pointerLocked || e.target === this.renderer.domElement)) {
+      e.preventDefault();
+    }
+  };
+
   private handleMouseDown = (e: MouseEvent): void => {
     if (
-      e.button !== 0 ||
+      (e.button !== 0 && e.button !== 2) ||
       !this.pointerLocked ||
       !this.activePlaying ||
       !this.localAlive
@@ -1678,6 +1699,14 @@ export class BackstabberEngine {
     }
     const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+      return;
+    }
+
+    if (e.button === 2) {
+      if (document.activeElement?.closest('[contenteditable="true"], [role="dialog"], dialog') ||
+          document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      e.preventDefault();
+      this.setAutoRun(!this.autoRun);
       return;
     }
 
@@ -1718,6 +1747,9 @@ export class BackstabberEngine {
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    if (e.code === 'Escape' || e.code === 'KeyS' || e.code === 'ArrowDown') {
+      this.setAutoRun(false);
+    }
     // Never hijack typing inside lobby inputs
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -1793,6 +1825,7 @@ export class BackstabberEngine {
       this.hasServerClockSync = false;
       this.serverTimeOffsetMs = 0;
       this.keys.clear();
+      this.setAutoRun(false);
       this.audio.setRearDanger(0);
       this.audio.stopRedZoneSiren();
       this.reportRearDanger(0);
@@ -1859,7 +1892,7 @@ export class BackstabberEngine {
 
     // Combine currently held movement keys into a single normalized dash direction
     _dashDir.set(0, 0, 0);
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
+    if (this.forwardPressed) {
       _dashDir.add(_dashForward);
     }
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) {
@@ -1913,6 +1946,7 @@ export class BackstabberEngine {
         this.localStunnedUntil = p.stunnedUntil;
         this.localPunchReadyAt = p.punchReadyAt;
         if (!p.alive) {
+          this.setAutoRun(false);
           this.knockbackEndPerf = 0;
         }
 
@@ -2457,7 +2491,7 @@ export class BackstabberEngine {
         const rz = fx;
         let ix = 0;
         let iz = 0;
-        if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) {
+        if (this.forwardPressed) {
           ix += fx;
           iz += fz;
         }
@@ -2603,7 +2637,7 @@ export class BackstabberEngine {
         this.smoothHandWalk = THREE.MathUtils.damp(this.smoothHandWalk, intensity, 11, dt);
         this.handPhase = (this.handPhase + distance * 2.85) % (2 * Math.PI);
         const rawStrafe = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
-        const rawFwd = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
+        const rawFwd = (this.forwardPressed ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
         this.smoothHandStrafe = THREE.MathUtils.damp(this.smoothHandStrafe, rawStrafe, 10, dt);
 
         const w = this.smoothHandWalk;
@@ -3131,6 +3165,7 @@ export class BackstabberEngine {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('mousedown', this.handleMouseDown);
+    window.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('blur', this.handleWindowBlur);
     document.removeEventListener('mousemove', this.handleMouseMove);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);

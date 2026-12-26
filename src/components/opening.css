@@ -278,7 +278,8 @@
   font-size: max(11px, 2.4cqw);
 }
 .opening-notice { color: #ffea81; }
-.opening-keys { display: flex; flex-wrap: wrap; gap: .75cqw 2cqw; justify-content: center; }
+.opening-keys { display: flex; flex-wrap: wrap; gap: .75cqw 1cqw; justify-content: space-between; line-height: 1.3; }
+.opening-keys span { white-space: nowrap; }
 .opening-keys b { color: var(--arcade-cyan); }
 
 @media (max-width: 520px) {
