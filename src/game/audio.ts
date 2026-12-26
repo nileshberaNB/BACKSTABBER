@@ -151,6 +151,8 @@ export class SpatialAudioEngine {
   private redZoneVoiceRepeatTimer: number | null = null;
 
   private redZoneSirenActive = false;
+  private redZoneSirenSteady = false;
+  private lastSirenRampTime = -Infinity;
   private redZoneSirenOscMain: OscillatorNode | null = null;
   private redZoneSirenOscHarm: OscillatorNode | null = null;
   private redZoneSirenFilter: BiquadFilterNode | null = null;
@@ -1168,9 +1170,13 @@ export class SpatialAudioEngine {
     this.redZoneSirenLfoDepth = lfoDepth;
     this.redZoneSirenMasterGain = sirenMaster;
     this.redZoneSirenActive = true;
+    this.redZoneSirenSteady = false;
+    this.lastSirenRampTime = -Infinity;
   }
 
   stopRedZoneSiren(): void {
+    this.redZoneSirenSteady = false;
+    this.lastSirenRampTime = -Infinity;
     this.redZoneVoiceActive = false;
 
     if (this.redZoneVoiceRepeatTimer !== null) {
@@ -1314,6 +1320,9 @@ export class SpatialAudioEngine {
       const t = this.ctx.currentTime;
       const clampedLeft = Math.max(0, timeLeftSec);
       if (clampedLeft <= 2.5) {
+        this.redZoneSirenSteady = false;
+        if (t - this.lastSirenRampTime < 0.05) return;
+        this.lastSirenRampTime = t;
         const panic = Math.min(1, (2.5 - clampedLeft) / 2.5);
         const pulseHz = 2.4 + panic * 2.2;
         const baseFreq = 475 + panic * 115;
@@ -1326,7 +1335,8 @@ export class SpatialAudioEngine {
         this.redZoneSirenOscHarm.frequency.setTargetAtTime(harmFreq, t, 0.08);
         this.redZoneSirenFilter.frequency.setTargetAtTime(filterFreq, t, 0.08);
         this.redZoneSirenMasterGain.gain.setTargetAtTime(gainTarget, t, 0.06);
-      } else {
+      } else if (!this.redZoneSirenSteady) {
+        this.redZoneSirenSteady = true;
         this.redZoneSirenLfo.frequency.setTargetAtTime(1.45, t, 0.08);
         this.redZoneSirenOscMain.frequency.setTargetAtTime(420, t, 0.08);
         this.redZoneSirenOscHarm.frequency.setTargetAtTime(630, t, 0.08);

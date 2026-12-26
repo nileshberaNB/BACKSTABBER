@@ -525,6 +525,8 @@ export class BackstabberEngine {
   private lastReportedDanger = -1;
 
   // Timed anti-camping Red Zone marker at (0, 0)
+  private sceneReady = false;
+  private redZoneBeamAlphaTex: THREE.Texture | null = null;
   private redZoneGroup: THREE.Group | null = null;
   private redZoneOuterRingMat: THREE.MeshBasicMaterial | null = null;
   private redZoneInnerRingMat: THREE.MeshBasicMaterial | null = null;
@@ -659,15 +661,32 @@ export class BackstabberEngine {
     }
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      if (this.redZoneBeamAlphaTex) this.renderer.initTexture(this.redZoneBeamAlphaTex);
       this.renderer.compile(this.viewmodelScene, this.viewmodelCamera);
     }
+    this.precompileScene();
+    this.sceneReady = true;
 
     this.bindEvents();
     this.lastFrameTime = performance.now();
     this.perfLastLogMs = this.lastFrameTime;
     (window as unknown as { __togglePerfLog?: () => boolean }).__togglePerfLog = this.togglePerfLog;
     this.tick();
+  }
+
+  private precompileScene(): void {
+    if (this.isSoftwareGl || this.activePlaying) return;
+    const marker = this.redZoneGroup;
+    const hidden = marker && !marker.visible;
+    if (hidden) marker.visible = true;
+    try {
+      this.renderer.compile(this.scene, this.camera);
+      // compile() prepares materials only. Upload geometry and instance buffers
+      // once, before the first lobby frame clears the canvas.
+      if (!this.sceneReady) this.renderer.render(this.scene, this.camera);
+    } finally {
+      if (hidden) marker.visible = false;
+    }
   }
 
   public isUsingSoftwareGl(): boolean {
@@ -1314,8 +1333,9 @@ export class BackstabberEngine {
     if (this.nightSkyGroup) {
       this.nightSkyGroup.visible = enabled && !isLow;
     }
-    if (this.redZoneNightLight && (!enabled || isLow)) {
-      this.redZoneNightLight.visible = false;
+    if (this.redZoneNightLight) {
+      this.redZoneNightLight.visible = this.currentNightMode && this.graphicsQuality !== 'low';
+      if (!this.redZoneNightLight.visible) this.redZoneNightLight.intensity = 0;
     }
 
     // Forward Day / Night toggle to Sports Yard (when active) and any loaded custom map
@@ -1331,6 +1351,10 @@ export class BackstabberEngine {
     for (const vis of this.remoteDecoys.values()) {
       this.applyAvatarNightContrast(vis.avatar);
     }
+
+    // Both loadMap branches and quality changes finish here. Compile only once
+    // after the constructor has finished configuring the initial scene.
+    if (this.sceneReady && !this.activePlaying) this.precompileScene();
   }
 
   private applyAvatarNightContrast(avatar: AgentAvatar): void {
@@ -1386,6 +1410,7 @@ export class BackstabberEngine {
 
     // 2. Open-top translucent glowing vertical cylinder rising 3.5 units
     const beamAlphaTex = createVerticalFadeAlphaTexture();
+    this.redZoneBeamAlphaTex = beamAlphaTex;
     const beamGeo = new THREE.CylinderGeometry(2.3, 2.3, 3.5, 40, 1, true);
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xff3b54,
@@ -1415,8 +1440,10 @@ export class BackstabberEngine {
     sparksMesh.frustumCulled = false;
     sparksMesh.renderOrder = 7;
 
+    const hiddenSpark = new THREE.Matrix4().makeScale(0, 0, 0);
     this.redZoneSparks = [];
     for (let i = 0; i < sparkCount; i++) {
+      sparksMesh.setMatrixAt(i, hiddenSpark);
       this.redZoneSparks.push({
         angle: (i / sparkCount) * Math.PI * 2,
         radius: 1.88 + (i % 4) * 0.14,
@@ -1425,13 +1452,14 @@ export class BackstabberEngine {
         scale: 0.7 + (i % 3) * 0.35,
       });
     }
+    sparksMesh.instanceMatrix.needsUpdate = true;
     group.add(sparksMesh);
 
     // Subtle night-only Red Zone ground/beam glow light
-    const rzNightLight = new THREE.PointLight(0xff3b54, 7.5, 11, 1.5);
+    const rzNightLight = new THREE.PointLight(0xff3b54, 0, 11, 1.5);
     rzNightLight.position.set(0, 1.6, 0);
-    rzNightLight.visible = false;
-    group.add(rzNightLight);
+    // Keep NUM_POINT_LIGHTS stable when the marker appears or disappears.
+    this.scene.add(rzNightLight);
 
     this.scene.add(group);
     this.redZoneGroup = group;
@@ -1870,6 +1898,7 @@ export class BackstabberEngine {
     if (this.redZoneGroup) {
       this.redZoneGroup.visible = false;
     }
+    if (this.redZoneNightLight) this.redZoneNightLight.intensity = 0;
     this.redZoneLocalSafe = false;
   }
 
@@ -2852,6 +2881,7 @@ export class BackstabberEngine {
     const redZone = this.latestSnapshot?.redZone;
     if (!this.activePlaying || !redZone || !redZone.active) {
       this.redZoneGroup.visible = false;
+      if (this.redZoneNightLight) this.redZoneNightLight.intensity = 0;
       this.redZoneLocalSafe = false;
       this.audio.updateRedZoneSiren(false, 0, false, this.localAlive);
       return;
@@ -2897,11 +2927,11 @@ export class BackstabberEngine {
     this.redZoneSparksMat.opacity = this.currentNightMode ? 1.0 : 0.92;
 
     if (this.redZoneNightLight) {
-      const showRzLight = this.currentNightMode && this.graphicsQuality !== 'low';
-      this.redZoneNightLight.visible = showRzLight;
-      if (showRzLight) {
+      if (this.redZoneNightLight.visible) {
         this.redZoneNightLight.color.setHex(beamColor);
         this.redZoneNightLight.intensity = 7.5 + pulse * 1.4;
+      } else {
+        this.redZoneNightLight.intensity = 0;
       }
     }
 
