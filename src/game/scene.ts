@@ -18,6 +18,7 @@ import { GAME_CONSTANTS } from '../shared/types.ts';
 import type { DecoySnapshot, GameEvent, PlayerSnapshot, RoomSnapshot, SmokeSnapshot } from '../shared/types.ts';
 import { SpatialAudioEngine } from './audio.ts';
 import type { UiSfxType } from './audio.ts';
+import { resolveFootstepBank } from './footsteps.ts';
 import { createAgentAvatar, resolveSportsKit } from './avatars.ts';
 import type { AgentAvatar } from './avatars.ts';
 import { createCustomMapScene, createSportsYardScene } from './maps/index.ts';
@@ -2597,7 +2598,7 @@ export class BackstabberEngine {
       this.localStepAccum += movedDist;
       if (this.localStepAccum >= 2.12) {
         this.localStepAccum = 0;
-        this.audio.playFootstep(this.activeMapId);
+        this.audio.playFootstep(resolveFootstepBank(this.activeMapId, this.localX, this.localZ));
       }
     } else {
       this.localStepAccum = 0;
@@ -2819,7 +2820,7 @@ export class BackstabberEngine {
               vis.curY,
               vis.curZ,
               vis.avatar.isDecoy ? 0.55 : 0.78,
-              this.activeMapId,
+              resolveFootstepBank(this.activeMapId, vis.curX, vis.curZ, vis.curY),
             );
           }
         }
