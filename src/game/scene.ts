@@ -434,6 +434,7 @@ export class BackstabberEngine {
   private localAlive = true;
   private localStunnedUntil = 0;
   private localWalkBob = 0;
+  private localWalkBobWeight = 0;
   private localStepAccum = 0;
   private currentFov = 75;
   private currentRoll = 0;
@@ -2594,7 +2595,8 @@ export class BackstabberEngine {
 
     const movedDist = Math.hypot(this.localX - prevX, this.localZ - prevZ);
     if (movedDist > 0.002 && this.localAlive && !isKnockedBack && !isDashing) {
-      this.localWalkBob += movedDist * 3.1;
+      this.localWalkBob = (this.localWalkBob + movedDist * 3.1) % (Math.PI * 2);
+      this.localWalkBobWeight = THREE.MathUtils.damp(this.localWalkBobWeight, 1, 12, dt);
       this.localStepAccum += movedDist;
       if (this.localStepAccum >= 2.12) {
         this.localStepAccum = 0;
@@ -2602,11 +2604,17 @@ export class BackstabberEngine {
       }
     } else {
       this.localStepAccum = 0;
-      this.localWalkBob = THREE.MathUtils.damp(this.localWalkBob, 0, 8, dt);
+      this.localWalkBobWeight = THREE.MathUtils.damp(this.localWalkBobWeight, 0, 10, dt);
+      if (this.localWalkBobWeight < 0.001) {
+        this.localWalkBobWeight = 0;
+        this.localWalkBob = 0;
+      }
     }
 
     // Subtle weaponless head bob + camera roll tilt on strafe/knockback + FOV kick on dash
-    const bobY = this.localAlive && !isKnockedBack ? Math.sin(this.localWalkBob) * 0.042 : 0;
+    const bobY = this.localAlive && !isKnockedBack
+      ? Math.sin(this.localWalkBob) * 0.042 * this.localWalkBobWeight
+      : 0;
     const targetFov = isDashing ? 89 : 75;
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 11, dt);
     if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
@@ -2670,8 +2678,8 @@ export class BackstabberEngine {
         const rawFwd = (this.forwardPressed ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
         this.smoothHandStrafe = THREE.MathUtils.damp(this.smoothHandStrafe, rawStrafe, 10, dt);
 
-        const w = this.smoothHandWalk;
-        const idleW = 1 - w;
+        const w = this.smoothHandWalk * this.localWalkBobWeight;
+        const idleW = 1 - this.smoothHandWalk;
         const swing = Math.sin(this.handPhase) * w * (rawFwd < 0 ? -0.7 : 1);
         const lift = Math.sin(2 * this.handPhase) * w;
 
